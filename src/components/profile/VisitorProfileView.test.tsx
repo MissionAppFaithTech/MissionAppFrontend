@@ -36,7 +36,7 @@ describe('VisitorProfileView component', () => {
     expect(
       screen.getByRole('heading', { name: /projeto social na favela do lixão/i })
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /ofertar/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /ofertar/i })).toHaveLength(2);
 
     // Switch to 'Postagens'
     const postagensTab = screen.getByRole('tab', { name: /postagens/i });
