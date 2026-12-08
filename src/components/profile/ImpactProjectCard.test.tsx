@@ -1,9 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import ImpactProjectCard, { getYouTubeEmbedUrl } from '@/components/profile/ImpactProjectCard';
+import type { SessionSnapshot } from '@/lib/auth/session';
+
+const session = vi.hoisted((): Pick<SessionSnapshot, 'status'> => ({ status: 'anonymous' }));
+vi.mock('@/components/auth/SessionProvider', () => ({ useSession: () => session }));
 
 describe('ImpactProjectCard Component', () => {
+  beforeEach(() => {
+    session.status = 'anonymous';
+  });
+
   const mockProject = {
     id: 'proj-1',
     title: 'Projeto social na favela do Lixão',
@@ -19,12 +27,27 @@ describe('ImpactProjectCard Component', () => {
     campaignBadge: true,
   };
 
-  it('lets a visitor report the project through the kebab (RF 16.2)', async () => {
+  it('prompts a visitor to sign in before reporting the project (RF 16.2)', async () => {
     const user = userEvent.setup();
     render(<ImpactProjectCard project={mockProject} isOwnProfile={false} />);
 
     await user.click(screen.getByRole('button', { name: 'Mais opções do projeto' }));
     expect(screen.queryByRole('menuitem', { name: /editar projeto/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Denunciar' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Entre para participar' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Denunciar' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('radiogroup', { name: /denunciando este projeto/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it('lets an authenticated non-owner report the project through the kebab (RF 16.2)', async () => {
+    session.status = 'authenticated';
+    const user = userEvent.setup();
+    render(<ImpactProjectCard project={mockProject} isOwnProfile={false} />);
+
+    await user.click(screen.getByRole('button', { name: 'Mais opções do projeto' }));
     await user.click(screen.getByRole('menuitem', { name: 'Denunciar' }));
 
     expect(await screen.findByRole('dialog', { name: 'Denunciar' })).toBeInTheDocument();
