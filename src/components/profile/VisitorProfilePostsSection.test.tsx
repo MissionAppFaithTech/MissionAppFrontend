@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import VisitorProfilePostsSection from './VisitorProfilePostsSection';
@@ -29,7 +29,28 @@ describe('VisitorProfilePostsSection Component', () => {
         /este missionário ainda não compartilhou atualizações públicas ou pedidos de oração/i
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /explorar outras missões/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /explorar outras missões/i })).toHaveAttribute(
+      'href',
+      '/explore'
+    );
+  });
+
+  it.each([
+    [/curtir postagem/i, 'curtir postagens'],
+    [/salvar postagem/i, 'salvar postagens'],
+    [/orar ·/i, 'registrar orações'],
+  ] as const)('prompts before %s and resumes browsing', async (label, context) => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    render(<VisitorProfilePostsSection posts={[mockSavedPosts[0]]} />);
+    const trigger = screen.getByRole('button', { name: label });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog')).toHaveTextContent(context);
+    await user.click(screen.getByRole('button', { name: 'Continuar navegando' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 
   it('copies current URL to clipboard and displays toast when clicking share button', async () => {

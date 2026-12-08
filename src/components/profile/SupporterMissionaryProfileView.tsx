@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useGuestAction } from '@/components/common/GuestActionPrompt';
 import Image from 'next/image';
 import BookmarkBorderOutlinedIcon from '@mui/icons-material/BookmarkBorderOutlined';
 import BookmarkIcon from '@mui/icons-material/Bookmark';
@@ -176,6 +177,7 @@ export default function SupporterMissionaryProfileView({
   posts = mockSavedPosts,
   campaign,
 }: SupporterMissionaryProfileViewProps) {
+  const { blockGuestAction, prompt } = useGuestAction();
   const [activeTab, setActiveTab] = useState<SupporterTabKey>('sobre');
   const [donationModalOpen, setDonationModalOpen] = useState(false);
   const notify = useFeedbackStore((s) => s.notify);
@@ -207,6 +209,7 @@ export default function SupporterMissionaryProfileView({
   const [savedPostsState, setSavedPostsState] = useState<Record<string, boolean>>({});
 
   const togglePrayer = (id: string) => {
+    if (blockGuestAction('registrar orações')) return;
     setPrayedState((prev) => {
       const current = prev[id] || { count: 0, active: false };
       return {
@@ -220,10 +223,12 @@ export default function SupporterMissionaryProfileView({
   };
 
   const toggleLike = (id: string) => {
+    if (blockGuestAction('curtir postagens')) return;
     setLikedPosts((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const toggleSave = (id: string) => {
+    if (blockGuestAction('salvar postagens')) return;
     const next = !(savedPostsState[id] ?? false);
     setSavedPostsState((prev) => ({ ...prev, [id]: next }));
     notify(next ? 'Postagem salva aos seus favoritos!' : 'Postagem removida dos salvos.');
@@ -564,6 +569,7 @@ export default function SupporterMissionaryProfileView({
         />
       )}
 
+      {prompt}
       {/* Modal de Oferta */}
       <DonationModal
         open={donationModalOpen}

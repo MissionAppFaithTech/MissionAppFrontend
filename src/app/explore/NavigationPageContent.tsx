@@ -30,6 +30,7 @@ import ExploreOutlinedIcon from '@mui/icons-material/ExploreOutlined';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 
+import { useSession } from '@/components/auth/SessionProvider';
 import AppTopNavbar from '@/components/layout/AppTopNavbar';
 import PillButton from '@/components/common/PillButton';
 import EmptyState from '@/components/common/EmptyState';
@@ -247,33 +248,26 @@ const visuallyHiddenSx = {
   border: 0,
 };
 
-export interface NavigationPageContentProps {
-  initialIsAuthenticated?: boolean;
-  initialRole?: 'missionary' | 'supporter' | 'visitor';
-}
-
-export default function NavigationPageContent({
-  initialIsAuthenticated = false,
-  initialRole = 'visitor',
-}: NavigationPageContentProps) {
+export default function NavigationPageContent() {
+  const session = useSession();
+  const demoEnabled =
+    process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_EXPLORE_DEMO === 'true';
   const searchInputId = useId();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  // Active persona view mode: 'visitor' (Não Registrado), 'missionary' (Missionário), 'supporter' (Usuário Comum)
-  const [activeViewMode, setActiveViewMode] = useState<BottomNavViewMode>(
-    !initialIsAuthenticated ? 'visitor' : initialRole === 'supporter' ? 'supporter' : 'missionary'
-  );
-
-  // Boolean flag separating logged-in user and non-registered visitor (requested by user)
+  // The demo changes presentation only; it never changes the session or permissions.
+  const [demoViewMode, setActiveViewMode] = useState<BottomNavViewMode>('visitor');
+  const sessionViewMode: BottomNavViewMode =
+    session.status !== 'authenticated'
+      ? 'visitor'
+      : session.role === 'SUPPORTER'
+        ? 'supporter'
+        : 'missionary';
+  const activeViewMode = demoEnabled ? demoViewMode : sessionViewMode;
   const isLoggedIn = activeViewMode !== 'visitor';
-  const role =
-    activeViewMode === 'supporter'
-      ? 'supporter'
-      : activeViewMode === 'missionary'
-        ? 'missionary'
-        : 'visitor';
+  const role = activeViewMode;
 
   // Filter logic adhering to RF 7.2 (Nome do Missionário, Título do Projeto/Campanha, Localização)
   const filteredItems = useMemo(() => {
@@ -335,78 +329,85 @@ export default function NavigationPageContent({
         }}
       >
         {/* Interactive View Switcher for Testing/Demonstration (Agreed in Interview) */}
-        <Paper
-          elevation={0}
-          role="region"
-          aria-label="Controle de visualização do usuário"
-          sx={{
-            p: 1.5,
-            mb: 3,
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(255, 255, 255, 0.04)'
-                : 'rgba(13, 43, 92, 0.04)',
-            border: '1px solid',
-            borderColor: 'divider',
-            borderRadius: 2.5,
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1,
-          }}
-        >
-          <Typography
-            variant="caption"
+        {demoEnabled && (
+          <Paper
+            elevation={0}
+            role="region"
+            aria-label="Controle de visualização do usuário"
             sx={{
-              fontWeight: 700,
-              color: 'text.secondary',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
+              p: 1.5,
+              mb: 3,
+              bgcolor: (theme) =>
+                theme.palette.mode === 'dark'
+                  ? 'rgba(255, 255, 255, 0.04)'
+                  : 'rgba(13, 43, 92, 0.04)',
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2.5,
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
             }}
           >
-            Modo de Visualização Ativo:
-          </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                color: 'text.secondary',
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+              }}
+            >
+              Demonstração visual — não altera permissões:
+            </Typography>
 
-          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
-            <Chip
-              label="Não Registrado (Visitante)"
-              clickable
-              onClick={() => setActiveViewMode('visitor')}
-              color={activeViewMode === 'visitor' ? 'primary' : 'default'}
-              variant={activeViewMode === 'visitor' ? 'filled' : 'outlined'}
-              sx={{
-                fontWeight: activeViewMode === 'visitor' ? 700 : 500,
-                fontSize: '0.75rem',
-                minHeight: 32,
-              }}
-            />
-            <Chip
-              label="Missionário"
-              clickable
-              onClick={() => setActiveViewMode('missionary')}
-              color={activeViewMode === 'missionary' ? 'primary' : 'default'}
-              variant={activeViewMode === 'missionary' ? 'filled' : 'outlined'}
-              sx={{
-                fontWeight: activeViewMode === 'missionary' ? 700 : 500,
-                fontSize: '0.75rem',
-                minHeight: 32,
-              }}
-            />
-            <Chip
-              label="Usuário Comum"
-              clickable
-              onClick={() => setActiveViewMode('supporter')}
-              color={activeViewMode === 'supporter' ? 'primary' : 'default'}
-              variant={activeViewMode === 'supporter' ? 'filled' : 'outlined'}
-              sx={{
-                fontWeight: activeViewMode === 'supporter' ? 700 : 500,
-                fontSize: '0.75rem',
-                minHeight: 32,
-              }}
-            />
-          </Stack>
-        </Paper>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', gap: 0.75 }}
+            >
+              <Chip
+                label="Não Registrado (Visitante)"
+                clickable
+                onClick={() => setActiveViewMode('visitor')}
+                color={activeViewMode === 'visitor' ? 'primary' : 'default'}
+                variant={activeViewMode === 'visitor' ? 'filled' : 'outlined'}
+                sx={{
+                  fontWeight: activeViewMode === 'visitor' ? 700 : 500,
+                  fontSize: '0.75rem',
+                  minHeight: 44,
+                }}
+              />
+              <Chip
+                label="Missionário"
+                clickable
+                onClick={() => setActiveViewMode('missionary')}
+                color={activeViewMode === 'missionary' ? 'primary' : 'default'}
+                variant={activeViewMode === 'missionary' ? 'filled' : 'outlined'}
+                sx={{
+                  fontWeight: activeViewMode === 'missionary' ? 700 : 500,
+                  fontSize: '0.75rem',
+                  minHeight: 44,
+                }}
+              />
+              <Chip
+                label="Usuário Comum"
+                clickable
+                onClick={() => setActiveViewMode('supporter')}
+                color={activeViewMode === 'supporter' ? 'primary' : 'default'}
+                variant={activeViewMode === 'supporter' ? 'filled' : 'outlined'}
+                sx={{
+                  fontWeight: activeViewMode === 'supporter' ? 700 : 500,
+                  fontSize: '0.75rem',
+                  minHeight: 44,
+                }}
+              />
+            </Stack>
+          </Paper>
+        )}
 
         {/* Header Section */}
         <Box sx={{ mb: { xs: 3, sm: 4 } }}>

@@ -1,12 +1,13 @@
 'use client';
 
-import { useId, useState, type MouseEvent } from 'react';
+import { Suspense, useId, useState, type MouseEvent } from 'react';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import IconButton, { type IconButtonProps } from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import { useGuestAction } from '@/components/common/GuestActionPrompt';
 import ReportDialog from '@/components/report/ReportDialog';
 import { REPORT_TARGET_LABELS, type ReportTargetType } from '@/types/report';
 
@@ -17,7 +18,17 @@ type ReportKebabMenuProps = {
 };
 
 /** Kebab (3 dots) button whose menu holds "Denunciar" and opens the report modal. */
-export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKebabMenuProps) {
+export default function ReportKebabMenu(props: ReportKebabMenuProps) {
+  return (
+    <Suspense fallback={null}>
+      <ReportKebabMenuContent {...props} />
+    </Suspense>
+  );
+}
+
+function ReportKebabMenuContent({ targetType, targetId, sx }: ReportKebabMenuProps) {
+  const { blockGuestAction, prompt } = useGuestAction();
+  const [reportRequested, setReportRequested] = useState(false);
   const menuId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -38,6 +49,17 @@ export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKeba
         <MoreVertIcon aria-hidden />
       </IconButton>
       <Menu
+        transitionDuration={{ exit: 0 }}
+        slotProps={{
+          transition: {
+            onExited: () => {
+              if (!reportRequested) return;
+              setReportRequested(false);
+              if (!blockGuestAction(`denunciar ${REPORT_TARGET_LABELS[targetType]}`))
+                setDialogOpen(true);
+            },
+          },
+        }}
         id={menuId}
         anchorEl={anchor}
         open={Boolean(anchor)}
@@ -49,7 +71,7 @@ export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKeba
           sx={{ color: 'error.main', minHeight: 44 }}
           onClick={() => {
             setAnchor(null);
-            setDialogOpen(true);
+            setReportRequested(true);
           }}
         >
           <ListItemIcon sx={{ color: 'inherit' }}>
@@ -58,6 +80,7 @@ export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKeba
           Denunciar
         </MenuItem>
       </Menu>
+      {prompt}
       <ReportDialog
         open={dialogOpen}
         targetType={targetType}
