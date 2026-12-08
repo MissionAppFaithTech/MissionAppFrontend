@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import SupporterMissionaryProfileView, {
   MissionaryAboutSection,
 } from './SupporterMissionaryProfileView';
@@ -8,10 +8,27 @@ import { mockCampaign } from '@/mocks/campaign';
 import { mockProfile, mockSavedPosts } from '@/mocks/profile';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 
+const session = vi.hoisted(() => ({ status: 'authenticated' }));
+vi.mock('@/components/auth/SessionProvider', () => ({ useSession: () => session }));
+
 describe('SupporterMissionaryProfileView Component', () => {
   beforeEach(() => {
+    session.status = 'authenticated';
     useFeedbackStore.setState({ current: null });
   });
+
+  it.each([/Curtir postagem/, /Salvar postagem/, /Orar ·/])(
+    'blocks anonymous interaction through the alternative public profile: %s',
+    async (label) => {
+      session.status = 'anonymous';
+      const user = userEvent.setup();
+      render(<SupporterMissionaryProfileView profile={mockProfile} posts={mockSavedPosts} />);
+      await user.click(screen.getByRole('tab', { name: /postagens/i }));
+      await user.click(screen.getAllByRole('button', { name: label })[0]);
+      expect(screen.getByRole('dialog', { name: 'Entre para participar' })).toBeInTheDocument();
+      expect(useFeedbackStore.getState().current).toBeNull();
+    }
+  );
 
   it('renders missionary header without "Editar perfil" and with "Ofertar" button', () => {
     render(<SupporterMissionaryProfileView profile={mockProfile} posts={mockSavedPosts} />);

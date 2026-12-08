@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import PersonIcon from '@mui/icons-material/Person';
@@ -12,6 +12,7 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { useGuestAction } from '@/components/common/GuestActionPrompt';
 import PillButton from '@/components/common/PillButton';
 import PhotoLightbox from '@/components/common/PhotoLightbox';
 import ExampleDataBadge from '@/components/common/ExampleDataBadge';
@@ -44,7 +45,15 @@ const actionSx = {
   justifyContent: 'center',
 };
 
-export default function ProfileSummaryCard({
+export default function ProfileSummaryCard(props: ProfileSummaryCardProps) {
+  return (
+    <Suspense fallback={null}>
+      <ProfileSummaryCardContent {...props} />
+    </Suspense>
+  );
+}
+
+function ProfileSummaryCardContent({
   profile,
   isOwnProfile = true,
   viewerRole = 'visitor',
@@ -54,6 +63,7 @@ export default function ProfileSummaryCard({
   onFollowToggle,
   onDonate,
 }: ProfileSummaryCardProps) {
+  const { isGuest, blockGuestAction, prompt } = useGuestAction();
   const notify = useFeedbackStore((s) => s.notify);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [donationModalOpen, setDonationModalOpen] = useState(false);
@@ -334,12 +344,12 @@ export default function ProfileSummaryCard({
 
           {!isOwnSupporter ? (
             <Stack
-              direction="row"
+              direction={{ xs: isGuest && !isOwnProfile ? 'column' : 'row', sm: 'row' }}
               spacing={{ xs: 1, sm: 1.25 }}
               useFlexGap
               sx={{
                 flexWrap: 'wrap',
-                alignItems: 'center',
+                alignItems: { xs: isGuest && !isOwnProfile ? 'stretch' : 'center', sm: 'center' },
               }}
             >
               {isOwnProfile ? (
@@ -358,7 +368,7 @@ export default function ProfileSummaryCard({
                 </>
               ) : (
                 <>
-                  {followHref && viewerRole === 'visitor' ? (
+                  {!isGuest && followHref && viewerRole === 'visitor' ? (
                     <PillButton href={followHref} tone="cta" size="small" sx={actionSx}>
                       Seguir
                     </PillButton>
@@ -367,6 +377,7 @@ export default function ProfileSummaryCard({
                       tone="cta"
                       size="small"
                       onClick={() => {
+                        if (blockGuestAction('seguir missionários')) return;
                         const next = !isFollowing;
                         setIsFollowing(next);
                         onFollowToggle?.(next);
@@ -377,13 +388,16 @@ export default function ProfileSummaryCard({
                     </PillButton>
                   )}
                   <PillButton
-                    href={supportHref && viewerRole === 'visitor' ? supportHref : undefined}
+                    href={
+                      !isGuest && supportHref && viewerRole === 'visitor' ? supportHref : undefined
+                    }
                     tone="softBlue"
                     size="small"
                     onClick={
-                      supportHref && viewerRole === 'visitor'
+                      !isGuest && supportHref && viewerRole === 'visitor'
                         ? undefined
                         : () => {
+                            if (blockGuestAction('doar para este missionário')) return;
                             setDonationModalOpen(true);
                             onDonate?.();
                           }
@@ -423,6 +437,7 @@ export default function ProfileSummaryCard({
         </Stack>
       </CardContent>
 
+      {prompt}
       <ContactModal
         open={contactModalOpen}
         onClose={() => setContactModalOpen(false)}

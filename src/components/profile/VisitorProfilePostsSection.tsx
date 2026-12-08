@@ -14,6 +14,7 @@ import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { useGuestAction } from '@/components/common/GuestActionPrompt';
 import EmptyState from '@/components/common/EmptyState';
 import LockedContentNotice from '@/components/common/LockedContentNotice';
 import PillButton from '@/components/common/PillButton';
@@ -26,6 +27,7 @@ type VisitorProfilePostsSectionProps = {
 };
 
 export default function VisitorProfilePostsSection({ posts }: VisitorProfilePostsSectionProps) {
+  const { isGuest, blockGuestAction, prompt } = useGuestAction();
   const notify = useFeedbackStore((s) => s.notify);
 
   const handleShare = () => {
@@ -42,7 +44,7 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
         title="Nenhuma publicação no momento"
         description="Este missionário ainda não compartilhou atualizações públicas ou pedidos de oração."
         actionLabel="Explorar outras missões"
-        actionHref="/#buscar"
+        actionHref="/explore"
       />
     );
   }
@@ -188,7 +190,7 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
 
               {/* Barra de Ações com redirecionamento de login para visitante */}
               <Stack
-                direction="row"
+                direction={{ xs: 'column', sm: 'row' }}
                 spacing={1}
                 sx={{
                   alignItems: 'center',
@@ -198,8 +200,9 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
               >
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                   <IconButton
-                    component="a"
-                    href="/select-role"
+                    component={isGuest ? 'button' : 'a'}
+                    href={isGuest ? undefined : '/select-role'}
+                    onClick={() => blockGuestAction('curtir postagens')}
                     aria-label="Curtir postagem (necessário login)"
                     size="small"
                     color="primary"
@@ -216,8 +219,9 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
                   </Typography>
 
                   <IconButton
-                    component="a"
-                    href="/select-role"
+                    component={isGuest ? 'button' : 'a'}
+                    href={isGuest ? undefined : '/select-role'}
+                    onClick={() => blockGuestAction('salvar postagens')}
                     aria-label="Salvar postagem (necessário login)"
                     size="small"
                     color="primary"
@@ -238,7 +242,8 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
                 </Stack>
 
                 <PillButton
-                  href="/select-role"
+                  href={isGuest ? undefined : '/select-role'}
+                  onClick={() => blockGuestAction('registrar orações')}
                   tone="primarySoftOutline"
                   size="small"
                   sx={{
@@ -246,7 +251,8 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
                     py: 0.5,
                     fontSize: { xs: '0.8125rem', sm: '0.875rem' },
                     fontWeight: 600,
-                    borderColor: 'primary.main',
+                    width: { xs: '100%', sm: 'auto' },
+                    justifyContent: 'center',
                     minHeight: 44,
                   }}
                 >
@@ -258,6 +264,7 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
         </Card>
       ))}
 
+      {prompt}
       <LockedContentNotice
         title="Veja todas as postagens e orações"
         description="Junte-se à comunidade para interagir, orar em tempo real e acompanhar os testemunhos da missão."

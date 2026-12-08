@@ -1,8 +1,20 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import NavigationPageContent from './NavigationPageContent';
 import NavigationPage from './page';
+
+const session = vi.hoisted(() => ({
+  status: 'anonymous',
+  role: null as string | null,
+  userId: null,
+}));
+vi.mock('@/components/auth/SessionProvider', () => ({ useSession: () => session }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  session.status = 'anonymous';
+  session.role = null;
+});
 
 // Mock next/navigation
 vi.mock('next/navigation', () => ({
@@ -140,6 +152,8 @@ describe('NavigationPage route (/explore)', () => {
 
   it('dynamically switches Top Nav Bar and Bottom Nav Bar between Non-Registered, Missionary, and Supporter views', async () => {
     const user = userEvent.setup();
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_DEMO', 'true');
     render(<NavigationPageContent />);
 
     // Default view: Não Registrado (Visitante)
@@ -206,6 +220,39 @@ describe('NavigationPage route (/explore)', () => {
       'href',
       '/profile/supporter/edit-profile'
     );
+  });
+
+  it.each(['production', 'test', 'development'])('hides demo by default in %s', (environment) => {
+    vi.stubEnv('NODE_ENV', environment);
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_DEMO', 'false');
+    render(<NavigationPageContent />);
+    expect(
+      screen.queryByRole('region', { name: /controle de visualização/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('ignores explicit demo enablement in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_DEMO', 'true');
+    render(<NavigationPageContent />);
+    expect(
+      screen.queryByRole('region', { name: /controle de visualização/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('navigation', { name: /navegação móvel do visitante/i })
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['SUPPORTER', 'apoiador'],
+    ['MISSIONARY', 'missionário'],
+  ])('uses the existing %s session', (role, label) => {
+    session.status = 'authenticated';
+    session.role = role;
+    render(<NavigationPageContent />);
+    expect(
+      screen.getByRole('navigation', { name: `Navegação móvel do ${label}` })
+    ).toBeInTheDocument();
   });
 
   it('renders root NavigationPage wrapper component inside Suspense', () => {

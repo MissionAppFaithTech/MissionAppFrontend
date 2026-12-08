@@ -5,7 +5,11 @@ import ProfileSummaryCard from './ProfileSummaryCard';
 import { mockProfile, mockSupporterProfile } from '@/mocks/profile';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 
+const session = vi.hoisted(() => ({ status: 'authenticated' }));
+vi.mock('@/components/auth/SessionProvider', () => ({ useSession: () => session }));
+
 beforeEach(() => {
+  session.status = 'authenticated';
   useFeedbackStore.setState({ current: null });
 });
 
@@ -99,17 +103,54 @@ describe('ProfileSummaryCard component', () => {
     expect(screen.getByRole('button', { name: /ofertar/i })).toBeInTheDocument();
   });
 
-  it('links Seguir for visitors', () => {
+  it.each([
+    ['Seguir', 'seguir missionários'],
+    ['Ofertar', 'doar para este missionário'],
+  ])('alerts guests attempting %s without callbacks', async (label, context) => {
+    session.status = 'anonymous';
+    const user = userEvent.setup();
+    const onFollowToggle = vi.fn();
+    const onDonate = vi.fn();
     render(
       <ProfileSummaryCard
         profile={mockProfile}
         isOwnProfile={false}
-        followHref="/select-role"
-        viewerRole="visitor"
+        viewerRole="supporter"
+        onFollowToggle={onFollowToggle}
+        onDonate={onDonate}
       />
     );
+    const trigger = screen.getByRole('button', { name: new RegExp(`^${label}$`) });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Entre para participar' })).toHaveTextContent(
+      context
+    );
+    expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute(
+      'href',
+      '/select-role'
+    );
+    expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
+    expect(onFollowToggle).not.toHaveBeenCalled();
+    expect(onDonate).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
 
-    expect(screen.getByRole('link', { name: /^seguir$/i })).toHaveAttribute('href', '/select-role');
+  it('preserves authenticated follow toggles', async () => {
+    const user = userEvent.setup();
+    const onFollowToggle = vi.fn();
+    render(
+      <ProfileSummaryCard
+        profile={mockProfile}
+        isOwnProfile={false}
+        viewerRole="supporter"
+        onFollowToggle={onFollowToggle}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: /^Seguir$/ }));
+    expect(onFollowToggle).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Seguindo' })).toBeInTheDocument();
   });
 
   it('opens DonationModal when clicking Ofertar', async () => {
