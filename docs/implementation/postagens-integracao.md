@@ -4,7 +4,7 @@ Início: 15/11/2026. Validação final: 17/11/2026. Branch: `feat/integrate-post
 
 ## Escopo e fontes
 
-Implementação de RF 8.1, RF 8.2, RF 4.2.2, NF 3.1 e NF 6.1, consultados na [especificação de requisitos](https://missionappfaithtech.github.io/MissionAppRequirementsList/).
+Implementação de RF 8.1, RF 8.2, RF 4.2.2, NF 3.1 e NF 6.1, consultados na [especificação de requisitos](https://mission-app-requirements-list.vercel.app/).
 
 Contrato conferido no checkout local de MissionAppBackend, commit `639dfc4`: OpenAPI de `post`/`media_asset`, validators de criação/edição/listagem, `PostTransformer`, `PostImageTransformer`, `MediaAssetTransformer`, controllers e paginação por cursor. Nenhum arquivo do backend foi modificado.
 
