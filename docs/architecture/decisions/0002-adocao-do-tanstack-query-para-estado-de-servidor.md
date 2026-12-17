@@ -108,4 +108,4 @@ Antipadrão documentado: rodam uma por vez, via POST, sem cache HTTP. Descartada
 - Documentação do Next.js instalada, `02-guides/server-actions.md`: leituras do cliente em route handlers
 - [ADR-0033 do backend](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0033-paginacao-por-cursor-para-feeds-e-listas-incrementais.md): envelope de paginação por cursor
 - [ADR-0035 do backend](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0035-rotacao-idempotente-de-refresh-token-com-janela-de-tolerancia.md): refresh com várias instâncias do BFF
-- [Site de requisitos](https://missionappfaithtech.github.io/MissionAppRequirementsList/): RF 2.1, 8.4, 10.3; NF 2.2, 2.3, 3.1
+- [Site de requisitos](https://mission-app-requirements-list.vercel.app/): RF 2.1, 8.4, 10.3; NF 2.2, 2.3, 3.1

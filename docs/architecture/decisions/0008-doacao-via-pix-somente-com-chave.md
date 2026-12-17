@@ -57,5 +57,5 @@ A questão central é: **o que a doação via PIX deve exibir?**
 ## Referências
 
 - [ADR-0039 do backend — PIX Somente com Chave](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0039-pix-somente-com-chave.md)
-- [Lista de requisitos do MissionApp](https://missionappfaithtech.github.io/MissionAppRequirementsList/): RF 12.1.2
+- [Lista de requisitos do MissionApp](https://mission-app-requirements-list.vercel.app/): RF 12.1.2
 - [Banco Central — Pix](https://www.bcb.gov.br/estabilidadefinanceira/pix)

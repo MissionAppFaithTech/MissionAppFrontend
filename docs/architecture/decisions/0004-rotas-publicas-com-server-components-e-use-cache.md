@@ -87,4 +87,4 @@ A leitura de headers tornaria a rota dinâmica, e `use cache` nem permite essa c
 - [`docs/seo-and-ai-discoverability.md`](../../seo-and-ai-discoverability.md): estratégia de SEO e JSON-LD das rotas públicas
 - [ADR-0032 do backend](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0032-ip-do-usuario-repassado-pelo-bff-com-segredo-compartilhado.md): IP do usuário e segredo do BFF
 - [ADR-0033 do backend](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0033-paginacao-por-cursor-para-feeds-e-listas-incrementais.md): envelope da primeira página de posts
-- [Site de requisitos](https://missionappfaithtech.github.io/MissionAppRequirementsList/): RF 1.4, 7, 13; NF 2.2, 2.5
+- [Site de requisitos](https://mission-app-requirements-list.vercel.app/): RF 1.4, 7, 13; NF 2.2, 2.5
