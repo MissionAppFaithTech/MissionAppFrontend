@@ -103,4 +103,4 @@ Troca toda a camada de cliente por uma mais verbosa e mantém a leitura no naveg
 - Documentação do Next.js instalada: `02-guides/server-actions.md` (Server Actions em série e não indicadas para leitura), `01-getting-started/07-mutating-data.md`, `02-guides/interactive-apps.md`
 - [TanStack Query — Does this replace client state?](https://tanstack.com/query/latest/docs/framework/react/guides/does-this-replace-client-state): papel do TanStack frente ao estado de cliente
 - [Zustand — Setup with Next.js](https://zustand.docs.pmnd.rs/guides/nextjs): limites do Zustand com SSR
-- [Site de requisitos](https://missionappfaithtech.github.io/MissionAppRequirementsList/): RF 2.1, 4.4.2, 7, 8.4, 10.3, 10.6, 11.6; NF 2.2, 2.3, 3.1
+- [Site de requisitos](https://mission-app-requirements-list.vercel.app/): RF 2.1, 4.4.2, 7, 8.4, 10.3, 10.6, 11.6; NF 2.2, 2.3, 3.1
