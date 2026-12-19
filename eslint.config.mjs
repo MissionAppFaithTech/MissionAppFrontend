@@ -92,6 +92,7 @@ const eslintConfig = defineConfig([
     '.stryker-tmp/**',
     'coverage/**',
     '.scannerwork/**',
+    '.sonar-cache/**',
     '.claude/**',
     'reports/**',
     'playwright-report/**',

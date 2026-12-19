@@ -11,3 +11,4 @@ coverage
 .claude/skills
 .scannerwork
 .claude/worktrees
+.sonar-cache
