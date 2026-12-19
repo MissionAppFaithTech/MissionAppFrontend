@@ -229,6 +229,7 @@ export default function SupporterEditForm({ profile }: SupporterEditFormProps) {
                 <Stack spacing={0.75}>
                   <Typography
                     component="label"
+                    id="currentLocation-label"
                     htmlFor="currentLocation"
                     variant="body2"
                     sx={{ color: 'primary.main', fontWeight: 600 }}
@@ -247,6 +248,8 @@ export default function SupporterEditForm({ profile }: SupporterEditFormProps) {
                         fullWidth
                         error={Boolean(errors.currentLocation)}
                         helperText={errors.currentLocation?.message}
+                        // The select is a `div role="combobox"`: `htmlFor` does not name it.
+                        slotProps={{ select: { labelId: 'currentLocation-label' } }}
                       >
                         {profileLocations.map((location) => (
                           <MenuItem key={location} value={location}>

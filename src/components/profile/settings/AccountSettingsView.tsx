@@ -210,6 +210,15 @@ export default function AccountSettingsView({ role }: AccountSettingsViewProps) 
         <BackToProfile role={role} />
       </Box>
 
+      {/* The page's one h1 (WCAG 2.4.6): every section below is an h2. */}
+      <Typography
+        component="h1"
+        variant="h5"
+        sx={{ fontWeight: 700, mb: 2, fontSize: { xs: '1.375rem', sm: '1.5rem', md: '1.75rem' } }}
+      >
+        Configurações de Conta
+      </Typography>
+
       <QuickNav role={role} />
 
       <Stack spacing={4}>

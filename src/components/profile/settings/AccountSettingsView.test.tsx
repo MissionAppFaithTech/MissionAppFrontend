@@ -211,6 +211,15 @@ describe('AccountSettingsView Component', () => {
     ).toBeInTheDocument();
   });
 
+  it('has one h1 for the page, above the h2 of each section', () => {
+    renderWithQuery(<AccountSettingsView role="supporter" />);
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Configurações de Conta' })
+    ).toBeInTheDocument();
+  });
+
   it('offers the light/dark appearance switch in its own section', () => {
     renderWithQuery(<AccountSettingsView role="missionary" />);
 

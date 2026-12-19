@@ -84,6 +84,12 @@ describe('SupporterEditForm Component', () => {
     expect(screen.getByRole('button', { name: /salvar/i })).toBeInTheDocument();
   });
 
+  it('names the location select by its visible label', () => {
+    renderWithQuery(<SupporterEditForm profile={mockProfile} />);
+
+    expect(screen.getByRole('combobox', { name: /Localização atual/ })).toBeInTheDocument();
+  });
+
   it('saves the changes with a green toast and stays on the page', async () => {
     const user = userEvent.setup();
     renderWithQuery(<SupporterEditForm profile={mockProfile} />);

@@ -218,7 +218,7 @@ export default function AdminRegistrations() {
               display: { xs: 'none', sm: 'block' },
               bgcolor: 'accent.main',
             },
-            '& .Mui-selected': { color: 'accent.main' },
+            '& .Mui-selected': { color: { xs: 'text.primary', sm: 'accent.main' } },
           }}
         >
           {filters.map(([value, label]) => (
@@ -235,7 +235,10 @@ export default function AdminRegistrations() {
                 fontSize: '0.8125rem',
                 '&.Mui-selected': {
                   bgcolor: { xs: 'action2.accentWash', sm: 'transparent' },
-                  color: 'accent.main',
+                  // On the wash the accent text was 4.48:1 (WCAG 1.4.3): dark
+                  // text there, bold so the state is not told by color alone.
+                  color: { xs: 'text.primary', sm: 'accent.main' },
+                  fontWeight: 700,
                 },
               }}
             />

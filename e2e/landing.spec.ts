@@ -59,6 +59,10 @@ test.describe('Landing Page E2E', () => {
       page.waitForURL('**/missionary-council'),
       callout.getByRole('link', { name: 'Aprenda como fundar um conselho missionário' }).click(),
     ]);
-    await expect(page.getByRole('tab', { name: /passo a passo/i })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Navegação rápida entre as seções do guia' })
+        .getByRole('link', { name: /passo a passo/i })
+    ).toBeVisible();
   });
 });
