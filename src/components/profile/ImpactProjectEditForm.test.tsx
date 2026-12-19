@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ImpactProjectEditForm from '@/components/profile/ImpactProjectEditForm';
@@ -159,5 +159,71 @@ describe('ImpactProjectEditForm', () => {
 
     expect(await screen.findByText('Sem permissão')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^excluir$/i })).toBeEnabled();
+  });
+  it('says the current cover is still processing when it has no image yet', () => {
+    render(
+      <ImpactProjectEditForm
+        project={{ ...project, imageUrl: '', coverStatus: 'PROCESSING' }}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('A capa atual ainda está sendo processada.')).toBeInTheDocument();
+  });
+
+  it('puts a rejected cover error of the API on the cover field', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockRejectedValue(
+      new ApiError('Dados do projeto de impacto inválidos', 422, {
+        coverImageAssetId: 'A capa enviada expirou. Envie de novo.',
+      })
+    );
+    render(<ImpactProjectEditForm project={project} onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    expect(await screen.findByText('A capa enviada expirou. Envie de novo.')).toBeInTheDocument();
+  });
+
+  it('shows a generic alert when saving fails without a message', async () => {
+    const user = userEvent.setup();
+    render(
+      <ImpactProjectEditForm project={project} onSubmit={vi.fn().mockRejectedValue('offline')} />
+    );
+
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível salvar o projeto de impacto.'
+    );
+  });
+
+  it('closes the delete dialog on "Cancelar" and on Escape without deleting', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn();
+    render(<ImpactProjectEditForm project={project} onSubmit={vi.fn()} onDelete={onDelete} />);
+
+    await user.click(screen.getByRole('button', { name: /excluir projeto/i }));
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: /excluir projeto/i }));
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('keeps the delete dialog open on Escape while deleting', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn().mockReturnValue(new Promise(() => undefined));
+    render(<ImpactProjectEditForm project={project} onSubmit={vi.fn()} onDelete={onDelete} />);
+
+    await user.click(screen.getByRole('button', { name: /excluir projeto/i }));
+    await user.click(await screen.findByRole('button', { name: /^excluir$/i }));
+    expect(screen.getByRole('button', { name: 'Excluindo…' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DonationModal from '@/components/profile/DonationModal';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import type { PixKeyType } from '@/types/profile';
 
 describe('DonationModal Component', () => {
   beforeEach(() => {
@@ -160,5 +161,72 @@ describe('DonationModal Component', () => {
     expect(screen.getByText(/mensagem customizada de gratidão aos irmãos!/i)).toBeInTheDocument();
     expect(screen.getByText('custom-pix@test.com')).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /transferência bancária/i })).not.toBeInTheDocument();
+  });
+  it.each([
+    ['poupanca', 'Conta Poupança'],
+    ['pagamento', 'Conta de Pagamento'],
+  ] as const)('shows a bank-only config with a %s account and no tabs', (accountType, label) => {
+    render(
+      <DonationModal
+        open
+        onClose={vi.fn()}
+        missionaryName="Samuel Mendonça"
+        financialConfig={{
+          supporterMessage: '',
+          pix: { enabled: false, key: '', keyType: 'email' },
+          bankTransfer: {
+            enabled: true,
+            bankName: 'Banco do Brasil',
+            bankNumber: '',
+            agency: '1234',
+            account: '5678-9',
+            accountType,
+            holderName: '',
+            holderDocument: '123.456.789-00',
+          },
+        }}
+      />
+    );
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getByText(`5678-9 (${label})`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Banco do Brasil', { exact: false })).toBeInTheDocument();
+  });
+
+  it('labels an unknown Pix key type as an e-mail key', () => {
+    render(
+      <DonationModal
+        open
+        onClose={vi.fn()}
+        financialConfig={{
+          supporterMessage: '',
+          pix: { enabled: true, key: 'chave-123', keyType: 'evp' as PixKeyType },
+          bankTransfer: {
+            enabled: false,
+            bankName: '',
+            bankNumber: '',
+            agency: '',
+            account: '',
+            accountType: 'corrente',
+            holderName: '',
+            holderDocument: '',
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText('Chave Pix (E-mail):')).toBeInTheDocument();
+  });
+
+  it('announces in the dialog and in the toast when the copy fails', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    render(<DonationModal open onClose={vi.fn()} missionaryName="Samuel Mendonça" />);
+
+    await user.click(screen.getByRole('button', { name: /copiar chave pix/i }));
+
+    const message = 'Não foi possível copiar. Selecione e copie o texto.';
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(message);
+    expect(useFeedbackStore.getState().current).toMatchObject({ message, severity: 'error' });
   });
 });
