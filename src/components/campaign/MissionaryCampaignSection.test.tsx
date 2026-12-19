@@ -39,6 +39,27 @@ describe('MissionaryCampaignSection component', () => {
     expect(screen.getByText(/apoie o ministério de samuel mendonça/i)).toBeInTheDocument();
   });
 
+  it('reports a failed copy instead of a false success', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+      writable: true,
+    });
+    render(<MissionaryCampaignSection campaign={mockCampaign} missionaryName="Samuel Mendonça" />);
+
+    await user.click(screen.getByRole('button', { name: /compartilhar campanha/i }));
+
+    expect(useFeedbackStore.getState().current).toMatchObject({ severity: 'error' });
+  });
+
+  it('keeps the subtitle and the official day as text, not headings', () => {
+    render(<MissionaryCampaignSection campaign={mockCampaign} missionaryName="Samuel Mendonça" />);
+
+    expect(screen.queryByRole('heading', { name: mockCampaign.subtitle })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /dia oficial/i })).not.toBeInTheDocument();
+  });
+
   it('copies current URL to clipboard and displays toast when clicking share button', async () => {
     const user = userEvent.setup();
     const writeTextMock = vi.fn().mockResolvedValue(undefined);

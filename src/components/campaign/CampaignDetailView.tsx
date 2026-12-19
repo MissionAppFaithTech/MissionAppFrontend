@@ -25,6 +25,7 @@ import CampaignVideoPlayer from '@/components/campaign/CampaignVideoPlayer';
 import DonationModal from '@/components/profile/DonationModal';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { CampaignData } from '@/types/campaign';
+import { scrollToSection } from '@/lib/a11y';
 
 type CampaignDetailViewProps = {
   campaign: CampaignData;
@@ -37,19 +38,19 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
   );
   const notify = useFeedbackStore((s) => s.notify);
 
-  const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    if (typeof window === 'undefined') return;
+    // Only confirms a copy that happened; a failure is announced too (WCAG 3.3.1, 4.1.3).
+    try {
+      await navigator.clipboard.writeText(window.location.href);
       notify('Link copiado para a área de transferência!');
+    } catch {
+      notify('Não foi possível copiar o link. Copie o endereço da barra do navegador.', 'error');
     }
   };
 
-  const handleScrollToProjects = () => {
-    const element = document.getElementById('projetos-associados');
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
+  // Reduced motion aware, and focus moves to the list (WCAG 2.3.3, 2.4.3).
+  const handleScrollToProjects = () => scrollToSection('projetos-associados');
 
   return (
     <Box
@@ -75,7 +76,8 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
       >
         <Image
           src={campaign.bannerUrl || '/landing-page/landing-page.png'}
-          alt={campaign.title}
+          // Decorative backdrop: the <h1> right on top already names the campaign.
+          alt=""
           fill
           priority
           sizes="100vw"
@@ -147,6 +149,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
             {/* Subtítulo da Campanha no Hero */}
             {campaign.subtitle && (
               <Typography
+                component="p"
                 variant="subtitle1"
                 sx={{
                   color: 'rgba(255, 255, 255, 0.92) !important',
@@ -326,6 +329,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                     </Stack>
 
                                     <Typography
+                                      component="h3"
                                       variant="subtitle1"
                                       color="text.primary"
                                       sx={{ fontWeight: 700, lineHeight: 1.3 }}
@@ -355,6 +359,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                       <PillButton
                                         tone="softBlue"
                                         size="small"
+                                        aria-label={`Ofertar no projeto ${project.title}`}
                                         onClick={() => {
                                           if (project.missionaryName) {
                                             setSelectedMissionary(project.missionaryName);
@@ -370,7 +375,10 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                           justifyContent: 'center',
                                         }}
                                       >
-                                        <VolunteerActivismIcon sx={{ fontSize: 16, mr: 0.5 }} />
+                                        <VolunteerActivismIcon
+                                          aria-hidden
+                                          sx={{ fontSize: 16, mr: 0.5 }}
+                                        />
                                         Ofertar
                                       </PillButton>
 
@@ -378,6 +386,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                         <PillButton
                                           component={Link}
                                           href={`/user/${project.missionaryUsername}`}
+                                          aria-label={`Ver perfil de ${project.missionaryName ?? project.missionaryUsername}`}
                                           tone="primarySoftOutline"
                                           size="small"
                                           sx={{
@@ -453,6 +462,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                       <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Stack spacing={0.75} sx={{ alignItems: 'flex-start' }}>
                           <Typography
+                            component="p"
                             variant="subtitle2"
                             color="text.primary"
                             sx={{ fontWeight: 800, lineHeight: 1.2, fontSize: '1rem' }}
@@ -588,7 +598,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                         onClick={handleShare}
                         sx={{ minHeight: 44, fontSize: '0.875rem', fontWeight: 600 }}
                       >
-                        <ShareOutlinedIcon sx={{ fontSize: 18, mr: 0.75 }} />
+                        <ShareOutlinedIcon aria-hidden sx={{ fontSize: 18, mr: 0.75 }} />
                         Compartilhar Campanha
                       </PillButton>
 
@@ -599,11 +609,13 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                           href={campaign.redirectUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          // Warns before the context changes (WCAG 3.2.5).
+                          aria-label="Acessar Link Oficial (abre em nova aba)"
                           tone="primarySoftOutline"
                           size="medium"
                           sx={{ minHeight: 44, fontSize: '0.875rem', fontWeight: 600 }}
                         >
-                          <LaunchIcon sx={{ fontSize: 18, mr: 0.75 }} />
+                          <LaunchIcon aria-hidden sx={{ fontSize: 18, mr: 0.75 }} />
                           Acessar Link Oficial
                         </PillButton>
                       )}
