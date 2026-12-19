@@ -186,8 +186,12 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
 
   test('passes axe WCAG 2.2 AA on the whole page in light and dark mode', async ({ page }) => {
     for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+      // next-themes reads its storage key, not the OS preference (see a11y.spec.ts).
+      await page.addInitScript(`localStorage.setItem('theme', '${scheme}')`);
       await page.goto('/profile/settings');
+      await expect(page.locator('html')).toHaveClass(
+        scheme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/
+      );
       await expect(page.getByRole('heading', { name: 'Credenciais de Acesso' })).toBeVisible();
       const axe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
