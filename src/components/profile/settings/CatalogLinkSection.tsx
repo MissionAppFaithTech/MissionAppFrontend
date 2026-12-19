@@ -115,8 +115,8 @@ export default function CatalogLinkSection({
     setSubmitError(null);
   };
 
+  // NOTE: the button that calls this only renders with a selected community.
   const handleOpenEditCommunity = async () => {
-    if (!value.id) return;
     setError(null);
     setSubmitError(null);
     setLoadingCommunity(true);
