@@ -514,6 +514,24 @@ const routes = {
     }
     return send(response, 200, { message: 'Password changed successfully' });
   }),
+  // RF 15.5: a missionary is deactivated (soft delete), a supporter deleted.
+  'DELETE /api/v1/account': authenticated((profile, body, response) => {
+    if (body.currentPassword !== LOGIN.password) {
+      return send(response, 422, {
+        message: 'Validation failure',
+        code: 'E_VALIDATION_ERROR',
+        errors: [
+          {
+            field: 'currentPassword',
+            rule: 'current_password',
+            message: 'The current password is incorrect',
+          },
+        ],
+      });
+    }
+    const closure = profile.user.role === 'SUPPORTER' ? 'DELETED' : 'DEACTIVATED';
+    return send(response, 200, { data: { closure } });
+  }),
   'POST /api/v1/auth/forgot-password': (_request, response) =>
     send(response, 200, {
       message:
