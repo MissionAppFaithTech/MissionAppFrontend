@@ -56,28 +56,6 @@ const signupFields = {
 
 export const signupInputSchema = z.object(signupFields);
 
-export const changeEmailInputSchema = z.object({
-  email: z.email('Informe um endereço de e-mail válido').max(254),
-  currentPassword: z
-    .string()
-    .min(1, 'A senha atual é obrigatória para confirmar a alteração')
-    .max(128),
-});
-
-export const changePasswordInputSchema = z
-  .object({
-    currentPassword: z.string().min(1, 'Informe a senha atual'),
-    newPassword: z
-      .string()
-      .min(8, 'A nova senha deve ter pelo menos 8 caracteres')
-      .max(32, 'A nova senha deve ter no máximo 32 caracteres'),
-    newPasswordConfirmation: z.string(),
-  })
-  .refine((data) => data.newPassword === data.newPasswordConfirmation, {
-    message: 'As senhas não coincidem',
-    path: ['newPasswordConfirmation'],
-  });
-
 export const updateAccountProfileInputSchema = z.object({
   fullName: z.string().trim().min(1).max(255).optional(),
   username: username.optional(),

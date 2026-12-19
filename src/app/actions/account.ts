@@ -10,8 +10,11 @@ import { deviceHeaders, deviceIdFor, rememberDeviceId } from '@/lib/auth/device'
 import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
 import {
-  changeEmailInputSchema,
-  changePasswordInputSchema,
+  accountClosureSchema,
+  emailChangeSchema,
+  passwordChangeSchema,
+} from '@/schemas/accountSettings.schema';
+import {
   missionarySignupInputSchema,
   signupInputSchema,
   updateAccountProfileInputSchema,
@@ -136,7 +139,8 @@ export async function changeEmailAction(input: {
   email: string;
   currentPassword: string;
 }): Promise<ActionResult<{ user: BackendUser }>> {
-  const parsed = parseInput(changeEmailInputSchema, input, 'Dados de e-mail inválidos');
+  // The backend compares with the saved e-mail: the client already did with the one it shows.
+  const parsed = parseInput(emailChangeSchema(undefined), input, 'Dados de e-mail inválidos');
   if (!parsed.ok) return parsed;
 
   const result = await runWithSession(
@@ -157,17 +161,35 @@ export async function changeEmailAction(input: {
   return result;
 }
 
-/** The backend revokes every session after a password change, so cookies are cleared. */
+const WRONG_CURRENT_PASSWORD = 'A senha atual está incorreta.';
+
+/**
+ * The backend answers a wrong current password with `E_INVALID_CREDENTIALS`,
+ * whose copy speaks of "e-mail ou senha": point at the field the user typed.
+ */
+function withWrongCurrentPassword<T>(result: ActionResult<T>): ActionResult<T> {
+  if (result.ok || result.code !== 'E_INVALID_CREDENTIALS') return result;
+  return {
+    ...result,
+    message: WRONG_CURRENT_PASSWORD,
+    fieldErrors: { ...result.fieldErrors, currentPassword: WRONG_CURRENT_PASSWORD },
+  };
+}
+
+/**
+ * Changes the password (`PATCH /account/password`, RF 15.2.2). The backend
+ * revokes every session afterwards, so the auth cookies are cleared.
+ */
 export async function changePasswordAction(input: {
   currentPassword: string;
   newPassword: string;
   newPasswordConfirmation: string;
 }): Promise<ActionResult<{ reauthenticationRequired: true }>> {
-  const parsed = parseInput(changePasswordInputSchema, input, 'Dados de senha inválidos');
+  const parsed = parseInput(passwordChangeSchema, input, 'Dados de senha inválidos');
   if (!parsed.ok) return parsed;
 
   const store = await cookies();
-  return runWithSession(
+  const result = await runWithSession(
     'actions/change-password',
     'Não foi possível alterar a senha',
     async (accessToken) => {
@@ -180,6 +202,45 @@ export async function changePasswordAction(input: {
       return { reauthenticationRequired: true as const };
     }
   );
+  return withWrongCurrentPassword(result);
+}
+
+export type AccountClosure = 'DEACTIVATED' | 'DELETED';
+
+/**
+ * Closes the account (`DELETE /account`, RF 15.5): the backend deactivates a
+ * missionary (soft delete) or deletes a supporter (hard delete) and ends every
+ * session. The public profile cache is expired so the page stops being served.
+ */
+export async function closeAccountAction(input: {
+  role: 'missionary' | 'supporter';
+  currentPassword: string;
+  confirmation?: string;
+}): Promise<ActionResult<{ closure: AccountClosure }>> {
+  const role = input?.role === 'supporter' ? 'supporter' : 'missionary';
+  const parsed = parseInput(accountClosureSchema(role), input, 'Confirme o encerramento da conta');
+  if (!parsed.ok) return parsed;
+
+  const store = await cookies();
+  const result = await runWithSession(
+    'actions/close-account',
+    'Não foi possível encerrar a conta',
+    async (accessToken) => {
+      // Read before closing: afterwards the account no longer answers.
+      const username = await ownerUsername(accessToken);
+      const closed = await backendFetch<{ data: { closure: AccountClosure } }>('/account', {
+        method: 'DELETE',
+        body: { currentPassword: parsed.data.currentPassword },
+        accessToken,
+      });
+      expireAuthCookies(store);
+      return { closure: closed.data.closure, username };
+    }
+  );
+  if (!result.ok) return withWrongCurrentPassword(result);
+
+  showSavedProfile(result.data.username);
+  return { ok: true, data: { closure: result.data.closure } };
 }
 
 /**

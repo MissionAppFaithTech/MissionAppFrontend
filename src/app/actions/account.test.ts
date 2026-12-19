@@ -18,6 +18,7 @@ import {
 import {
   changeEmailAction,
   changePasswordAction,
+  closeAccountAction,
   registerAccountAction,
   registerMissionaryAction,
   updateAccountProfileAction,
@@ -282,8 +283,8 @@ describe('changeEmailAction', () => {
       ok: false,
       status: 422,
       fieldErrors: {
-        email: 'Informe um endereço de e-mail válido',
-        currentPassword: 'A senha atual é obrigatória para confirmar a alteração',
+        email: 'Informe um endereço de e-mail válido.',
+        currentPassword: 'A senha atual é obrigatória para confirmar a alteração.',
       },
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
@@ -353,12 +354,27 @@ describe('changePasswordAction', () => {
     expect(result).toMatchObject({
       ok: false,
       status: 422,
-      fieldErrors: { newPassword: 'A nova senha deve ter pelo menos 8 caracteres' },
+      fieldErrors: {
+        newPassword:
+          'Senha fraca: inclua pelo menos 8 caracteres, uma letra maiúscula, um número, um caractere especial (!@#$…)',
+        newPasswordConfirmation: 'As senhas não coincidem.',
+      },
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
-  it('keeps the session when the current password is wrong', async () => {
+  it('refuses a weak new password the backend would accept', async () => {
+    const weak = { ...input, newPassword: 'semnumero', newPasswordConfirmation: 'semnumero' };
+
+    await expect(changePasswordAction(weak)).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      fieldErrors: { newPassword: expect.stringMatching(/^Senha fraca/) },
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session and points at the current password when it is wrong', async () => {
     mockBackend({
       'PATCH /account/password': () => {
         throw backendError(400, {
@@ -368,8 +384,99 @@ describe('changePasswordAction', () => {
       },
     });
 
-    await expect(changePasswordAction(input)).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(changePasswordAction(input)).resolves.toMatchObject({
+      ok: false,
+      status: 400,
+      fieldErrors: { currentPassword: 'A senha atual está incorreta.' },
+    });
     expect(cookieWrites).toEqual([]);
+  });
+});
+
+describe('closeAccountAction', () => {
+  const profile = () => ({ data: { user: { username: 'ana' } } });
+
+  it('deactivates a missionary account, ends the session and expires the public profile', async () => {
+    mockBackend({
+      'GET /account/profile': profile,
+      'DELETE /account': () => ({ data: { closure: 'DEACTIVATED' } }),
+    });
+
+    await expect(
+      closeAccountAction({ role: 'missionary', currentPassword: 'Senha123!' })
+    ).resolves.toEqual({ ok: true, data: { closure: 'DEACTIVATED' } });
+    expect(backendMock.backendFetch).toHaveBeenCalledWith('/account', {
+      method: 'DELETE',
+      body: { currentPassword: 'Senha123!' },
+      accessToken: ACCESS,
+    });
+    expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:ana');
+    expect(authCookiesCleared()).toBe(true);
+  });
+
+  it('deletes a supporter account only with the confirmation word', async () => {
+    mockBackend({
+      'GET /account/profile': profile,
+      'DELETE /account': () => ({ data: { closure: 'DELETED' } }),
+    });
+
+    await expect(
+      closeAccountAction({ role: 'supporter', currentPassword: 'Senha123!', confirmation: 'sim' })
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      fieldErrors: { confirmation: 'Digite EXCLUIR para confirmar.' },
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+
+    await expect(
+      closeAccountAction({
+        role: 'supporter',
+        currentPassword: 'Senha123!',
+        confirmation: 'EXCLUIR',
+      })
+    ).resolves.toEqual({ ok: true, data: { closure: 'DELETED' } });
+    expect(backendMock.backendFetch).toHaveBeenCalledWith('/account', {
+      method: 'DELETE',
+      body: { currentPassword: 'Senha123!' },
+      accessToken: ACCESS,
+    });
+  });
+
+  it('asks for the current password without calling the backend', async () => {
+    await expect(
+      closeAccountAction({ role: 'missionary', currentPassword: '' })
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      fieldErrors: { currentPassword: 'Informe a senha atual para confirmar.' },
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session when the backend refuses the current password', async () => {
+    mockBackend({
+      'GET /account/profile': profile,
+      'DELETE /account': () => {
+        throw backendError(422, {
+          message: 'Validation failure',
+          code: 'E_VALIDATION_ERROR',
+          errors: [
+            { field: 'currentPassword', rule: 'current_password', message: 'Wrong password' },
+          ],
+        });
+      },
+    });
+
+    await expect(
+      closeAccountAction({ role: 'missionary', currentPassword: 'errada' })
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      fieldErrors: { currentPassword: 'A senha atual está incorreta.' },
+    });
+    expect(authCookiesCleared()).toBe(false);
+    expect(cacheMock.updateTag).not.toHaveBeenCalled();
   });
 });
 
