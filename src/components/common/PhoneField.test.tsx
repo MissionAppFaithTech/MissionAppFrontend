@@ -27,6 +27,16 @@ describe('PhoneField', () => {
     expect(screen.getByText(/informe seu telefone/i)).toBeInTheDocument();
   });
 
+  it("fills the user's own number by default and can opt out for someone else's", () => {
+    const { rerender } = render(<PhoneField value="" onChange={() => {}} label="Telefone" />);
+    expect(screen.getByLabelText('Telefone')).toHaveAttribute('autocomplete', 'tel');
+
+    rerender(
+      <PhoneField value="" onChange={() => {}} label="Telefone da igreja" autoComplete="off" />
+    );
+    expect(screen.getByLabelText('Telefone da igreja')).toHaveAttribute('autocomplete', 'off');
+  });
+
   it('names the country selector for assistive tech', () => {
     render(<PhoneField value="" onChange={vi.fn()} />);
 

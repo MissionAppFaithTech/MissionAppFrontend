@@ -24,6 +24,10 @@ describe('masks and validations utility', () => {
   });
 
   describe('maskBirthDate', () => {
+    it('turns an autofilled ISO date into DD/MM/AAAA', () => {
+      expect(maskBirthDate('1990-05-20')).toBe('20/05/1990');
+    });
+
     it('formats short inputs correctly', () => {
       expect(maskBirthDate('')).toBe('');
       expect(maskBirthDate('1')).toBe('1');

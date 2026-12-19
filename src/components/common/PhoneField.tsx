@@ -28,6 +28,11 @@ type PhoneFieldProps = {
   name?: string;
   /** Lets react-hook-form validate when the user leaves the field. */
   onBlur?: () => void;
+  /**
+   * Autofill purpose (WCAG 1.3.5). `tel` is the user's own number; pass `off` for
+   * someone else's (a church or a pastor), so the browser does not offer the user's.
+   */
+  autoComplete?: string;
 };
 
 /**
@@ -113,6 +118,7 @@ function PhoneFieldInput({
   placeholder = '(11) 98765-4321',
   defaultCountry = 'br',
   size = 'medium',
+  autoComplete = 'tel',
 }: PhoneFieldProps) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
@@ -148,7 +154,7 @@ function PhoneFieldInput({
           handlePhoneValueChange(event);
         }}
         placeholder={placeholder}
-        autoComplete="tel"
+        autoComplete={autoComplete}
         inputMode="tel"
         aria-invalid={error}
         aria-describedby={helperText ? helperId : undefined}

@@ -9,6 +9,8 @@ type SectionHeaderProps = {
   subtitle?: string;
   align?: 'center' | 'left';
   maxWidth?: number;
+  /** Id of the `<h2>`, for the section's `aria-labelledby`. */
+  titleId?: string;
 };
 
 export default function SectionHeader({
@@ -17,6 +19,7 @@ export default function SectionHeader({
   subtitle,
   align = 'center',
   maxWidth = 700,
+  titleId,
 }: SectionHeaderProps) {
   const isCenter = align === 'center';
 
@@ -41,7 +44,9 @@ export default function SectionHeader({
         {eyebrow}
       </Typography>
 
-      <Typography variant="h2">{title}</Typography>
+      <Typography variant="h2" id={titleId}>
+        {title}
+      </Typography>
 
       {subtitle ? (
         <Typography variant="body1" color="text.secondary">

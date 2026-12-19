@@ -51,14 +51,21 @@ export default function PasswordStrengthIndicator({
               },
             }}
           />
-          <Typography
-            variant="caption"
-            sx={{ display: 'block', mb: 0.5, color: strengthColor[strength.color] }}
-          >
-            {strength.label}
-          </Typography>
         </>
       ) : null}
+      {/* Always mounted, so a change of strength is announced while typing (WCAG 4.1.3). */}
+      <Typography
+        variant="caption"
+        role="status"
+        aria-live="polite"
+        sx={{
+          display: 'block',
+          mb: showMeter ? 0.5 : 0,
+          color: strengthColor[strength.color],
+        }}
+      >
+        {showMeter ? strength.label : ''}
+      </Typography>
 
       <Box
         component="ul"

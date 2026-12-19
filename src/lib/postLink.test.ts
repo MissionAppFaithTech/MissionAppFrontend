@@ -7,7 +7,9 @@ describe('safe post links', () => {
       'https://www.youtube.com/watch?v=abcdefghijk',
       'https://youtube.com/embed/abcdefghijk',
     ])
-      expect(postLink(link)?.embed).toBe('https://www.youtube-nocookie.com/embed/abcdefghijk');
+      expect(postLink(link)?.embed).toBe(
+        'https://www.youtube-nocookie.com/embed/abcdefghijk?cc_load_policy=1&cc_lang_pref=pt&hl=pt-BR'
+      );
     for (const link of [
       'https://youtube.com.evil.org/watch?v=abcdefghijk',
       'https://youtube.com/shorts/abcdefghijk',

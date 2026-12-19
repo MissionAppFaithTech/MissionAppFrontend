@@ -56,3 +56,17 @@ export function withLiveEmailFormat<TFieldValues extends FieldValues>(
     },
   };
 }
+
+/**
+ * `register()` for an MUI `TextField`: its `ref` goes to the root `<div>`, so
+ * react-hook-form could not focus the first invalid field on submit. This hands
+ * the ref to the `<input>` instead (WCAG 3.3.1, 2.4.3).
+ */
+export function muiInput<TName extends string>({
+  ref,
+  ...field
+}: UseFormRegisterReturn<TName>): Omit<UseFormRegisterReturn<TName>, 'ref'> & {
+  inputRef: UseFormRegisterReturn<TName>['ref'];
+} {
+  return { ...field, inputRef: ref };
+}
