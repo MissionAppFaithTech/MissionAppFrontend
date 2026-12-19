@@ -80,7 +80,6 @@ export default function ProfileSummaryCard({
   const isSupporterProfile = role === 'supporter';
   const isOwnSupporter = isOwnProfile && isSupporterProfile;
   const showLocation = !isSupporterProfile;
-  const showShare = !isOwnSupporter;
 
   const statsList = isSupporterProfile
     ? []
@@ -404,21 +403,20 @@ export default function ProfileSummaryCard({
                 </>
               )}
 
-              {showShare ? (
-                <PillButton
-                  tone="primarySoftOutline"
-                  size="small"
-                  aria-label="Compartilhar perfil"
-                  onClick={handleShare}
-                  sx={{
-                    ...actionSx,
-                    px: { xs: 1.25, sm: 0.75 },
-                    minWidth: { xs: 44, sm: 32 },
-                  }}
-                >
-                  <ShareOutlinedIcon sx={{ fontSize: 20 }} aria-hidden />
-                </PillButton>
-              ) : null}
+              {/* NOTE: only the owner supporter has no share, and this row is not theirs. */}
+              <PillButton
+                tone="primarySoftOutline"
+                size="small"
+                aria-label="Compartilhar perfil"
+                onClick={handleShare}
+                sx={{
+                  ...actionSx,
+                  px: { xs: 1.25, sm: 0.75 },
+                  minWidth: { xs: 44, sm: 32 },
+                }}
+              >
+                <ShareOutlinedIcon sx={{ fontSize: 20 }} aria-hidden />
+              </PillButton>
             </Stack>
           ) : null}
         </Stack>

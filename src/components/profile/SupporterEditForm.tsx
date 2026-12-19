@@ -96,12 +96,10 @@ export default function SupporterEditForm({ profile }: SupporterEditFormProps) {
       notify('Nenhuma alteração para salvar.', 'info');
       return;
     }
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('draft_supporter_header_bio');
-      } catch {
-        // Ignore
-      }
+    try {
+      localStorage.removeItem('draft_supporter_header_bio');
+    } catch {
+      // Ignore
     }
 
     // NOTE: the supporter's fields are not sent to the API yet (example data).
