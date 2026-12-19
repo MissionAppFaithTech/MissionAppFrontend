@@ -221,9 +221,11 @@ describe('AccessCredentialsStep component', () => {
     const summary = await screen.findByRole('alert');
     await waitFor(() => expect(summary).toHaveFocus());
     expect(summary).toHaveTextContent('Nome de usuário: Este nome de usuário já está em uso');
-    expect(screen.getByRole('textbox', { name: /nome de usuário/i })).toHaveAttribute(
-      'aria-invalid',
-      'true'
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /nome de usuário/i })).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
     );
   });
 
