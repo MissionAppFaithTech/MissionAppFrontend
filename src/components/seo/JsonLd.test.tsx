@@ -52,4 +52,20 @@ describe('JsonLd Component & Schema Generators', () => {
       })
     );
   });
+
+  it('keeps an absolute page URL and leaves out the agency and video the profile lacks', () => {
+    const pageUrl = 'https://missionapp.example/user/_SamiMendonca';
+    const profile = {
+      ...mockProfile,
+      about: { ...mockProfile.about, missionaryAgency: '' },
+      impactProject: { ...mockProfile.impactProject!, videoUrl: undefined },
+    };
+
+    const schemas = generateProfilePageSchema(profile, pageUrl);
+
+    const person = schemas.find((s) => s['@type'] === 'Person');
+    expect(person?.url).toBe(pageUrl);
+    expect(person).not.toHaveProperty('affiliation');
+    expect(schemas.find((s) => s['@type'] === 'Project')).not.toHaveProperty('video');
+  });
 });

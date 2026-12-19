@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import AdminRegistrations from './AdminRegistrations';
-import AdminRegistrationsProvider from './AdminRegistrationsProvider';
+import AdminRegistrationsProvider, { useAdminRegistrations } from './AdminRegistrationsProvider';
 
 const renderList = () =>
   render(
@@ -67,5 +68,48 @@ describe('AdminRegistrations', () => {
       'aria-sort',
       'descending'
     );
+  });
+
+  it('pages with the numbered pagination and steps back with "Página anterior"', async () => {
+    const user = userEvent.setup();
+    renderList();
+    const [desktopPagination, mobilePagination] = screen.getAllByRole('navigation', {
+      name: 'Páginas de cadastros',
+    });
+
+    await user.click(within(desktopPagination).getByRole('button', { name: 'Ir para a página 2' }));
+    expect(screen.getByText('Exibindo 9–12 de 12 missionários')).toBeInTheDocument();
+    expect(
+      within(desktopPagination).getByRole('button', { name: 'Página atual, 2' })
+    ).toHaveAttribute('aria-current', 'page');
+
+    await user.click(within(mobilePagination).getByRole('button', { name: 'Página anterior' }));
+    expect(screen.getByText('Exibindo 1–8 de 12 missionários')).toBeInTheDocument();
+    expect(
+      within(mobilePagination).getByRole('button', { name: 'Página anterior' })
+    ).toBeDisabled();
+  });
+
+  it('uses the singular when a single registration is pending', () => {
+    /** Approves every pending registration but the first one. */
+    function ApproveAllButOne() {
+      const { records, review } = useAdminRegistrations();
+      useEffect(() => {
+        records
+          .filter((record) => record.status === 'pending')
+          .slice(1)
+          .forEach((record) => review(record.id, 'approved'));
+      }, [records, review]);
+      return null;
+    }
+    render(
+      <AdminRegistrationsProvider>
+        <ApproveAllButOne />
+        <AdminRegistrations />
+      </AdminRegistrationsProvider>
+    );
+
+    expect(screen.getByText('1 cadastro aguarda sua análise')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Pendentes 1', selected: true })).toBeInTheDocument();
   });
 });
