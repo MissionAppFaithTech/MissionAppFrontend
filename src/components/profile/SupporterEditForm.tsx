@@ -28,6 +28,7 @@ import {
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 import type { ProfileData } from '@/types/profile';
+import { muiInput } from '@/lib/formValidation';
 
 type SupporterEditFormProps = {
   profile: ProfileData;
@@ -159,6 +160,7 @@ export default function SupporterEditForm({ profile }: SupporterEditFormProps) {
               {/* Seção 1: Informações Gerais */}
               <Stack spacing={{ xs: 2.5, sm: 3 }}>
                 <Typography
+                  component="h2"
                   variant="subtitle1"
                   color="primary.main"
                   sx={{ fontWeight: 700, fontSize: { xs: '0.9375rem', sm: '1rem' } }}
@@ -199,7 +201,7 @@ export default function SupporterEditForm({ profile }: SupporterEditFormProps) {
                   </Typography>
                   <TextField
                     id="displayName"
-                    {...register('displayName')}
+                    {...muiInput(register('displayName'))}
                     size="small"
                     fullWidth
                     error={Boolean(errors.displayName)}

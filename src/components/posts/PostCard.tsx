@@ -1,6 +1,6 @@
 'use client';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -8,6 +8,7 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
+import { visuallyHiddenSx } from '@/lib/a11y';
 import { postLink } from '@/lib/postLink';
 import { safeWebUrlSchema, type Post } from '@/schemas/post.schema';
 
@@ -28,6 +29,11 @@ export default function PostCard({
 }) {
   const link = postLink(post.highlightLink);
   const [play, setPlay] = useState(false);
+  // The button is replaced by the player: focus follows it instead of dropping to <body> (WCAG 2.4.3).
+  const playerRef = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (play) playerRef.current?.focus();
+  }, [play]);
   return (
     <Card
       component="article"
@@ -80,13 +86,20 @@ export default function PostCard({
             }}
           >
             Abrir link: {link.href}
+            {/* Warns before the context changes (WCAG 3.2.5). */}
+            <Box component="span" sx={visuallyHiddenSx}>
+              {' '}
+              (abre em nova aba)
+            </Box>
           </Link>
         )}
         {link?.embed &&
           (play ? (
             <Box
               component="iframe"
-              title="Vídeo do YouTube da postagem"
+              ref={playerRef}
+              // Distinct per post, so a list of players can be told apart (WCAG 4.1.2).
+              title={`Vídeo do YouTube da postagem de ${author?.name ?? 'Missionário'} em ${new Date(post.createdAt).toLocaleDateString('pt-BR')}`}
               src={link.embed}
               loading="lazy"
               allow="encrypted-media; picture-in-picture; fullscreen"

@@ -15,6 +15,7 @@ import {
   type UsernameAvailabilityStatus,
 } from '@/hooks/useUsernameAvailability';
 import { colors } from '@/theme/theme';
+import LiveStatus from '@/components/common/LiveStatus';
 
 type UsernameAvailabilityFieldProps = {
   id?: string;
@@ -76,10 +77,8 @@ export default function UsernameAvailabilityField({
         error={showError}
         helperText={helperText}
         slotProps={{
-          formHelperText: {
-            id: `${id}-helper-text`,
-            role: helperText ? 'status' : undefined,
-          },
+          // Read with the field; the availability itself is announced by LiveStatus below.
+          formHelperText: { id: `${id}-helper-text` },
           htmlInput: {
             autoCapitalize: 'none',
             'aria-invalid': showError || undefined,
@@ -105,6 +104,8 @@ export default function UsernameAvailabilityField({
           },
         }}
       />
+      {/* Always mounted, so the result of the check is announced (WCAG 4.1.3). */}
+      <LiveStatus message={errorMessage ? undefined : usernameAvailabilityHelper(status)} />
       {suggestions.length > 0 ? (
         <Stack spacing={1}>
           <Typography variant="caption" color="text.secondary">
@@ -120,6 +121,7 @@ export default function UsernameAvailabilityField({
                 variant="outlined"
                 aria-label={`Usar nome de usuário ${suggestion}`}
                 onClick={() => onChange(suggestion)}
+                sx={{ minHeight: 44 }}
               />
             ))}
           </Stack>

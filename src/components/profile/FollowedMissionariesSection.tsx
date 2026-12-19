@@ -11,6 +11,7 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { FollowedMissionary } from '@/types/profile';
+import { visuallyHiddenSx } from '@/lib/a11y';
 
 type FollowedMissionariesSectionProps = {
   missionaries: FollowedMissionary[];
@@ -89,6 +90,7 @@ export default function FollowedMissionariesSection({
 
                   <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography
+                      component="h3"
                       variant="subtitle2"
                       color="text.primary"
                       sx={{
@@ -112,6 +114,11 @@ export default function FollowedMissionariesSection({
                       }}
                     >
                       {missionary.location} · {missionary.supportersCount}
+                      {/* The bare number says nothing out of context (WCAG 1.3.1). */}
+                      <Box component="span" sx={visuallyHiddenSx}>
+                        {' '}
+                        apoiadores
+                      </Box>
                     </Typography>
                   </Box>
                 </Stack>

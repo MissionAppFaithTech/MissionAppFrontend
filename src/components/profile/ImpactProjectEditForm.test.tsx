@@ -43,6 +43,19 @@ describe('ImpactProjectEditForm', () => {
     expect(screen.getByRole('button', { name: /excluir projeto/i })).toBeInTheDocument();
   });
 
+  it('focuses the first invalid field on submit and names the form sections as headings', async () => {
+    const user = userEvent.setup();
+    render(<ImpactProjectEditForm project={project} onSubmit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 2, name: /informações básicas/i })).toBeVisible();
+
+    const title = screen.getByLabelText(/título do projeto/i);
+    await user.clear(title);
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('requires a cover when creating and does not submit without it', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

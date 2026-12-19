@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ContactModal from '@/components/profile/ContactModal';
@@ -57,6 +57,39 @@ describe('ContactModal Component', () => {
     expect(useFeedbackStore.getState().current?.message).toBe(
       'E-mail copiado para a área de transferência!'
     );
+  });
+
+  it('names each copy button and announces the copy inside the dialog', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+    render(<ContactModal open onClose={vi.fn()} contact={mockContact} isOwnProfile={false} />);
+    const dialog = screen.getByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copiar e-mail' }));
+
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'E-mail copiado para a área de transferência!'
+    );
+    expect(within(dialog).getByRole('button', { name: 'Copiar telefone' })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('link', { name: /conversar no whatsapp \(abre em nova aba\)/i })
+    ).toHaveAttribute('target', '_blank');
+  });
+
+  it('reports a failed copy instead of a false success', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+    });
+    render(<ContactModal open onClose={vi.fn()} contact={mockContact} isOwnProfile={false} />);
+
+    await user.click(screen.getByRole('button', { name: 'Copiar telefone' }));
+
+    expect(useFeedbackStore.getState().current).toMatchObject({ severity: 'error' });
   });
 
   it('hides the public email when showPublicEmail is false', () => {

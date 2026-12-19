@@ -24,8 +24,8 @@ describe('Supporter Missionary Route (/profile/missionary/[username])', () => {
     render(SupporterMissionaryPage({ params: Promise.resolve({ username: '_SamiMendonca' }) }));
 
     expect(
-      screen.getByPlaceholderText(/buscar missionários, projetos, campanhas/i)
-    ).toBeInTheDocument();
+      screen.getByRole('link', { name: /buscar missionários, projetos, campanhas/i })
+    ).toHaveAttribute('href', '/explore');
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main-content');
     expect(screen.getByTestId('missionary-profile-body')).toBeInTheDocument();

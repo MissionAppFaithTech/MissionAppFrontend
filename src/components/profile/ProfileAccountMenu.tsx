@@ -79,8 +79,9 @@ export default function ProfileAccountMenu({
       <IconButton
         aria-label="Abrir menu do perfil"
         aria-controls={isOpen ? 'profile-account-menu' : undefined}
-        aria-haspopup="true"
-        aria-expanded={isOpen ? 'true' : undefined}
+        // The panel holds links, buttons and a theme switch, not menu items (WCAG 4.1.2).
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
         onClick={handleOpen}
         sx={{ p: 0.5, minWidth: 44, minHeight: 44 }}
       >
@@ -108,6 +109,8 @@ export default function ProfileAccountMenu({
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{
           paper: {
+            role: 'dialog',
+            'aria-label': 'Menu do perfil',
             sx: {
               width: { xs: 'calc(100vw - 32px)', sm: 288 },
               maxWidth: 320,

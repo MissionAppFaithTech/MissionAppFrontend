@@ -30,6 +30,7 @@ import { impactProjectEditSchema, type ImpactProjectEditFormData } from '@/schem
 import { validateCoverFile } from '@/services/impactProject.service';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 import type { ImpactProjectData } from '@/types/profile';
+import { muiInput } from '@/lib/formValidation';
 
 export type ImpactProjectFormValues = ImpactProjectEditFormData & {
   /** Set only when the user picked a new cover. */
@@ -178,7 +179,11 @@ export default function ImpactProjectEditForm({
 
             {/* 1. Imagem de capa (obrigatória) */}
             <Stack spacing={1.5}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
+              <Typography
+                component="h2"
+                variant="subtitle2"
+                sx={{ fontWeight: 700, color: 'primary.main' }}
+              >
                 Imagem de capa (obrigatória)
               </Typography>
 
@@ -204,7 +209,11 @@ export default function ImpactProjectEditForm({
 
             {/* 2. Informações principais */}
             <Stack spacing={2.5}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
+              <Typography
+                component="h2"
+                variant="subtitle2"
+                sx={{ fontWeight: 700, color: 'primary.main' }}
+              >
                 Informações básicas
               </Typography>
 
@@ -219,7 +228,7 @@ export default function ImpactProjectEditForm({
                 </Typography>
                 <TextField
                   id="project-title"
-                  {...register('title')}
+                  {...muiInput(register('title'))}
                   fullWidth
                   size="small"
                   error={Boolean(errors.title)}
@@ -253,7 +262,11 @@ export default function ImpactProjectEditForm({
             <Stack spacing={2}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <CampaignIcon sx={{ fontSize: 20, color: 'primary.main' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
+                <Typography
+                  component="h2"
+                  variant="subtitle2"
+                  sx={{ fontWeight: 700, color: 'primary.main' }}
+                >
                   Campanha Vinculada
                 </Typography>
               </Stack>
@@ -291,6 +304,7 @@ export default function ImpactProjectEditForm({
                         }}
                       />
                       <Typography
+                        component="p"
                         variant="subtitle2"
                         sx={{ fontWeight: 700, color: 'primary.main', minWidth: 0 }}
                       >
@@ -332,7 +346,11 @@ export default function ImpactProjectEditForm({
             <Stack spacing={2}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <PlayCircleOutlinedIcon sx={{ fontSize: 20, color: 'accent.main' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
+                <Typography
+                  component="h2"
+                  variant="subtitle2"
+                  sx={{ fontWeight: 700, color: 'primary.main' }}
+                >
                   Vídeo de Apresentação (opcional)
                 </Typography>
               </Stack>
@@ -340,7 +358,7 @@ export default function ImpactProjectEditForm({
               <TextField
                 id="project-video-url"
                 label="Link do vídeo (YouTube ou Vimeo)"
-                {...register('videoUrl')}
+                {...muiInput(register('videoUrl'))}
                 placeholder="https://youtu.be/... ou https://vimeo.com/..."
                 fullWidth
                 size="small"

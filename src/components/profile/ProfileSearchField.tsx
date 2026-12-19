@@ -1,9 +1,8 @@
 'use client';
 
-import { useState, type KeyboardEvent } from 'react';
-import { useRouter } from 'next/navigation';
-import InputAdornment from '@mui/material/InputAdornment';
-import TextField from '@mui/material/TextField';
+import { useEffect, useState } from 'react';
+import NextLink from 'next/link';
+import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import SearchIcon from '@mui/icons-material/Search';
 
@@ -13,130 +12,110 @@ type ProfileSearchFieldProps = {
   href?: string;
 };
 
+/**
+ * Looks like a search field but opens the search page (`/explore`), so it is a
+ * link: screen readers announce "link, Pesquisar missionário" and Enter follows it.
+ * A read-only input with `role="button"` was announced as an uneditable text box
+ * (axe `aria-allowed-role`, WCAG 4.1.2).
+ */
 export default function ProfileSearchField({
   placeholder = 'Pesquisar missionário',
   maxWidth = { xs: 150, sm: 240, md: 280 },
   href = '/explore',
 }: ProfileSearchFieldProps) {
-  const router = useRouter();
   const [isNavigating, setIsNavigating] = useState(false);
 
-  const handleNavigate = () => {
-    if (isNavigating) return;
-    setIsNavigating(true);
-    // The route change might take a short moment, leaving the spinner active
-    router.push(href);
-
-    // Fallback: reset state if component stays mounted (e.g., navigated to same page or back)
-    setTimeout(() => {
-      setIsNavigating(false);
-    }, 2500);
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      handleNavigate();
-    }
-  };
+  // Fallback: reset the spinner if the component stays mounted (same page, back).
+  useEffect(() => {
+    if (!isNavigating) return;
+    const timer = setTimeout(() => setIsNavigating(false), 2500);
+    return () => clearTimeout(timer);
+  }, [isNavigating]);
 
   return (
-    <TextField
-      placeholder={placeholder}
-      size="small"
-      aria-label={placeholder}
+    <Box
+      component={NextLink}
+      href={href}
       data-testid="profile-search-field"
-      onClick={handleNavigate}
-      onKeyDown={handleKeyDown}
-      slotProps={{
-        input: {
-          startAdornment: (
-            <InputAdornment position="start">
-              {isNavigating ? (
-                <CircularProgress
-                  size={16}
-                  sx={{
-                    color: (t) => (t.palette.mode === 'dark' ? 'accent.main' : 'primary.main'),
-                    ml: 0.5,
-                  }}
-                />
-              ) : (
-                <SearchIcon
-                  sx={{
-                    fontSize: 18,
-                    color: (t) => (t.palette.mode === 'dark' ? 'text.primary' : 'primary.main'),
-                    transition: 'color 0.2s ease',
-                  }}
-                />
-              )}
-            </InputAdornment>
-          ),
-        },
-        htmlInput: {
-          readOnly: true,
-          style: { cursor: 'pointer' },
-          role: 'button',
-          tabIndex: 0,
-        },
-      }}
+      aria-busy={isNavigating || undefined}
+      onClick={() => setIsNavigating(true)}
       sx={{
-        cursor: 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        gap: { xs: 0.25, sm: 1 },
         width: '100%',
         maxWidth,
-        transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+        minWidth: 0,
+        // 44px touch target (WCAG 2.5.5); the field shows from `md` up.
+        minHeight: 44,
+        px: { xs: 1, sm: 1.5, md: 2 },
+        borderRadius: 2,
+        border: '1px solid',
+        // No modo claro, a navbar é azul escura: sem borda, o foco usa o outline laranja.
+        borderColor: (t) =>
+          t.palette.mode === 'dark' ? 'var(--mui-palette-action2-borderSubtle)' : 'transparent',
+        bgcolor: (t) =>
+          t.palette.mode === 'dark' ? 'var(--mui-palette-action2-fieldBg)' : 'background.paper',
+        color: 'text.secondary',
+        textDecoration: 'none',
+        cursor: 'pointer',
+        transition:
+          'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease',
         transform: isNavigating ? 'scale(0.98)' : 'none',
         '&:hover': {
           transform: isNavigating ? 'scale(0.98)' : 'scale(1.02)',
-        },
-        '&:active': {
-          transform: 'scale(0.98)',
-        },
-        '& .MuiOutlinedInput-root': {
-          cursor: 'pointer',
-          height: { xs: 34, sm: 36, md: 40 },
-          // Fundo branco no light mode, fundo escuro translúcido no dark mode
-          bgcolor: (t) =>
-            t.palette.mode === 'dark' ? 'var(--mui-palette-action2-fieldBg)' : 'background.paper',
-          borderRadius: 2,
-          fontSize: { xs: '0.7rem', sm: '0.8rem', md: '0.875rem' },
-          px: { xs: 0.5, sm: 1, md: 1.5 },
-          transition: 'box-shadow 0.2s ease',
-          '& fieldset': {
-            // No modo claro, a navbar é azul escura, então uma borda padrão cinza fica ruim.
-            // Deixamos sem borda ou com uma borda bem suave, e focamos no outline de foco.
-            borderColor: (t) =>
-              t.palette.mode === 'dark' ? 'var(--mui-palette-action2-borderSubtle)' : 'transparent',
-            transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-          },
-          '&:hover fieldset': {
-            borderColor: (t) =>
-              t.palette.mode === 'dark' ? 'text.secondary' : 'rgba(0, 0, 0, 0.2)',
-          },
-          '&.Mui-focused fieldset': {
-            // Em ambos os modos, usar 'accent.main' (laranja) para o foco garante
-            // um contraste perfeito contra o fundo azul escuro da navbar no modo claro!
-            borderColor: 'accent.main',
-            borderWidth: '2px',
-            boxShadow: '0 0 0 3px rgba(251, 146, 60, 0.2)', // glow laranja sutil
-          },
-          '&:hover': {
-            boxShadow: 'var(--app-shadow-md)',
-            '& .MuiSvgIcon-root': {
-              color: (t) => (t.palette.mode === 'dark' ? 'accent.light' : 'accent.main'),
-            },
-          },
-          '& input': {
-            cursor: 'pointer',
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'text.primary'),
-            fontWeight: 500,
-            '&::placeholder': {
-              color: 'text.secondary',
-              opacity: 1,
-            },
+          boxShadow: 'var(--app-shadow-md)',
+          borderColor: (t) => (t.palette.mode === 'dark' ? 'text.secondary' : 'rgba(0, 0, 0, 0.2)'),
+          '& .MuiSvgIcon-root': {
+            color: (t) => (t.palette.mode === 'dark' ? 'accent.light' : 'accent.main'),
           },
         },
-        '& .MuiInputAdornment-root': { mr: { xs: 0.25, sm: 1 } },
+        '&:active': { transform: 'scale(0.98)' },
+        // Laranja contrasta com a navbar azul escura no modo claro e com o fundo escuro.
+        '&:focus-visible': {
+          outline: '3px solid',
+          outlineColor: 'accent.main',
+          outlineOffset: '2px',
+          borderColor: 'accent.main',
+        },
+        '@media (prefers-reduced-motion: reduce)': { transition: 'none', transform: 'none' },
+        '[data-a11y-reduce-motion="true"] &': { transition: 'none', transform: 'none' },
       }}
-    />
+    >
+      {isNavigating ? (
+        <CircularProgress
+          size={16}
+          aria-hidden
+          sx={{
+            flexShrink: 0,
+            color: (t) => (t.palette.mode === 'dark' ? 'accent.main' : 'primary.main'),
+            ml: 0.5,
+          }}
+        />
+      ) : (
+        <SearchIcon
+          aria-hidden
+          sx={{
+            flexShrink: 0,
+            fontSize: 18,
+            color: (t) => (t.palette.mode === 'dark' ? 'text.primary' : 'primary.main'),
+            transition: 'color 0.2s ease',
+          }}
+        />
+      )}
+      <Box
+        component="span"
+        sx={{
+          minWidth: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          fontSize: { xs: '0.7rem', sm: '0.8rem', md: '0.875rem' },
+          fontWeight: 500,
+        }}
+      >
+        {placeholder}
+      </Box>
+    </Box>
   );
 }

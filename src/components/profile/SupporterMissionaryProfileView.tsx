@@ -148,7 +148,7 @@ export function MissionaryAboutSection({ data }: { data: ProfileAboutData }) {
         }}
       >
         <Stack spacing={{ xs: 2, sm: 2.5 }}>
-          <Typography variant="h6" color="primary.main" sx={{ fontWeight: 700 }}>
+          <Typography component="h2" variant="h6" color="primary.main" sx={{ fontWeight: 700 }}>
             Sobre
           </Typography>
 
@@ -229,10 +229,14 @@ export default function SupporterMissionaryProfileView({
     notify(next ? 'Postagem salva aos seus favoritos!' : 'Postagem removida dos salvos.');
   };
 
-  const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    if (typeof window === 'undefined') return;
+    // Only confirms a copy that happened; a failure is announced too (WCAG 3.3.1, 4.1.3).
+    try {
+      await navigator.clipboard.writeText(window.location.href);
       notify('Link copiado para a área de transferência!');
+    } catch {
+      notify('Não foi possível copiar o link. Copie o endereço da barra do navegador.', 'error');
     }
   };
 
@@ -392,6 +396,7 @@ export default function SupporterMissionaryProfileView({
                           </Avatar>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography
+                              component="p"
                               variant="subtitle2"
                               color="text.primary"
                               sx={{ fontWeight: 700, lineHeight: 1.2 }}
@@ -493,6 +498,7 @@ export default function SupporterMissionaryProfileView({
                             aria-label={isLiked ? 'Descurtir postagem' : 'Curtir postagem'}
                             size="small"
                             color="primary"
+                            sx={{ minWidth: 44, minHeight: 44 }}
                             onClick={() => toggleLike(post.id)}
                           >
                             {isLiked ? (
@@ -513,6 +519,7 @@ export default function SupporterMissionaryProfileView({
                             aria-label={isSaved ? 'Remover dos salvos' : 'Salvar postagem'}
                             size="small"
                             color="primary"
+                            sx={{ minWidth: 44, minHeight: 44 }}
                             onClick={() => toggleSave(post.id)}
                           >
                             {isSaved ? (
@@ -526,6 +533,7 @@ export default function SupporterMissionaryProfileView({
                             aria-label="Compartilhar postagem"
                             size="small"
                             color="primary"
+                            sx={{ minWidth: 44, minHeight: 44 }}
                             onClick={handleShare}
                           >
                             <ShareOutlinedIcon sx={{ fontSize: 20 }} />
@@ -537,7 +545,10 @@ export default function SupporterMissionaryProfileView({
                           tone={prayer.active ? 'cta' : 'primarySoftOutline'}
                           size="small"
                           onClick={() => togglePrayer(post.id)}
+                          // The fill is not the only cue for "I prayed" (WCAG 1.4.1, 4.1.2).
+                          aria-pressed={prayer.active}
                           sx={{
+                            minHeight: 44,
                             px: { xs: 1.75, sm: 2.25 },
                             py: 0.5,
                             fontSize: { xs: '0.8125rem', sm: '0.875rem' },

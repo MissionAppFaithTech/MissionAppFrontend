@@ -18,6 +18,7 @@ import Typography from '@mui/material/Typography';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { FinancialConfigData } from '@/types/profile';
 import ExampleDataBadge from '@/components/common/ExampleDataBadge';
+import LiveStatus from '@/components/common/LiveStatus';
 import PillButton from '@/components/common/PillButton';
 
 type DonationModalProps = {
@@ -92,12 +93,34 @@ export default function DonationModal({
         documento: '123.456.789-00',
       };
 
-  const handleCopy = (text: string, label: string) => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(text);
-      notify(`${label} copiado com sucesso!`);
+  // Announced inside the dialog too: content outside an aria-modal dialog (the toast)
+  // may be hidden from screen readers while it is open (WCAG 4.1.3).
+  const [copyStatus, setCopyStatus] = useState('');
+
+  const handleCopy = async (text: string, label: string) => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(text);
+      const message = `${label} copiado com sucesso!`;
+      setCopyStatus(message);
+      notify(message);
+    } catch {
+      const message = 'Não foi possível copiar. Selecione e copie o texto.';
+      setCopyStatus(message);
+      notify(message, 'error');
     }
   };
+
+  /** With both methods the sections are tab panels of the "Forma de doação" tabs. */
+  const showsTabs = hasPix && hasBank;
+  const panelProps = (method: 'pix' | 'bank') =>
+    showsTabs
+      ? {
+          role: 'tabpanel',
+          id: `donation-panel-${method}`,
+          'aria-labelledby': `donation-tab-${method}`,
+        }
+      : {};
 
   const handleCopyAllBank = () => {
     const fullText = `Dados Bancários de ${missionaryName}:
@@ -167,6 +190,9 @@ CPF/CNPJ: ${bankData.documento}`;
             onClick={onClose}
             size="small"
             sx={{
+              // 44px touch target (WCAG 2.5.5).
+              minWidth: 44,
+              minHeight: 44,
               color: 'text.secondary',
               '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.05)' },
             }}
@@ -176,6 +202,7 @@ CPF/CNPJ: ${bankData.documento}`;
         </DialogTitle>
 
         <DialogContent sx={{ px: 2, pb: 2, pt: 1 }}>
+          <LiveStatus message={copyStatus} />
           <Stack spacing={2}>
             {isOwnProfile && (
               <Alert severity="info" sx={{ borderRadius: 2, fontSize: '0.8125rem' }}>
@@ -194,6 +221,7 @@ CPF/CNPJ: ${bankData.documento}`;
               }}
             >
               <Typography
+                component="h3"
                 variant="subtitle2"
                 sx={{ fontWeight: 700, color: 'primary.main', mb: 0.5 }}
               >
@@ -212,10 +240,11 @@ CPF/CNPJ: ${bankData.documento}`;
             )}
 
             {/* Alternância de Métodos: Se ambos ativos, mostra Tabs */}
-            {hasPix && hasBank && (
+            {showsTabs && (
               <Tabs
                 value={activeTab}
                 onChange={(_, val) => setActiveTab(val)}
+                aria-label="Forma de doação"
                 variant="fullWidth"
                 sx={{
                   minHeight: 44,
@@ -229,7 +258,8 @@ CPF/CNPJ: ${bankData.documento}`;
                     zIndex: 0,
                   },
                   '& .MuiTab-root': {
-                    minHeight: 36,
+                    // 44px touch target (WCAG 2.5.5).
+                    minHeight: 44,
                     fontWeight: 700,
                     fontSize: '0.875rem',
                     zIndex: 1,
@@ -241,14 +271,26 @@ CPF/CNPJ: ${bankData.documento}`;
                   },
                 }}
               >
-                <Tab value="pix" label="Pix Simples" disableRipple />
-                <Tab value="bank" label="Transferência Bancária" disableRipple />
+                <Tab
+                  value="pix"
+                  label="Pix Simples"
+                  id="donation-tab-pix"
+                  aria-controls="donation-panel-pix"
+                  disableRipple
+                />
+                <Tab
+                  value="bank"
+                  label="Transferência Bancária"
+                  id="donation-tab-bank"
+                  aria-controls="donation-panel-bank"
+                  disableRipple
+                />
               </Tabs>
             )}
 
             {/* Seção Pix */}
             {(activeTab === 'pix' && hasPix) || (!hasBank && hasPix) ? (
-              <Stack spacing={2} sx={{ pt: 1, alignItems: 'center' }}>
+              <Stack {...panelProps('pix')} spacing={2} sx={{ pt: 1, alignItems: 'center' }}>
                 <Box sx={{ width: '100%' }}>
                   <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
                     Chave Pix ({pixKeyTypeLabels[pixKeyType] || 'E-mail'}):
@@ -296,10 +338,10 @@ CPF/CNPJ: ${bankData.documento}`;
                 </Box>
               </Stack>
             ) : (activeTab === 'bank' && hasBank) || (!hasPix && hasBank) ? (
-              <Stack spacing={1.5} sx={{ pt: 1 }}>
+              <Stack {...panelProps('bank')} spacing={1.5} sx={{ pt: 1 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
                   <AccountBalanceIcon sx={{ color: 'primary.main', fontSize: 20 }} />
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>
                     Dados da Conta para Transferência:
                   </Typography>
                 </Stack>

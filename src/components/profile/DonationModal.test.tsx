@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DonationModal from '@/components/profile/DonationModal';
@@ -88,6 +88,29 @@ describe('DonationModal Component', () => {
       message: 'Dados bancários completos copiado com sucesso!',
       severity: 'success',
     });
+  });
+
+  it('wires the payment method tabs to their panels and announces copies in the dialog', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+    render(
+      <DonationModal open onClose={vi.fn()} missionaryName="Samuel Mendonça" isOwnProfile={false} />
+    );
+
+    expect(screen.getByRole('tablist', { name: 'Forma de doação' })).toBeInTheDocument();
+    const pixTab = screen.getByRole('tab', { name: /pix simples/i });
+    const panel = screen.getByRole('tabpanel');
+    expect(pixTab).toHaveAttribute('aria-controls', panel.id);
+    expect(panel).toHaveAccessibleName(/pix simples/i);
+
+    await user.click(screen.getByRole('button', { name: /copiar chave pix/i }));
+
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(
+      /copiado com sucesso/i
+    );
   });
 
   it('shows owner preview indicator when isOwnProfile is true', () => {

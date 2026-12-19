@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
@@ -13,6 +14,7 @@ import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import LiveStatus from '@/components/common/LiveStatus';
 import PillButton from '@/components/common/PillButton';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { ProfileContactData } from '@/types/profile';
@@ -37,10 +39,21 @@ export default function ContactModal({
 }: ContactModalProps) {
   const notify = useFeedbackStore((s) => s.notify);
 
-  const handleCopy = (text: string, label: string) => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(text);
-      notify(`${label} copiado para a área de transferência!`);
+  // Announced inside the dialog too: content outside an aria-modal dialog (the toast)
+  // may be hidden from screen readers while it is open (WCAG 4.1.3).
+  const [copyStatus, setCopyStatus] = useState('');
+
+  const handleCopy = async (text: string, label: string) => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(text);
+      const message = `${label} copiado para a área de transferência!`;
+      setCopyStatus(message);
+      notify(message);
+    } catch {
+      const message = `Não foi possível copiar o ${label.toLowerCase()}. Selecione e copie o texto.`;
+      setCopyStatus(message);
+      notify(message, 'error');
     }
   };
 
@@ -96,6 +109,9 @@ export default function ContactModal({
             onClick={onClose}
             size="small"
             sx={{
+              // 44px touch target (WCAG 2.5.5).
+              minWidth: 44,
+              minHeight: 44,
               color: 'text.secondary',
               '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.05)' },
             }}
@@ -105,6 +121,7 @@ export default function ContactModal({
         </DialogTitle>
 
         <DialogContent sx={{ px: 2, pb: 2, pt: 0.5 }}>
+          <LiveStatus message={copyStatus} />
           <Stack spacing={2.5}>
             {showPublicPhone || allowWhatsapp ? (
               <Box>
@@ -150,6 +167,7 @@ export default function ContactModal({
                       tone="primarySoftOutline"
                       size="small"
                       onClick={() => handleCopy(contact.publicPhone, 'Telefone')}
+                      aria-label="Copiar telefone"
                       sx={{
                         minHeight: 44,
                         px: 2,
@@ -168,6 +186,7 @@ export default function ContactModal({
                       href={waLink}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label="Conversar no WhatsApp (abre em nova aba)"
                       sx={{
                         minHeight: 44,
                         px: 2,
@@ -226,6 +245,7 @@ export default function ContactModal({
                     tone="primarySoftOutline"
                     size="small"
                     onClick={() => handleCopy(contact.publicEmail, 'E-mail')}
+                    aria-label="Copiar e-mail"
                     sx={{
                       minHeight: 44,
                       px: 2,

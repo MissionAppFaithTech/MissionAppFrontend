@@ -20,6 +20,18 @@ describe('ReportKebabMenu', () => {
     expect(screen.getByRole('dialog', { name: 'Denunciar' })).toBeInTheDocument();
   });
 
+  it('names the menu after its button and points the button at the list', async () => {
+    const user = userEvent.setup();
+    render(<ReportKebabMenu targetType="post" targetId="p1" />);
+    const button = screen.getByRole('button', { name: 'Mais opções da postagem' });
+
+    await user.click(button);
+
+    const menu = screen.getByRole('menu', { name: 'Mais opções da postagem' });
+    expect(button).toHaveAttribute('aria-controls', menu.id);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it.each([
     ['profile', 'Mais opções do perfil'],
     ['project', 'Mais opções do projeto'],

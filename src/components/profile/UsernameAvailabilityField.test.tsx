@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { renderWithQuery } from '@/test/query';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
@@ -44,7 +44,15 @@ describe('UsernameAvailabilityField', () => {
       />
     );
 
-    expect(await screen.findByText(/nome de usuário disponível/i)).toBeInTheDocument();
+    // Shown under the field and announced by the always-mounted status region (WCAG 4.1.3).
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('status')
+          .some((el) => /nome de usuário disponível/i.test(el.textContent ?? ''))
+      ).toBe(true)
+    );
+    expect(screen.getAllByText(/nome de usuário disponível/i)).toHaveLength(2);
     expect(document.querySelector('[data-testid="CheckIcon"]')).toBeTruthy();
     expect(mockedCheck).toHaveBeenCalledWith('novo_user');
   });
@@ -65,7 +73,9 @@ describe('UsernameAvailabilityField', () => {
       />
     );
 
-    expect(await screen.findByText(/este nome de usuário já está em uso/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByText(/este nome de usuário já está em uso/i)).toHaveLength(2)
+    );
     expect(document.querySelector('[data-testid="CloseIcon"]')).toBeTruthy();
 
     const suggestion = screen.getByRole('button', { name: /usar nome de usuário allanna1/i });

@@ -65,7 +65,11 @@ describe('VisitorProfileView component', () => {
     ] as const) {
       await user.click(screen.getByRole('tab', { name: tab }));
       expect(
-        screen.getByLabelText(`Dados de exemplo: ${subject} ainda não disponíveis`)
+        screen.getByText(
+          (_, element) =>
+            Boolean(element?.classList.contains('MuiChip-label')) &&
+            element?.textContent === `Dados de exemplo: ${subject} ainda não disponíveis`
+        )
       ).toBeInTheDocument();
     }
 

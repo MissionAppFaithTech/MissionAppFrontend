@@ -99,7 +99,7 @@ export default function SupporterAboutEditSection({
       >
         <Box component="form" onSubmit={handleSubmit(onSubmit)} noValidate>
           <Stack spacing={{ xs: 2.5, sm: 3 }}>
-            <Typography variant="h6" color="primary.main" sx={{ fontWeight: 700 }}>
+            <Typography component="h2" variant="h6" color="primary.main" sx={{ fontWeight: 700 }}>
               Editar informação do sobre
             </Typography>
 

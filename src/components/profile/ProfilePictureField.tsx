@@ -5,12 +5,12 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import PersonIcon from '@mui/icons-material/Person';
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined';
 import Avatar from '@mui/material/Avatar';
-import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import PhotoLightbox from '@/components/common/PhotoLightbox';
+import FilePickerButton from '@/components/common/FilePickerButton';
 import PillButton from '@/components/common/PillButton';
 import ProfilePictureDialog from '@/components/profile/ProfilePictureDialog';
 import type { ProfilePictureChangeState } from '@/hooks/useProfilePictureChange';
@@ -84,26 +84,19 @@ export default function ProfilePictureField({
 
       {/* Same width, stacked: the main action above "Remover foto". */}
       <Stack spacing={1} sx={{ width: { xs: '100%', sm: 240 }, maxWidth: '100%' }}>
-        <PillButton
-          component="label"
+        <FilePickerButton
           tone="primaryFilled"
           size="medium"
           startIcon={<PhotoCameraOutlinedIcon aria-hidden />}
           aria-label={photoUrl ? 'Editar foto de perfil' : 'Adicionar foto de perfil'}
           aria-describedby={hintId}
           disabled={locked}
+          accept={PROFILE_PICTURE_ACCEPT}
+          onSelect={picture.select}
           sx={ACTION_SX}
         >
           {photoUrl ? 'Editar foto' : 'Adicionar foto'}
-          <Box
-            component="input"
-            type="file"
-            accept={PROFILE_PICTURE_ACCEPT}
-            hidden
-            disabled={locked}
-            onChange={picture.select}
-          />
-        </PillButton>
+        </FilePickerButton>
         {photoUrl ? (
           <PillButton
             type="button"
