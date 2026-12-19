@@ -1,7 +1,27 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
-import PhoneField, { withDialCode } from './PhoneField';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import PhoneField, { isValidInternationalPhone, withDialCode } from './PhoneField';
+
+/** Lets a test hold the interactive field in its loading state (prerendered shell). */
+const phoneLib = vi.hoisted(() => ({ suspend: false }));
+
+vi.mock('react-international-phone', async () => {
+  const actual = await vi.importActual<typeof import('react-international-phone')>(
+    'react-international-phone'
+  );
+  return {
+    ...actual,
+    usePhoneInput: (...args: Parameters<typeof actual.usePhoneInput>) => {
+      if (phoneLib.suspend) throw new Promise<never>(() => {});
+      return actual.usePhoneInput(...args);
+    },
+  };
+});
+
+afterEach(() => {
+  phoneLib.suspend = false;
+});
 
 describe('PhoneField', () => {
   it('shows an asterisk when the phone is required', () => {
@@ -72,6 +92,81 @@ describe('PhoneField', () => {
     fireEvent.change(screen.getByLabelText(/^telefone$/i), { target: { value: '21987654321' } });
 
     expect(onChange).toHaveBeenLastCalledWith('+5521987654321');
+  });
+});
+
+describe('PhoneField values and country', () => {
+  it('shows a saved number formatted for its country', () => {
+    render(<PhoneField value="+5521987654321" onChange={vi.fn()} />);
+
+    expect(screen.getByLabelText(/^telefone$/i)).toHaveValue('+55 (21) 98765-4321');
+  });
+
+  it('shows the placeholder when the value is only the country code', () => {
+    render(<PhoneField value="+55" onChange={vi.fn()} />);
+
+    const input = screen.getByLabelText(/^telefone$/i);
+    expect(input).toHaveAttribute('placeholder', '(11) 98765-4321');
+    expect(input).not.toHaveValue('+55');
+  });
+
+  it('switches the country from the selector and reports the new dial code', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<PhoneField value="" onChange={onChange} />);
+
+    await user.click(screen.getByRole('combobox', { name: /país do telefone: brazil/i }));
+    const list = screen.getByRole('listbox');
+    await user.click(within(list).getByRole('option', { name: /portugal/i }));
+
+    expect(
+      screen.getByRole('combobox', { name: /país do telefone: portugal/i })
+    ).toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith('+351');
+  });
+});
+
+describe('PhoneField loading placeholder', () => {
+  it('renders a disabled field with the same label while the input loads', () => {
+    phoneLib.suspend = true;
+    render(<PhoneField required value="" onChange={vi.fn()} />);
+
+    const input = screen.getByRole('textbox', { name: /^telefone/i });
+    expect(input).toBeDisabled();
+    expect(input).toHaveAttribute('placeholder', '(11) 98765-4321');
+  });
+
+  it('keeps an external label and custom placeholder in the loading state', () => {
+    phoneLib.suspend = true;
+    render(
+      <>
+        <label htmlFor="churchPhone">Telefone da igreja:</label>
+        <PhoneField
+          id="churchPhone"
+          hideLabel
+          size="small"
+          placeholder="(21) 3333-4444"
+          value=""
+          onChange={vi.fn()}
+        />
+      </>
+    );
+
+    const input = screen.getByLabelText(/^telefone da igreja:$/i);
+    expect(input).toBeDisabled();
+    expect(input).toHaveAttribute('placeholder', '(21) 3333-4444');
+    expect(screen.queryByText(/^telefone$/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('isValidInternationalPhone', () => {
+  it.each([
+    ['+55 (21) 98765-4321', true],
+    ['+1 415 555 0100', true],
+    ['+55 21 9876', false],
+    ['', false],
+  ])('%s → %s', (value, expected) => {
+    expect(isValidInternationalPhone(value)).toBe(expected);
   });
 });
 
