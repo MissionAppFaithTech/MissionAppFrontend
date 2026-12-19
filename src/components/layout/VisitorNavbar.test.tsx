@@ -35,8 +35,8 @@ describe('VisitorNavbar and AppTopNavbar component', () => {
 
     // Search field is present for logged in user
     expect(
-      screen.getByPlaceholderText(/buscar missionários, projetos ou campanhas/i)
-    ).toBeInTheDocument();
+      screen.getByRole('link', { name: /buscar missionários, projetos ou campanhas/i })
+    ).toHaveAttribute('href', '/explore');
 
     // Profile account menu / avatar is present
     expect(screen.getByRole('button', { name: /abrir menu do perfil/i })).toBeInTheDocument();

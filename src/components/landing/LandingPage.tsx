@@ -582,12 +582,13 @@ export default function LandingPage() {
         <Box
           id="campanha"
           component="section"
-          aria-labelledby="featured-campaign-heading"
+          aria-labelledby="campaign-section-heading"
           sx={{ py: { xs: 6, md: 10 }, scrollMarginTop: { xs: '72px', md: '88px' } }}
         >
           <Container maxWidth={false} sx={landingContainerSx}>
             <Stack spacing={{ xs: 4, md: 5 }} sx={{ alignItems: 'center' }}>
               <SectionHeader
+                titleId="campaign-section-heading"
                 eyebrow="Campanha vigente"
                 title="Uma campanha por vez, toda a igreja junto."
                 subtitle="A cada ciclo, uma campanha missionária reúne igrejas, missionários e apoiadores em torno de projetos sociais no campo."
@@ -931,7 +932,9 @@ export default function LandingPage() {
                     <Box
                       component="img"
                       src="/images/faq-illustration.PNG"
-                      alt="Perguntas frequentes"
+                      // Decorative: the section heading already says "Perguntas frequentes".
+                      alt=""
+                      aria-hidden
                       sx={{
                         width: '100%',
                         maxWidth: 300,

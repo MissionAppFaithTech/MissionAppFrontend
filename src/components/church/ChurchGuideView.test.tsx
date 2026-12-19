@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import ChurchGuideView from './ChurchGuideView';
@@ -28,17 +28,42 @@ describe('ChurchGuideView Component', () => {
 
     expect(screen.getByText(/guia prático para igrejas locais/i)).toBeInTheDocument();
 
-    expect(screen.queryByRole('tab', { name: /o mission app/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /campanha recorrente/i })).not.toBeInTheDocument();
+    const quickNav = screen.getByRole('navigation', { name: /navegação rápida entre as seções/i });
+    expect(
+      within(quickNav).queryByRole('link', { name: /o mission app/i })
+    ).not.toBeInTheDocument();
+    expect(
+      within(quickNav).queryByRole('link', { name: /campanha recorrente/i })
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Leve o Mission App para sua igreja' })
     ).toHaveAttribute('href', '/bring-mission-app-to-your-church');
-    expect(screen.getByRole('tab', { name: /passo a passo/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /funções do conselho/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /curso em vídeo/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /mobilização anual/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /hub de agências/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /modelos copiáveis/i })).toBeInTheDocument();
+    expect(within(quickNav).getByRole('link', { name: /passo a passo/i })).toBeInTheDocument();
+    expect(
+      within(quickNav).getByRole('link', { name: /funções do conselho/i })
+    ).toBeInTheDocument();
+    expect(within(quickNav).getByRole('link', { name: /curso em vídeo/i })).toBeInTheDocument();
+    expect(within(quickNav).getByRole('link', { name: /mobilização anual/i })).toBeInTheDocument();
+    expect(within(quickNav).getByRole('link', { name: /hub de agências/i })).toBeInTheDocument();
+    expect(within(quickNav).getByRole('link', { name: /modelos copiáveis/i })).toBeInTheDocument();
+  });
+
+  it('links each section in a nav (not tabs) and moves focus to the chosen section', async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<ChurchGuideView />);
+    const quickNav = screen.getByRole('navigation', { name: /navegação rápida entre as seções/i });
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(within(quickNav).getByRole('link', { name: /passo a passo/i })).toHaveAttribute(
+      'aria-current',
+      'location'
+    );
+
+    const templates = within(quickNav).getByRole('link', { name: /modelos copiáveis/i });
+    await user.click(templates);
+
+    expect(templates).toHaveAttribute('aria-current', 'location');
+    expect(document.getElementById('templates')).toHaveFocus();
   });
 
   describe('Section 1: Interactive Checklist', () => {
@@ -75,7 +100,7 @@ describe('ChurchGuideView Component', () => {
       expect(saved).toContain('fase-1');
 
       // Click Reset button
-      const resetBtn = screen.getByRole('button', { name: /reiniciar progresso/i });
+      const resetBtn = screen.getByRole('button', { name: /resetar progresso do checklist/i });
       expect(resetBtn).toBeInTheDocument();
       await user.click(resetBtn);
 
@@ -117,7 +142,7 @@ describe('ChurchGuideView Component', () => {
       expect(iframe).toBeInTheDocument();
       expect(iframe).toHaveAttribute(
         'src',
-        'https://www.youtube-nocookie.com/embed/videoseries?list=PLx9r8HFZxYktUoAsr5ZiJ_xQdqq1WP03c'
+        'https://www.youtube-nocookie.com/embed/videoseries?list=PLx9r8HFZxYktUoAsr5ZiJ_xQdqq1WP03c&cc_load_policy=1&cc_lang_pref=pt&hl=pt-BR'
       );
 
       const playlistLink = screen.getByRole('link', {
@@ -163,7 +188,7 @@ describe('ChurchGuideView Component', () => {
 
       // Check institutions headings and logos are rendered
       REFERENCE_INSTITUTIONS.forEach((inst) => {
-        expect(screen.getByRole('heading', { level: 4, name: inst.shortName })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 3, name: inst.shortName })).toBeInTheDocument();
         const logo = screen.getByAltText(new RegExp(`Logotipo da ${inst.name}`, 'i'));
         expect(logo).toBeInTheDocument();
         expect(logo).toHaveAttribute('src', inst.logoUrl);
@@ -186,9 +211,9 @@ describe('ChurchGuideView Component', () => {
       // In Capacitação, only Perspectivas Brasil should remain
       await waitFor(() => {
         expect(
-          screen.getByRole('heading', { level: 4, name: 'Perspectivas Brasil' })
+          screen.getByRole('heading', { level: 3, name: 'Perspectivas Brasil' })
         ).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { level: 4, name: 'APMT' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { level: 3, name: 'APMT' })).not.toBeInTheDocument();
       });
 
       // Click 'Todos'
@@ -196,8 +221,8 @@ describe('ChurchGuideView Component', () => {
       await user.click(todosChip);
 
       await waitFor(() => {
-        expect(screen.getByRole('heading', { level: 4, name: 'APMT' })).toBeInTheDocument();
-        expect(screen.getByRole('heading', { level: 4, name: 'JMM' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 3, name: 'APMT' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 3, name: 'JMM' })).toBeInTheDocument();
       });
     });
   });

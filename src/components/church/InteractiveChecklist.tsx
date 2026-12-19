@@ -70,7 +70,7 @@ export default function InteractiveChecklist() {
           <Box>
             <Typography
               id="checklist-heading"
-              component="h3"
+              component="h2"
               sx={{
                 fontSize: { xs: '1.25rem', md: '1.5rem' },
                 fontWeight: 700,
@@ -102,9 +102,9 @@ export default function InteractiveChecklist() {
                 tone="primarySoftOutline"
                 size="small"
                 onClick={handleReset}
-                aria-label="Reiniciar progresso do checklist"
+                aria-label="Resetar progresso do checklist"
                 startIcon={<RestartAltIcon fontSize="small" />}
-                sx={{ minHeight: 36, fontSize: '0.8125rem' }}
+                sx={{ minHeight: 44, fontSize: '0.8125rem' }}
               >
                 Resetar
               </PillButton>

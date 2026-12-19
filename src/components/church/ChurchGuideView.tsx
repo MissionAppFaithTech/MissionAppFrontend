@@ -5,8 +5,6 @@ import Box from '@mui/material/Box';
 import Container from '@mui/material/Container';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
-import Tabs from '@mui/material/Tabs';
-import Tab from '@mui/material/Tab';
 import Divider from '@mui/material/Divider';
 import Card from '@mui/material/Card';
 import ChecklistIcon from '@mui/icons-material/Checklist';
@@ -23,18 +21,39 @@ import MobilizationTimeline from './MobilizationTimeline';
 import MaterialsHub from './MaterialsHub';
 import CopyableTemplatesSection from './CopyableTemplatesSection';
 import ChurchVideoPlaylistSection from './ChurchVideoPlaylistSection';
+import { scrollToSection } from '@/lib/a11y';
 
 const guideSections = [
-  { id: 'checklist', label: '1. Passo a Passo', icon: <ChecklistIcon fontSize="small" /> },
+  {
+    id: 'checklist',
+    label: '1. Passo a Passo',
+    icon: <ChecklistIcon fontSize="small" aria-hidden />,
+  },
   {
     id: 'funcoes',
     label: '2. Funções do Conselho Missionário',
-    icon: <GroupsIcon fontSize="small" />,
+    icon: <GroupsIcon fontSize="small" aria-hidden />,
   },
-  { id: 'curso-video', label: '3. Curso em Vídeo', icon: <OndemandVideoIcon fontSize="small" /> },
-  { id: 'cadencia', label: '4. Mobilização Anual', icon: <CalendarMonthIcon fontSize="small" /> },
-  { id: 'materiais', label: '5. Hub de Agências', icon: <LibraryBooksIcon fontSize="small" /> },
-  { id: 'templates', label: '6. Modelos Copiáveis', icon: <ContentCopyIcon fontSize="small" /> },
+  {
+    id: 'curso-video',
+    label: '3. Curso em Vídeo',
+    icon: <OndemandVideoIcon fontSize="small" aria-hidden />,
+  },
+  {
+    id: 'cadencia',
+    label: '4. Mobilização Anual',
+    icon: <CalendarMonthIcon fontSize="small" aria-hidden />,
+  },
+  {
+    id: 'materiais',
+    label: '5. Hub de Agências',
+    icon: <LibraryBooksIcon fontSize="small" aria-hidden />,
+  },
+  {
+    id: 'templates',
+    label: '6. Modelos Copiáveis',
+    icon: <ContentCopyIcon fontSize="small" aria-hidden />,
+  },
 ];
 
 /** Index of a section in the quick-navigation tabs. */
@@ -43,15 +62,15 @@ const tabOf = (id: string) => guideSections.findIndex((section) => section.id ==
 export default function ChurchGuideView() {
   const [activeTab, setActiveTab] = useState(0);
 
-  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
-    setActiveTab(newValue);
-    const targetSection = guideSections[newValue];
-    if (targetSection) {
-      const el = document.getElementById(targetSection.id);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }
+  /**
+   * In-page navigation: jumps to the section without animation when motion is
+   * reduced and moves focus there, so keyboard users continue from it (WCAG 2.4.3).
+   */
+  const goToSection = (event: React.MouseEvent<HTMLElement>, id: string) => {
+    event.preventDefault();
+    setActiveTab(tabOf(id));
+    window.history.replaceState(null, '', `#${id}`);
+    scrollToSection(id);
   };
 
   return (
@@ -140,11 +159,7 @@ export default function ChurchGuideView() {
           >
             <PillButton
               href="#checklist"
-              onClick={(e) => {
-                e.preventDefault();
-                document.getElementById('checklist')?.scrollIntoView({ behavior: 'smooth' });
-                setActiveTab(tabOf('checklist'));
-              }}
+              onClick={(e) => goToSection(e, 'checklist')}
               tone="primaryFilled"
               sx={{ minHeight: 44, px: 3, fontWeight: 700 }}
             >
@@ -153,11 +168,7 @@ export default function ChurchGuideView() {
 
             <PillButton
               href="#curso-video"
-              onClick={(e) => {
-                e.preventDefault();
-                document.getElementById('curso-video')?.scrollIntoView({ behavior: 'smooth' });
-                setActiveTab(tabOf('curso-video'));
-              }}
+              onClick={(e) => goToSection(e, 'curso-video')}
               tone="primaryOutline"
               sx={{ minHeight: 44, px: 3, fontWeight: 600 }}
             >
@@ -166,11 +177,7 @@ export default function ChurchGuideView() {
 
             <PillButton
               href="#templates"
-              onClick={(e) => {
-                e.preventDefault();
-                document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' });
-                setActiveTab(tabOf('templates'));
-              }}
+              onClick={(e) => goToSection(e, 'templates')}
               tone="primaryOutline"
               sx={{ minHeight: 44, px: 3, fontWeight: 600 }}
             >
@@ -216,43 +223,64 @@ export default function ChurchGuideView() {
             borderColor: 'divider',
           }}
         >
-          <Tabs
-            value={activeTab}
-            onChange={handleTabChange}
-            variant="scrollable"
-            scrollButtons="auto"
-            allowScrollButtonsMobile
+          {/* Links to sections of this page (not tabs: there are no tab panels). */}
+          <Box
+            component="nav"
             aria-label="Navegação rápida entre as seções do guia"
-            sx={{
-              '& .MuiTabs-indicator': {
-                bgcolor: 'accent.main',
-                height: 3,
-                borderRadius: '3px 3px 0 0',
-              },
-              '& .MuiTab-root': {
-                minHeight: 48,
-                fontSize: { xs: '0.8125rem', sm: '0.875rem' },
-                fontWeight: 600,
-                textTransform: 'none',
-                color: 'text.secondary',
-                '&.Mui-selected': {
-                  color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
-                  fontWeight: 700,
-                },
-              },
-            }}
+            sx={{ overflowX: 'auto', scrollbarWidth: 'thin' }}
           >
-            {guideSections.map((sec, idx) => (
-              <Tab
-                key={sec.id}
-                icon={sec.icon}
-                iconPosition="start"
-                label={sec.label}
-                id={`guide-tab-${idx}`}
-                aria-controls={sec.id}
-              />
-            ))}
-          </Tabs>
+            <Box
+              component="ul"
+              sx={{
+                display: 'flex',
+                gap: 0.5,
+                m: 0,
+                p: 0,
+                listStyle: 'none',
+                minWidth: 'max-content',
+              }}
+            >
+              {guideSections.map((sec, idx) => {
+                const isActive = idx === activeTab;
+                return (
+                  <li key={sec.id}>
+                    <Box
+                      component="a"
+                      href={`#${sec.id}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      onClick={(event: React.MouseEvent<HTMLElement>) => goToSection(event, sec.id)}
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 1,
+                        minHeight: 48,
+                        px: 2,
+                        fontSize: { xs: '0.8125rem', sm: '0.875rem' },
+                        fontWeight: isActive ? 700 : 600,
+                        whiteSpace: 'nowrap',
+                        textDecoration: 'none',
+                        color: isActive
+                          ? (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main')
+                          : 'text.secondary',
+                        // The bar marks the current section besides the color (WCAG 1.4.1).
+                        borderBottom: '3px solid',
+                        borderColor: isActive ? 'accent.main' : 'transparent',
+                        borderRadius: '3px 3px 0 0',
+                        '&:hover': { color: 'text.primary' },
+                        '&:focus-visible': {
+                          outline: '3px solid var(--mui-palette-action2-focusRing)',
+                          outlineOffset: '-3px',
+                        },
+                      }}
+                    >
+                      {sec.icon}
+                      {sec.label}
+                    </Box>
+                  </li>
+                );
+              })}
+            </Box>
+          </Box>
         </Box>
 
         {/* Sections Content */}
@@ -314,7 +342,7 @@ export default function ChurchGuideView() {
             }}
           >
             <Typography
-              component="h3"
+              component="h2"
               sx={{
                 fontSize: { xs: '1.35rem', md: '1.75rem' },
                 fontWeight: 700,

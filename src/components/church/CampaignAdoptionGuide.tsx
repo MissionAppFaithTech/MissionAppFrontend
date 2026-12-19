@@ -126,7 +126,9 @@ function MediaKit() {
             sx={{ ...cardSx, display: 'flex', flexDirection: 'column', gap: 1.5 }}
           >
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-              <Box sx={{ color: 'accent.main', display: 'flex' }}>{item.icon}</Box>
+              <Box aria-hidden sx={{ color: 'accent.main', display: 'flex' }}>
+                {item.icon}
+              </Box>
               <Typography component="h4" sx={{ fontWeight: 700, minWidth: 0 }}>
                 {item.title}
               </Typography>
@@ -138,7 +140,13 @@ function MediaKit() {
               {item.description}
             </Typography>
             {item.href ? (
-              <PillButton href={item.href} tone="primaryOutline" sx={{ minHeight: 44 }}>
+              <PillButton
+                href={item.href}
+                tone="primaryOutline"
+                // Each card has a "Baixar": the name says which file (WCAG 2.4.9).
+                aria-label={`Baixar ${item.title}`}
+                sx={{ minHeight: 44 }}
+              >
                 Baixar
               </PillButton>
             ) : (

@@ -15,7 +15,8 @@ describe('AudienceCard', () => {
       />
     );
 
-    expect(screen.getByRole('heading', { name: /para missionários/i })).toBeVisible();
+    // h3: the cards sit under the section h2 "Para quem é?" (WCAG 1.3.1).
+    expect(screen.getByRole('heading', { level: 3, name: /para missionários/i })).toBeVisible();
     expect(screen.getByText(/compartilhe atualizações facilmente/i)).toBeVisible();
 
     const icons = document.querySelectorAll('img');
