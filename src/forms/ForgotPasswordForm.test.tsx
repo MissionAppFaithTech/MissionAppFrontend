@@ -48,6 +48,21 @@ describe('ForgotPasswordForm', () => {
       expect(screen.getByRole('button', { name: /enviar link/i })).toBeEnabled();
     });
 
+    it('moves focus to the result, then back to the field for another e-mail (WCAG 2.4.3)', async () => {
+      const user = userEvent.setup();
+      render(<ForgotPasswordForm />);
+
+      await submit(user);
+
+      await waitFor(() =>
+        expect(screen.getByRole('heading', { level: 2, name: 'Conta encontrada' })).toHaveFocus()
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Enviar para outro e-mail' }));
+
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'E-mail' })).toHaveFocus());
+    });
+
     it('shows the form again when the page comes back from the cache (Activity)', async () => {
       const user = userEvent.setup();
       const { rerender } = render(
@@ -110,7 +125,9 @@ describe('ForgotPasswordForm', () => {
 
     await submit(user);
 
-    expect(await screen.findByText(/não encontramos essa conta/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: /não encontramos essa conta/i })).toHaveFocus()
+    );
     expect(screen.getByRole('link', { name: 'Voltar' })).toHaveAttribute('href', '/login');
 
     await user.click(screen.getByRole('button', { name: 'Tentar outro e-mail' }));
@@ -126,5 +143,16 @@ describe('ForgotPasswordForm', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Servidor indisponível');
     expect(screen.getByRole('textbox', { name: 'E-mail' })).toHaveValue(EMAIL);
+  });
+
+  it('focuses the e-mail field when it is invalid on submit', async () => {
+    const user = userEvent.setup();
+    render(<ForgotPasswordForm />);
+
+    await user.click(screen.getByRole('button', { name: /enviar link/i }));
+
+    const field = screen.getByRole('textbox', { name: 'E-mail' });
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAttribute('aria-invalid', 'true');
   });
 });

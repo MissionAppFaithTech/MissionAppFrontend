@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import Box from '@mui/material/Box';
-import CircularProgress from '@mui/material/CircularProgress';
+import PageLoadingFallback from '@/components/common/PageLoadingFallback';
 import ResetPasswordPageContent from './ResetPasswordPageContent';
 
 export const metadata: Metadata = {
@@ -12,18 +11,7 @@ export const metadata: Metadata = {
 };
 
 function ResetPasswordFallback() {
-  return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <CircularProgress color="inherit" />
-    </Box>
-  );
+  return <PageLoadingFallback label="Carregando redefinição de senha" />;
 }
 
 export default function ResetPasswordPage() {

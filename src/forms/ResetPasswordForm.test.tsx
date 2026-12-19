@@ -1,0 +1,60 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ResetPasswordForm from './ResetPasswordForm';
+import { resetPassword } from '@/services/auth.service';
+
+vi.mock('@/services/auth.service', () => ({
+  getResetTokenStatus: (token: string | null) => (token ? 'valid' : 'invalid'),
+  RESET_PASSWORD_TOKEN_TTL_MINUTES: 60,
+  resetPassword: vi.fn(),
+}));
+
+const STRONG = 'Senha@Forte1';
+
+describe('ResetPasswordForm', () => {
+  beforeEach(() => vi.mocked(resetPassword).mockReset());
+
+  it('reads the password rules with the field instead of hiding them in a tooltip', () => {
+    render(<ResetPasswordForm token="t" />);
+
+    const field = screen.getByLabelText(/^nova senha/i);
+    expect(field).toBeRequired();
+    const rules = screen.getByRole('region', { name: 'Requisitos da senha' });
+    expect(field.getAttribute('aria-describedby')).toContain(rules.id);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('focuses the first invalid field on submit', async () => {
+    const user = userEvent.setup();
+    render(<ResetPasswordForm token="t" />);
+
+    await user.click(screen.getByRole('button', { name: /salvar|redefinir/i }));
+
+    const field = screen.getByLabelText(/^nova senha/i);
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('moves focus to the confirmation once the password is saved', async () => {
+    const user = userEvent.setup();
+    vi.mocked(resetPassword).mockResolvedValue(undefined as never);
+    render(<ResetPasswordForm token="t" />);
+
+    await user.type(screen.getByLabelText(/^nova senha/i), STRONG);
+    await user.type(screen.getByLabelText(/^confirmar nova senha/i), STRONG);
+    await user.click(screen.getByRole('button', { name: /salvar|redefinir/i }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Senha alterada com sucesso!' })
+      ).toHaveFocus()
+    );
+  });
+
+  it('names an invalid link with a heading', () => {
+    render(<ResetPasswordForm token={null} />);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Link inválido' })).toBeInTheDocument();
+  });
+});

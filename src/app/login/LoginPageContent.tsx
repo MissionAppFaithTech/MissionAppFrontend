@@ -34,7 +34,8 @@ export default function LoginPageContent() {
               alignItems: 'center',
             }}
           >
-            <Typography variant="h6" component="h2" sx={{ fontWeight: 600 }}>
+            {/* Text, not an <h2>: it comes before the page <h1> (WCAG 1.3.1). */}
+            <Typography variant="h6" component="p" sx={{ fontWeight: 600 }}>
               Entrar como {roleLabel}
             </Typography>
 
