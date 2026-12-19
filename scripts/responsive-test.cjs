@@ -84,7 +84,8 @@ async function run() {
     console.log(`Testing ${ROUTES.length} routes across ${VIEWPORTS.length} viewports...`);
 
     const browser = await puppeteer.launch({
-      executablePath: '/usr/bin/google-chrome',
+      // CHROME_PATH lets machines without Google Chrome use Playwright's Chromium.
+      executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
       headless: 'new',
       args: [
         '--no-sandbox',
