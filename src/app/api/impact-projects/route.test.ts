@@ -42,6 +42,19 @@ describe('GET /api/impact-projects', () => {
   });
 });
 
+describe('GET /api/impact-projects without filters', () => {
+  it('asks the backend for the plain list', async () => {
+    vi.mocked(backendFetch).mockResolvedValue({
+      data: { impactProjects: [] },
+      meta: { nextCursor: null, hasMore: false },
+    });
+
+    await GET(req('/api/impact-projects?search=', 'GET'));
+
+    expect(vi.mocked(backendFetch).mock.calls[0][0]).toBe('/impact-projects');
+  });
+});
+
 describe('POST /api/impact-projects', () => {
   it('creates the project with the cover asset', async () => {
     vi.mocked(backendFetch).mockResolvedValue({ data: { impactProject: { id: ID } } });
@@ -102,5 +115,34 @@ describe('/api/impact-projects/[id]', () => {
     const res = await DELETE(req('/x', 'DELETE'), ctx(ID));
     expect(res.status).toBe(200);
     expect(vi.mocked(backendFetch).mock.calls[0][0]).toBe(`/impact-projects/${ID}`);
+  });
+
+  it('loads one project for its owner', async () => {
+    vi.mocked(backendFetch).mockResolvedValue({
+      data: { impactProject: { id: ID, title: 'Poço' } },
+    });
+
+    const res = await GET_ONE(req('/x', 'GET'), ctx(ID));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      data: { impactProject: { id: ID, title: 'Poço' } },
+    });
+    expect(vi.mocked(backendFetch).mock.calls[0]).toEqual([
+      `/impact-projects/${ID}`,
+      { accessToken: ACCESS },
+    ]);
+  });
+
+  it('refuses to patch an invalid id or invalid fields without calling the backend', async () => {
+    expect((await PATCH(req('/x', 'PATCH', { title: 'Novo' }), ctx('abc'))).status).toBe(422);
+
+    const res = await PATCH(req('/x', 'PATCH', { title: '   ' }), ctx(ID));
+    expect(res.status).toBe(422);
+    await expect(res.json()).resolves.toEqual({
+      message: 'Dados do projeto de impacto inválidos',
+      fieldErrors: { title: 'Informe o título' },
+    });
+    expect(backendFetch).not.toHaveBeenCalled();
   });
 });
