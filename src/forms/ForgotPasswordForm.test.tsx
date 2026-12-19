@@ -155,4 +155,32 @@ describe('ForgotPasswordForm', () => {
     await waitFor(() => expect(field).toHaveFocus());
     expect(field).toHaveAttribute('aria-invalid', 'true');
   });
+
+  it('shows a generic error when the request fails without an error object', async () => {
+    const user = userEvent.setup();
+    vi.mocked(requestPasswordReset).mockRejectedValueOnce('offline');
+    render(<ForgotPasswordForm />);
+
+    await submit(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível enviar o link de redefinição'
+    );
+  });
+
+  it('links straight to the reset page when the mocked e-mail returns it', async () => {
+    const user = userEvent.setup();
+    vi.mocked(requestPasswordReset).mockResolvedValueOnce({
+      found: true,
+      message: 'ok',
+      resetPath: '/reset-password?token=abc',
+    });
+    render(<ForgotPasswordForm />);
+
+    await submit(user);
+
+    expect(
+      await screen.findByRole('link', { name: 'Clique aqui para simular o link do e-mail' })
+    ).toHaveAttribute('href', '/reset-password?token=abc');
+  });
 });
