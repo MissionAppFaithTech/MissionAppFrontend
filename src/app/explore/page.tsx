@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import Box from '@mui/material/Box';
-import CircularProgress from '@mui/material/CircularProgress';
+import PageLoadingFallback from '@/components/common/PageLoadingFallback';
 import NavigationPageContent from './NavigationPageContent';
 
 export const metadata: Metadata = {
@@ -19,19 +18,7 @@ export const metadata: Metadata = {
 };
 
 function NavigationFallback() {
-  return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        bgcolor: 'background.default',
-      }}
-    >
-      <CircularProgress color="inherit" aria-label="Carregando página de navegação" />
-    </Box>
-  );
+  return <PageLoadingFallback label="Carregando página de navegação" />;
 }
 
 export default function NavigationPage() {

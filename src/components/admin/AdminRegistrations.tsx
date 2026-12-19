@@ -287,8 +287,13 @@ export default function AdminRegistrations() {
                       <TableCell scope="col" sx={{ width: '24%' }}>
                         Atuação / vínculo
                       </TableCell>
-                      <TableCell scope="col" sx={{ width: '13%' }}>
-                        Cadastro {order === 'newest' ? '↓' : '↑'}
+                      <TableCell
+                        scope="col"
+                        // The arrow is visual; screen readers get the sort order (WCAG 1.3.1).
+                        aria-sort={order === 'newest' ? 'descending' : 'ascending'}
+                        sx={{ width: '13%' }}
+                      >
+                        Cadastro <span aria-hidden="true">{order === 'newest' ? '↓' : '↑'}</span>
                       </TableCell>
                       <TableCell scope="col" sx={{ width: '14%' }}>
                         Status

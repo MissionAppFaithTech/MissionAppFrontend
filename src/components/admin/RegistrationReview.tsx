@@ -115,6 +115,7 @@ export default function RegistrationReview() {
       <>
         <AdminPageHeading detail />
         <EmptyState
+          headingLevel="h2"
           title="Cadastro não encontrado"
           description="Esse cadastro não está disponível. Volte à lista para escolher outro missionário."
           actionLabel="Voltar para a lista"

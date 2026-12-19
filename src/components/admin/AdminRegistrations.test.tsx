@@ -54,5 +54,18 @@ describe('AdminRegistrations', () => {
     await user.click(screen.getByRole('option', { name: 'Mais antigos' }));
     const rows = within(screen.getByRole('table')).getAllByRole('row');
     expect(rows[1]).toHaveTextContent('Julia Souza');
+    // The order is exposed to screen readers, not only drawn as an arrow (WCAG 1.3.1).
+    expect(screen.getByRole('columnheader', { name: 'Cadastro' })).toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
+  });
+
+  it('announces the default newest-first order on the date column', () => {
+    renderList();
+    expect(screen.getByRole('columnheader', { name: 'Cadastro' })).toHaveAttribute(
+      'aria-sort',
+      'descending'
+    );
   });
 });

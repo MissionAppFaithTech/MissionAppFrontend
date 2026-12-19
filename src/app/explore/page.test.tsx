@@ -161,8 +161,8 @@ describe('NavigationPage route (/explore)', () => {
       within(topNav).getByRole('button', { name: /abrir menu do perfil/i })
     ).toBeInTheDocument();
     expect(
-      within(topNav).getByPlaceholderText(/buscar missionários, projetos ou campanhas/i)
-    ).toBeInTheDocument();
+      within(topNav).getByRole('link', { name: /buscar missionários, projetos ou campanhas/i })
+    ).toHaveAttribute('href', '/explore');
     expect(within(topNav).queryByRole('link', { name: /^entrar$/i })).not.toBeInTheDocument();
 
     // Bottom Bar now has 4 missionary icons (Perfil, Navegar, Explorar, Feed)
