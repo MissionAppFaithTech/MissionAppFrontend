@@ -57,7 +57,8 @@ export default function Logo({ href, ...props }: LogoProps) {
   );
 }
 
-function LogoMark({ href, size, variant = 'auto' }: LogoProps) {
+/** Always a link: `Logo` resolves the destination (explicit, role home or landing). */
+function LogoMark({ href, size, variant = 'auto' }: LogoProps & { href: string }) {
   const resolvedSize = resolveSize(size);
   const { height, maxWidth } = sizes[resolvedSize];
 
@@ -101,29 +102,14 @@ function LogoMark({ href, size, variant = 'auto' }: LogoProps) {
       renderImage(variant === 'dark' ? LOGO_PATHS.dark : LOGO_PATHS.light)
     );
 
-  if (href) {
-    return (
-      <Box
-        component={Link}
-        href={href}
-        sx={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          textDecoration: 'none',
-          lineHeight: 0,
-          flexShrink: 0,
-        }}
-      >
-        {image}
-      </Box>
-    );
-  }
-
   return (
     <Box
+      component={Link}
+      href={href}
       sx={{
         display: 'inline-flex',
         alignItems: 'center',
+        textDecoration: 'none',
         lineHeight: 0,
         flexShrink: 0,
       }}
