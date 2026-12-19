@@ -1,8 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
+import { lookupCep } from '@/services/cep.service';
 import CreateFaithCommunityModal from './CreateFaithCommunityModal';
+
+vi.mock('@/services/cep.service', () => ({ lookupCep: vi.fn() }));
 
 describe('CreateFaithCommunityModal', () => {
   it('validates required church, location, pastor and contact fields', async () => {
@@ -132,5 +135,62 @@ describe('CreateFaithCommunityModal', () => {
     await user.click(screen.getByRole('button', { name: /^salvar$/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor.');
+  });
+
+  it('edits an existing church with its current data', () => {
+    render(
+      <CreateFaithCommunityModal
+        open
+        mode="edit"
+        initialValues={{ name: 'Igreja Batista', pastorName: 'Pr. Ana' }}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: 'Editar comunidade de fé' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Atualize os dados da comunidade de fé e do pastor responsável.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^nome(\s*\*)?$/i })).toHaveValue('Igreja Batista');
+    expect(screen.getByRole('textbox', { name: /nome do pastor/i })).toHaveValue('Pr. Ana');
+  });
+
+  it('masks the CEP and fills the church address from it', async () => {
+    const user = userEvent.setup();
+    vi.mocked(lookupCep).mockResolvedValue({
+      zipCode: '20040-020',
+      address1: 'Avenida Rio Branco',
+      city: 'Rio de Janeiro',
+      state: 'RJ',
+      country: 'Brasil',
+    });
+    render(<CreateFaithCommunityModal open onClose={vi.fn()} onSave={vi.fn()} />);
+
+    const zip = screen.getByRole('textbox', { name: /cep ou código postal/i });
+    await user.type(zip, '20040020');
+
+    expect(zip).toHaveValue('20040-020');
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /^cidade/i })).toHaveValue('Rio de Janeiro')
+    );
+    expect(screen.getByRole('textbox', { name: /^estado/i })).toHaveValue('RJ');
+  });
+
+  it('reloads the given values each time it opens', async () => {
+    const props = { onClose: vi.fn(), onSave: vi.fn() };
+    const { rerender } = render(
+      <CreateFaithCommunityModal open initialValues={{ name: 'Igreja Antiga' }} {...props} />
+    );
+
+    rerender(
+      <CreateFaithCommunityModal open={false} initialValues={{ name: 'Igreja Nova' }} {...props} />
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    rerender(<CreateFaithCommunityModal open initialValues={{ name: 'Igreja Nova' }} {...props} />);
+
+    expect(await screen.findByRole('textbox', { name: /^nome(\s*\*)?$/i })).toHaveValue(
+      'Igreja Nova'
+    );
   });
 });
