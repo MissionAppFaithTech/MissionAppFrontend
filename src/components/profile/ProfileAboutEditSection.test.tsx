@@ -6,7 +6,7 @@ import ProfileAboutEditSection, {
   buildSaveAboutInput,
 } from '@/components/profile/ProfileAboutEditSection';
 import { ApiError } from '@/lib/api/client';
-import type { ProfileAboutFormData } from '@/schemas/profile.schema';
+import { ABOUT_SHORT_MAX_LENGTH, type ProfileAboutFormData } from '@/schemas/profile.schema';
 import { createFaithCommunity, createMissionaryAgency } from '@/services/catalog.service';
 import { renderWithQuery } from '@/test/query';
 import type { ProfileAboutData } from '@/types/profile';
@@ -74,6 +74,8 @@ describe('ProfileAboutEditSection', () => {
     onSave.mockReset();
     onDone.mockReset();
     onDiscard.mockReset();
+    vi.mocked(createMissionaryAgency).mockClear();
+    vi.mocked(createFaithCommunity).mockClear();
     vi.mocked(useRouter().push).mockClear();
   });
 
@@ -378,6 +380,118 @@ describe('ProfileAboutEditSection', () => {
 
     expect(await screen.findByText('Use no máximo 255 caracteres.')).toBeInTheDocument();
     expect(verse).toHaveAttribute('aria-invalid', 'true');
+  });
+  it('starts with empty fields when the profile has no "Sobre" yet', () => {
+    renderSection({
+      introduction: undefined,
+      originLocation: undefined,
+      currentLocation: '',
+      faithCommunity: undefined,
+      lifeVerse: undefined,
+    } as unknown as ProfileAboutData);
+
+    expect(screen.getByLabelText(/^biografia/i)).toHaveValue('');
+    expect(screen.getByLabelText(/resumo da minha história em missões/i)).toHaveValue('');
+    expect(screen.getByLabelText(/cidade e país de origem/i)).toHaveValue('');
+    expect(screen.getByLabelText(/pedidos de oração/i)).toHaveValue('');
+    expect(screen.getByLabelText(/versículo para a vida/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^país$/i)).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: /agência missionária/i })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: /comunidade de fé/i })).toHaveValue('');
+  });
+
+  it('flags and focuses a saved text that is longer than the limit allows', async () => {
+    const user = userEvent.setup();
+    renderSection({ ...data, lifeVerse: 'x'.repeat(ABOUT_SHORT_MAX_LENGTH + 1) });
+
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    const verse = screen.getByLabelText(/versículo para a vida/i);
+    expect(
+      await screen.findByText(`Use no máximo ${ABOUT_SHORT_MAX_LENGTH} caracteres`)
+    ).toBeInTheDocument();
+    await waitFor(() => expect(verse).toHaveFocus());
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('shows the API message when its field errors match no input', async () => {
+    const user = userEvent.setup();
+    onSave.mockRejectedValue(
+      new ApiError('Algo deu errado no servidor', 422, { unknownField: 'Campo desconhecido.' })
+    );
+    renderSection();
+
+    await user.type(screen.getByLabelText(/versículo para a vida/i), '!');
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Algo deu errado no servidor');
+    expect(screen.queryByText('Campo desconhecido.')).not.toBeInTheDocument();
+  });
+
+  it('shows the message of an unexpected error and a fallback when there is none', async () => {
+    const user = userEvent.setup();
+    onSave.mockRejectedValueOnce(new Error('Falha de rede')).mockRejectedValueOnce('offline');
+    renderSection();
+
+    await user.type(screen.getByLabelText(/versículo para a vida/i), '!');
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falha de rede');
+
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar o Sobre.')
+    );
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('closes the agency modal without changing the selection when cancelled', async () => {
+    renderSection();
+
+    const user = await choose(/agência missionária/i, 'Missão Nova', /adicionar agência/i);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createMissionaryAgency).not.toHaveBeenCalled();
+  });
+
+  it('registers a missing community in the modal and selects it', async () => {
+    vi.mocked(createFaithCommunity).mockResolvedValueOnce({ id: 'fc-9', name: 'Igreja Nova' });
+    onSave.mockResolvedValue(undefined);
+    renderSection();
+
+    const user = await choose(/comunidade de fé/i, 'Igreja Nova', /adicionar comunidade/i);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^país/i }), 'Brasil');
+    await user.type(within(dialog).getByRole('textbox', { name: /^estado/i }), 'BA');
+    await user.type(within(dialog).getByRole('textbox', { name: /^cidade/i }), 'Juazeiro');
+    await user.type(within(dialog).getByRole('textbox', { name: /nome do pastor/i }), 'Pr. Ana');
+    for (const phone of [/^telefone da igreja/i, /^telefone do pastor/i]) {
+      await user.type(within(dialog).getByRole('textbox', { name: phone }), '74987654321');
+    }
+    await user.click(within(dialog).getByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('combobox', { name: /comunidade de fé/i })).toHaveValue('Igreja Nova');
+
+    await user.click(screen.getByRole('button', { name: /^salvar/i }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        about: { faithCommunityId: 'fc-9' },
+        workAddress: undefined,
+      })
+    );
+  });
+
+  it('closes the community modal when cancelled', async () => {
+    renderSection();
+
+    const user = await choose(/comunidade de fé/i, 'Igreja Nova', /adicionar comunidade/i);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createFaithCommunity).not.toHaveBeenCalled();
   });
 });
 
