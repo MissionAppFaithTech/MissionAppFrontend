@@ -19,7 +19,30 @@ describe('SavedPostsSection Component', () => {
 
     const prayButtons = screen.getAllByRole('button', { name: /orar/i });
     expect(prayButtons.length).toBeGreaterThan(0);
+    const wasPressed = prayButtons[0].getAttribute('aria-pressed');
+    expect(['true', 'false']).toContain(wasPressed);
+
     await user.click(prayButtons[0]);
+
+    // The state is exposed, not only the fill color (WCAG 1.4.1).
+    expect(prayButtons[0]).toHaveAttribute(
+      'aria-pressed',
+      wasPressed === 'true' ? 'false' : 'true'
+    );
+  });
+
+  it('reports a failed copy instead of a false success', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+      writable: true,
+    });
+    render(<SavedPostsSection posts={mockSavedPosts} />);
+
+    await user.click(screen.getAllByRole('button', { name: /compartilhar/i })[0]);
+
+    expect(useFeedbackStore.getState().current).toMatchObject({ severity: 'error' });
   });
 
   it('copies current URL to clipboard and displays toast when clicking share button', async () => {

@@ -740,7 +740,11 @@ export default function RichTextEditor({
             >
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 1 }}>
                 <PhoneIphoneIcon color="primary" />
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                <Typography
+                  component="h3"
+                  variant="subtitle2"
+                  sx={{ fontWeight: 700, color: 'text.primary' }}
+                >
                   No Celular ou Tablet
                 </Typography>
               </Stack>
@@ -805,7 +809,11 @@ export default function RichTextEditor({
             >
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 1 }}>
                 <LaptopIcon color="primary" />
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                <Typography
+                  component="h3"
+                  variant="subtitle2"
+                  sx={{ fontWeight: 700, color: 'text.primary' }}
+                >
                   No Computador (Teclado)
                 </Typography>
               </Stack>

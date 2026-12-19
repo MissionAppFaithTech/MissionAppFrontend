@@ -23,6 +23,8 @@ export interface EmptyStateProps {
   actionTone?: PillButtonTone;
   /** Conteúdo extra opcional */
   children?: ReactNode;
+  /** Nível do título conforme a página (WCAG 1.3.1): h2 logo abaixo do h1, h3 dentro de uma seção. */
+  headingLevel?: 'h2' | 'h3' | 'h4';
 }
 
 export default function EmptyState({
@@ -34,6 +36,7 @@ export default function EmptyState({
   onAction,
   actionTone = 'cta',
   children,
+  headingLevel = 'h3',
 }: EmptyStateProps) {
   return (
     <Box
@@ -70,11 +73,11 @@ export default function EmptyState({
           mb: 2,
         }}
       >
-        <Icon sx={{ fontSize: { xs: 32, sm: 38 } }} />
+        <Icon aria-hidden sx={{ fontSize: { xs: 32, sm: 38 } }} />
       </Box>
 
       <Typography
-        component="h3"
+        component={headingLevel}
         variant="h6"
         sx={{
           fontWeight: 700,

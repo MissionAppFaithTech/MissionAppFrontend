@@ -78,21 +78,28 @@ export default function CampaignMediaCarousel({
         }}
       >
         {/* Active Image */}
+        {/* A native button: Enter and Space work without scrolling the page (WCAG 2.1.1). */}
         <Box
+          component="button"
+          type="button"
           onClick={() => setLightboxIndex(activeIndex)}
-          role="button"
-          tabIndex={0}
           aria-label={`Ampliar imagem ${activeIndex + 1} de ${total} da campanha ${title}`}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              setLightboxIndex(activeIndex);
-            }
-          }}
           sx={{
             position: 'relative',
+            display: 'block',
             width: '100%',
             height: '100%',
+            p: 0,
+            m: 0,
+            border: 0,
+            bgcolor: 'transparent',
+            font: 'inherit',
             cursor: 'pointer',
+            // Inset ring: the frame clips anything drawn outside (WCAG 2.4.7).
+            '&:focus-visible': {
+              outline: '3px solid var(--mui-palette-action2-focusRing)',
+              outlineOffset: '-3px',
+            },
             '&:hover img': { transform: 'scale(1.02)' },
           }}
         >
@@ -181,8 +188,9 @@ export default function CampaignMediaCarousel({
                 zIndex: 3,
                 color: 'common.white',
                 bgcolor: 'rgba(15, 23, 42, 0.65)',
-                minWidth: { xs: 44, sm: 40 },
-                minHeight: { xs: 44, sm: 40 },
+                // 44px at every width (WCAG 2.5.5).
+                minWidth: 44,
+                minHeight: 44,
                 backdropFilter: 'blur(4px)',
                 '&:hover': { bgcolor: 'rgba(15, 23, 42, 0.9)' },
               }}
@@ -201,8 +209,9 @@ export default function CampaignMediaCarousel({
                 zIndex: 3,
                 color: 'common.white',
                 bgcolor: 'rgba(15, 23, 42, 0.65)',
-                minWidth: { xs: 44, sm: 40 },
-                minHeight: { xs: 44, sm: 40 },
+                // 44px at every width (WCAG 2.5.5).
+                minWidth: 44,
+                minHeight: 44,
                 backdropFilter: 'blur(4px)',
                 '&:hover': { bgcolor: 'rgba(15, 23, 42, 0.9)' },
               }}
@@ -244,8 +253,9 @@ export default function CampaignMediaCarousel({
               aria-current={idx === activeIndex ? 'true' : undefined}
               onClick={() => setActiveIndex(idx)}
               sx={{
+                // 44px tall; the prev/next buttons (44x44) do the same job (WCAG 2.5.5).
                 minWidth: 24,
-                minHeight: 24,
+                minHeight: 44,
                 p: '8px 4px',
                 border: 'none',
                 bgcolor: 'transparent',

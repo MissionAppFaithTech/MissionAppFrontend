@@ -21,6 +21,16 @@ describe('EmptyState component', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
+  it('takes the heading level of its place in the page', () => {
+    render(
+      <EmptyState title="Cadastro não encontrado" description="Volte à lista." headingLevel="h2" />
+    );
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Cadastro não encontrado' })
+    ).toBeInTheDocument();
+  });
+
   it('renders action button when actionLabel and onAction are provided', async () => {
     const handleAction = vi.fn();
     const user = userEvent.setup();

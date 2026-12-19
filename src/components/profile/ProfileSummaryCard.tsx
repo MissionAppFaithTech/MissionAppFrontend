@@ -304,6 +304,7 @@ export default function ProfileSummaryCard({
                       sx={{ alignItems: 'center', minWidth: { xs: 56, sm: 64 } }}
                     >
                       <Typography
+                        component="p"
                         variant="h6"
                         color="text.primary"
                         sx={{

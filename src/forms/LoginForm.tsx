@@ -148,7 +148,9 @@ export default function LoginForm() {
       <TextField
         {...passwordRegistration}
         label="Senha"
-        type="text"
+        // A real password field: screen readers do not echo each character and password
+        // managers recognize it (WCAG 4.1.2); `-webkit-text-security` only hid it in WebKit.
+        type={showPassword ? 'text' : 'password'}
         autoComplete="current-password"
         fullWidth
         placeholder="Sua senha"
@@ -168,6 +170,7 @@ export default function LoginForm() {
               <InputAdornment position="end">
                 <IconButton
                   aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={showPassword}
                   onClick={togglePasswordVisibility}
                   onMouseDown={(event) => event.preventDefault()}
                   edge="end"
@@ -188,15 +191,6 @@ export default function LoginForm() {
                 </IconButton>
               </InputAdornment>
             ),
-          },
-        }}
-        sx={{
-          '& input': {
-            ...(!showPassword
-              ? {
-                  WebkitTextSecurity: 'disc',
-                }
-              : null),
           },
         }}
       />

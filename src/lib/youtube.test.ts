@@ -22,10 +22,10 @@ describe('getVideoEmbedUrl', () => {
     );
     expect(getVideoEmbedUrl('https://www.youtube.com/embed/5dsGWM5XGdg')).toContain('5dsGWM5XGdg');
     expect(getVideoEmbedUrl('https://vimeo.com/76979871')).toBe(
-      'https://player.vimeo.com/video/76979871'
+      'https://player.vimeo.com/video/76979871?texttrack=pt'
     );
     expect(getVideoEmbedUrl('https://player.vimeo.com/video/76979871')).toBe(
-      'https://player.vimeo.com/video/76979871'
+      'https://player.vimeo.com/video/76979871?texttrack=pt'
     );
   });
 

@@ -17,7 +17,7 @@ export default function MobilizationTimeline() {
       <Box sx={{ mb: 3.5, textAlign: 'left' }}>
         <Typography
           id="timeline-heading"
-          component="h3"
+          component="h2"
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
@@ -109,7 +109,7 @@ export default function MobilizationTimeline() {
                       {item.period}
                     </Typography>
                     <Typography
-                      component="h4"
+                      component="h3"
                       sx={{
                         fontSize: { xs: '1.1rem', sm: '1.25rem' },
                         fontWeight: 700,

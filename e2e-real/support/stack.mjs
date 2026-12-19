@@ -49,7 +49,7 @@ export function backendEnv() {
   };
 }
 
-function psql(sql, database = 'postgres') {
+export function psql(sql, database = 'postgres') {
   const { DB_USER = 'root' } = backendEnvFile();
   execFileSync(
     'docker',

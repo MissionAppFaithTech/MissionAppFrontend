@@ -10,8 +10,14 @@ describe('ExampleDataBadge', () => {
 
   it('describes what is placeholder data to screen readers', () => {
     render(<ExampleDataBadge subject="estatísticas do perfil" />);
+    // Real text, not an aria-label that screen readers ignore on a plain div.
     expect(
-      screen.getByLabelText('Dados de exemplo: estatísticas do perfil ainda não disponíveis')
+      screen.getByText((_, element) =>
+        element?.classList.contains('MuiChip-label')
+          ? element.textContent === 'Dados de exemplo: estatísticas do perfil ainda não disponíveis'
+          : false
+      )
     ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/dados de exemplo/i)).not.toBeInTheDocument();
   });
 });

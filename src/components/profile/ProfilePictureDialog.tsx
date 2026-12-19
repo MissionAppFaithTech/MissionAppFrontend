@@ -12,6 +12,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import FilePickerButton from '@/components/common/FilePickerButton';
 import PillButton from '@/components/common/PillButton';
 import type { PictureDialogView } from '@/hooks/useProfilePictureChange';
 import { PROFILE_PICTURE_ACCEPT, type PictureSendStage } from '@/services/profilePicture.service';
@@ -69,12 +70,12 @@ function Preview({ src, dimmed = false }: { src?: string; dimmed?: boolean }) {
   );
 }
 
-/** `autoFocus` does nothing on a `<label>`: the main action is focused by hand. */
+/** The main action is focused by hand when the dialog opens. */
 const focusOnMount = (node: HTMLElement | null) => {
   node?.focus();
 };
 
-/** "Escolher outra": a label over a file input, so it opens the device picker. */
+/** "Escolher outra": opens the device picker (see `FilePickerButton`). */
 function PickAnotherButton({
   primary,
   children,
@@ -85,22 +86,16 @@ function PickAnotherButton({
   onSelect: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <PillButton
-      component="label"
+    <FilePickerButton
       tone={primary ? 'primaryFilled' : 'primarySoftOutline'}
       size="medium"
-      ref={primary ? focusOnMount : undefined}
+      buttonRef={primary ? focusOnMount : undefined}
+      accept={PROFILE_PICTURE_ACCEPT}
+      onSelect={onSelect}
       sx={ACTION_SX}
     >
       {children}
-      <Box
-        component="input"
-        type="file"
-        accept={PROFILE_PICTURE_ACCEPT}
-        hidden
-        onChange={onSelect}
-      />
-    </PillButton>
+    </FilePickerButton>
   );
 }
 

@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { useMissionaryRegisterStore } from '@/stores/missionaryRegisterStore';
 import { useSupporterRegisterStore } from '@/stores/supporterRegisterStore';
 import RegistrationEmailConfirmation from './RegistrationEmailConfirmation';
+import { REGISTER_STEP_HEADING_ID } from './RegisterStepForm';
 
 describe('RegistrationEmailConfirmation', () => {
   it('separates the success title from the e-mail confirmation subtitle', () => {
@@ -11,6 +12,14 @@ describe('RegistrationEmailConfirmation', () => {
     expect(screen.getByRole('heading', { name: /cadastro realizado!/i })).toBeInTheDocument();
     expect(screen.getAllByText('Confirme seu e-mail').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('ana@mission.app')).toBeInTheDocument();
+  });
+
+  it('is where the wizard moves focus after the last step (WCAG 2.4.3)', () => {
+    render(<RegistrationEmailConfirmation email="ana@mission.app" requiresReview />);
+
+    const heading = screen.getByRole('heading', { level: 2, name: /cadastro realizado!/i });
+    expect(heading).toHaveAttribute('id', REGISTER_STEP_HEADING_ID);
+    expect(heading).toHaveAttribute('tabindex', '-1');
   });
 
   it('explains the missionary review flow in three short steps', () => {

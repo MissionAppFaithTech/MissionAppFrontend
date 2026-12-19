@@ -368,41 +368,44 @@ export default function NavigationPageContent({
             Modo de Visualização Ativo:
           </Typography>
 
-          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+          <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75 }}>
             <Chip
               label="Não Registrado (Visitante)"
               clickable
               onClick={() => setActiveViewMode('visitor')}
+              aria-pressed={activeViewMode === 'visitor'}
               color={activeViewMode === 'visitor' ? 'primary' : 'default'}
               variant={activeViewMode === 'visitor' ? 'filled' : 'outlined'}
               sx={{
                 fontWeight: activeViewMode === 'visitor' ? 700 : 500,
                 fontSize: '0.75rem',
-                minHeight: 32,
+                minHeight: 44,
               }}
             />
             <Chip
               label="Missionário"
               clickable
               onClick={() => setActiveViewMode('missionary')}
+              aria-pressed={activeViewMode === 'missionary'}
               color={activeViewMode === 'missionary' ? 'primary' : 'default'}
               variant={activeViewMode === 'missionary' ? 'filled' : 'outlined'}
               sx={{
                 fontWeight: activeViewMode === 'missionary' ? 700 : 500,
                 fontSize: '0.75rem',
-                minHeight: 32,
+                minHeight: 44,
               }}
             />
             <Chip
               label="Usuário Comum"
               clickable
               onClick={() => setActiveViewMode('supporter')}
+              aria-pressed={activeViewMode === 'supporter'}
               color={activeViewMode === 'supporter' ? 'primary' : 'default'}
               variant={activeViewMode === 'supporter' ? 'filled' : 'outlined'}
               sx={{
                 fontWeight: activeViewMode === 'supporter' ? 700 : 500,
                 fontSize: '0.75rem',
-                minHeight: 32,
+                minHeight: 44,
               }}
             />
           </Stack>
@@ -469,9 +472,10 @@ export default function NavigationPageContent({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar por nome do missionário, causa, projeto ou país..."
-            aria-label="Campo de pesquisa para missionários e projetos"
             size="medium"
             slotProps={{
+              // On the <input>: on the TextField root the name never reached the field (WCAG 4.1.2).
+              htmlInput: { 'aria-label': 'Campo de pesquisa para missionários e projetos' },
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
@@ -518,7 +522,7 @@ export default function NavigationPageContent({
           {/* Quick Filter Type Chips */}
           <Stack
             direction="row"
-            spacing={1}
+            useFlexGap
             sx={{
               flexWrap: 'wrap',
               gap: 1,
@@ -540,10 +544,12 @@ export default function NavigationPageContent({
                   label={option.label}
                   clickable
                   onClick={() => setSelectedType(option.value)}
+                  // The fill is not the only cue: screen readers hear "pressed" (WCAG 1.4.1, 4.1.2).
+                  aria-pressed={isSelected}
                   color={isSelected ? 'primary' : 'default'}
                   variant={isSelected ? 'filled' : 'outlined'}
                   sx={{
-                    minHeight: 38,
+                    minHeight: 44,
                     px: 1,
                     fontWeight: isSelected ? 700 : 500,
                     fontSize: '0.8125rem',
@@ -567,7 +573,7 @@ export default function NavigationPageContent({
                   ml: 'auto',
                   fontSize: '0.75rem',
                   fontWeight: 600,
-                  minHeight: 36,
+                  minHeight: 44,
                   px: 1.5,
                   color: 'text.secondary',
                   border: '1px dashed',
@@ -618,6 +624,10 @@ export default function NavigationPageContent({
                   fontWeight: 600,
                   cursor: 'pointer',
                   p: 0,
+                  // 44px touch target (WCAG 2.5.5) without moving the text.
+                  minHeight: 44,
+                  px: 1,
+                  mr: -1,
                   '&:hover': { textDecoration: 'underline' },
                 }}
               >
@@ -804,6 +814,7 @@ export default function NavigationPageContent({
                               </Typography>
                               {item.hasBadge && (
                                 <VerifiedIcon
+                                  titleAccess="Missionário verificado"
                                   sx={{
                                     fontSize: 18,
                                     color: (theme) =>
@@ -906,6 +917,7 @@ export default function NavigationPageContent({
                             </Avatar>
                             <Box sx={{ minWidth: 0, flex: 1 }}>
                               <Typography
+                                component="p"
                                 variant="subtitle2"
                                 sx={{
                                   fontWeight: 700,
@@ -995,6 +1007,14 @@ export default function NavigationPageContent({
                         <PillButton
                           href={item.href}
                           fullWidth
+                          // Every card has the same button text: the name says which item (WCAG 2.4.9).
+                          aria-label={`${
+                            isMissionaryType
+                              ? 'Ver Perfil do Missionário'
+                              : item.type === 'campanha'
+                                ? 'Conhecer Campanha'
+                                : 'Acessar Iniciativa'
+                          }: ${item.title}`}
                           tone={
                             isMissionaryType
                               ? 'primaryFilled'
@@ -1074,7 +1094,11 @@ export default function NavigationPageContent({
                   }}
                 >
                   <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    <Typography
+                      component="h3"
+                      variant="subtitle2"
+                      sx={{ fontWeight: 700, mb: 0.5 }}
+                    >
                       É missionário ou apoiador?
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
@@ -1110,7 +1134,11 @@ export default function NavigationPageContent({
                   }}
                 >
                   <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    <Typography
+                      component="h3"
+                      variant="subtitle2"
+                      sx={{ fontWeight: 700, mb: 0.5 }}
+                    >
                       Já possui cadastro?
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
@@ -1216,7 +1244,7 @@ export default function NavigationPageContent({
                 >
                   <ExploreOutlinedIcon />
                 </Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
+                <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
                   1. Descubra e Conheça
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.5 }}>
@@ -1252,7 +1280,7 @@ export default function NavigationPageContent({
                 >
                   <FavoriteBorderOutlinedIcon />
                 </Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
+                <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
                   2. Conecte-se e Ore
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.5 }}>
@@ -1288,7 +1316,7 @@ export default function NavigationPageContent({
                 >
                   <SecurityOutlinedIcon />
                 </Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
+                <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
                   3. Apoie com Segurança
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.5 }}>

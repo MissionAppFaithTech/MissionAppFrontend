@@ -57,7 +57,7 @@ test.describe('Edit profile actions', () => {
 
     await page.getByRole('button', { name: 'Voltar para o perfil' }).click();
     await page.getByRole('button', { name: 'Descartar e voltar' }).click();
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
     await expect(photo).toHaveAttribute('src', /\/storage\//);
   });
 });

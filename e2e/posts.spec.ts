@@ -191,6 +191,9 @@ test('owner filter, cursor pagination, foreign permissions and 320px/1280px acce
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
+    // Scanned from the top: content scrolled under the sticky app bar reads as
+    // an "obscured" target to axe's target-size rule, whatever its real size.
+    await page.evaluate(() => window.scrollTo(0, 0));
     const findings = await new AxeBuilder({ page })
       .include('main')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

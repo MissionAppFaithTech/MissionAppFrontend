@@ -42,7 +42,11 @@ function AudienceContent({
       ) : null}
 
       <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="h4" sx={{ lineHeight: 1.2, fontSize: { xs: '1.5rem', md: '2rem' } }}>
+        <Typography
+          component="h3"
+          variant="h4"
+          sx={{ lineHeight: 1.2, fontSize: { xs: '1.5rem', md: '2rem' } }}
+        >
           {label}
         </Typography>
         <Typography

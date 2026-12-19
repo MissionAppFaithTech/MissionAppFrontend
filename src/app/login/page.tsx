@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import Box from '@mui/material/Box';
-import CircularProgress from '@mui/material/CircularProgress';
+import PageLoadingFallback from '@/components/common/PageLoadingFallback';
 import LoginPageContent from './LoginPageContent';
 
 export const metadata: Metadata = {
@@ -12,18 +11,7 @@ export const metadata: Metadata = {
 };
 
 function LoginFallback() {
-  return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <CircularProgress color="inherit" aria-label="Carregando página de login" />
-    </Box>
-  );
+  return <PageLoadingFallback label="Carregando página de login" />;
 }
 
 export default function LoginPage() {

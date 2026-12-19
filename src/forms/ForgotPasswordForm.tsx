@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Box, Stack, TextField, Typography } from '@mui/material';
@@ -29,6 +29,7 @@ export default function ForgotPasswordForm() {
     control,
     handleSubmit,
     reset,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -51,6 +52,24 @@ export default function ForgotPasswordForm() {
     if (!showsResult) return;
     return startOver;
   }, [showsResult, startOver]);
+
+  // The form and its result replace each other, which would drop focus to <body>.
+  // Focus the result heading, and the e-mail field again after "outro e-mail" (WCAG 2.4.3).
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusFieldOnReturn = useRef(false);
+  useEffect(() => {
+    if (showsResult) {
+      resultHeadingRef.current?.focus();
+    } else if (focusFieldOnReturn.current) {
+      focusFieldOnReturn.current = false;
+      setFocus('login');
+    }
+  }, [showsResult, setFocus]);
+
+  const tryAnotherEmail = () => {
+    focusFieldOnReturn.current = true;
+    startOver();
+  };
 
   const onSubmit = async (values: ForgotPasswordFormData) => {
     setFormError(null);
@@ -77,7 +96,13 @@ export default function ForgotPasswordForm() {
   if (submitState.status === 'success') {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
-        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+        <Typography
+          ref={resultHeadingRef}
+          component="h2"
+          tabIndex={-1}
+          variant="body1"
+          sx={{ fontWeight: 600, outline: 'none' }}
+        >
           Conta encontrada
         </Typography>
 
@@ -117,7 +142,7 @@ export default function ForgotPasswordForm() {
             Voltar
           </PillButton>
           <PillButton
-            onClick={startOver}
+            onClick={tryAnotherEmail}
             tone="primaryOutline"
             fullWidth
             sx={{ ...FORM_ACTION_BUTTON_SX, fontWeight: 600 }}
@@ -133,7 +158,13 @@ export default function ForgotPasswordForm() {
   if (submitState.status === 'not_found') {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
-        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+        <Typography
+          ref={resultHeadingRef}
+          component="h2"
+          tabIndex={-1}
+          variant="body1"
+          sx={{ fontWeight: 600, outline: 'none' }}
+        >
           Não encontramos essa conta
         </Typography>
 
@@ -147,7 +178,7 @@ export default function ForgotPasswordForm() {
         </Typography>
 
         <PillButton
-          onClick={startOver}
+          onClick={tryAnotherEmail}
           tone="primaryOutline"
           fullWidth
           sx={FORM_ACTION_BUTTON_SX}
@@ -195,9 +226,11 @@ export default function ForgotPasswordForm() {
       <Controller
         name="login"
         control={control}
-        render={({ field }) => (
+        render={({ field: { ref, ...field } }) => (
           <TextField
             {...field}
+            // On the <input>, so a validation error can focus the field.
+            inputRef={ref}
             label="E-mail"
             type="email"
             fullWidth

@@ -41,3 +41,19 @@ export async function mockMissionarySession(
     },
   ]);
 }
+
+export type E2eSessionRole = 'MISSIONARY' | 'SUPPORTER' | 'ADMIN';
+
+/** Signs a fake user of any role in (same unsigned cookie as `mockMissionarySession`). */
+export async function mockSession(
+  page: Page,
+  role: E2eSessionRole,
+  sub = `e2e-${role.toLowerCase()}`
+) {
+  const baseURL = process.env.BASE_URL || 'http://localhost:3000';
+  await page
+    .context()
+    .addCookies([
+      { name: 'ma_access_token', value: fakeAccessToken(role, sub), url: baseURL, httpOnly: true },
+    ]);
+}

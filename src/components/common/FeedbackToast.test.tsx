@@ -81,5 +81,15 @@ describe('FeedbackToast', () => {
       act(() => vi.advanceTimersByTime(200));
       expect(useFeedbackStore.getState().current).toBeNull();
     });
+
+    it('keeps errors on screen until the user dismisses them (WCAG 2.2.1)', () => {
+      render(<FeedbackToast />);
+      act(() => useFeedbackStore.getState().notify('Não foi possível salvar.', 'error'));
+
+      act(() => vi.advanceTimersByTime(FEEDBACK_TOAST_DURATION_MS * 5));
+
+      expect(useFeedbackStore.getState().current?.message).toBe('Não foi possível salvar.');
+      expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar.');
+    });
   });
 });

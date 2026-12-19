@@ -218,7 +218,7 @@ export default function AdminRegistrations() {
               display: { xs: 'none', sm: 'block' },
               bgcolor: 'accent.main',
             },
-            '& .Mui-selected': { color: 'accent.main' },
+            '& .Mui-selected': { color: { xs: 'text.primary', sm: 'accent.main' } },
           }}
         >
           {filters.map(([value, label]) => (
@@ -235,7 +235,10 @@ export default function AdminRegistrations() {
                 fontSize: '0.8125rem',
                 '&.Mui-selected': {
                   bgcolor: { xs: 'action2.accentWash', sm: 'transparent' },
-                  color: 'accent.main',
+                  // On the wash the accent text was 4.48:1 (WCAG 1.4.3): dark
+                  // text there, bold so the state is not told by color alone.
+                  color: { xs: 'text.primary', sm: 'accent.main' },
+                  fontWeight: 700,
                 },
               }}
             />
@@ -287,8 +290,13 @@ export default function AdminRegistrations() {
                       <TableCell scope="col" sx={{ width: '24%' }}>
                         Atuação / vínculo
                       </TableCell>
-                      <TableCell scope="col" sx={{ width: '13%' }}>
-                        Cadastro {order === 'newest' ? '↓' : '↑'}
+                      <TableCell
+                        scope="col"
+                        // The arrow is visual; screen readers get the sort order (WCAG 1.3.1).
+                        aria-sort={order === 'newest' ? 'descending' : 'ascending'}
+                        sx={{ width: '13%' }}
+                      >
+                        Cadastro <span aria-hidden="true">{order === 'newest' ? '↓' : '↑'}</span>
                       </TableCell>
                       <TableCell scope="col" sx={{ width: '14%' }}>
                         Status

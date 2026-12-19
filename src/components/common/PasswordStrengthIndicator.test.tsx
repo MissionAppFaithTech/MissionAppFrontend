@@ -15,6 +15,18 @@ describe('PasswordStrengthIndicator', () => {
     expect(screen.getByLabelText(/caractere especial/i)).toBeInTheDocument();
   });
 
+  it('announces the strength politely from a region that is always there', () => {
+    const { rerender } = render(<PasswordStrengthIndicator password="" />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(<PasswordStrengthIndicator password="Senha@Forte1" />);
+
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).not.toBeEmptyDOMElement();
+  });
+
   it('marks met rules without relying on color alone', () => {
     render(<PasswordStrengthIndicator password="Aa1!" />);
 

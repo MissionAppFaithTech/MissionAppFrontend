@@ -81,6 +81,36 @@ describe('FinancialSettingsForm Component', () => {
     ).toBeInTheDocument();
   });
 
+  it('names each switch with its section and the visible state (WCAG 2.5.3)', async () => {
+    const user = userEvent.setup();
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
+
+    const pix = screen.getByRole('switch', { name: 'Doação via Pix Simples Ativado' });
+    expect(pix).toBeChecked();
+    expect(
+      screen.getByRole('switch', {
+        name: 'Transferência Bancária (TED / DOC / Mesma Instituição) Ativado',
+      })
+    ).toBeChecked();
+
+    await user.click(pix);
+
+    expect(
+      screen.getByRole('switch', { name: 'Doação via Pix Simples Desativado' })
+    ).not.toBeChecked();
+  });
+
+  it('focuses the first invalid field when saving (WCAG 3.3.1)', async () => {
+    const user = userEvent.setup();
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
+
+    const pixKey = screen.getByDisplayValue('missionario@email.com');
+    await user.clear(pixKey);
+    await user.click(screen.getAllByRole('button', { name: /salvar/i })[0]);
+
+    await waitFor(() => expect(pixKey).toHaveFocus());
+  });
+
   it('opens and closes supporter preview modal', async () => {
     const user = userEvent.setup();
     render(<FinancialSettingsForm initialData={mockFinancialData} />);

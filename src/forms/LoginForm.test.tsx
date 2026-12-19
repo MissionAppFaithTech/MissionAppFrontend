@@ -138,8 +138,16 @@ describe('LoginForm component', () => {
     const toggleButton = screen.getByRole('button', { name: /mostrar senha/i });
     expect(toggleButton).toBeInTheDocument();
 
+    const password = screen.getByPlaceholderText('Sua senha');
+    expect(password).toHaveAttribute('type', 'password');
+    expect(toggleButton).toHaveAttribute('aria-pressed', 'false');
+
     await user.click(toggleButton);
-    expect(screen.getByRole('button', { name: /ocultar senha/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ocultar senha/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(password).toHaveAttribute('type', 'text');
   });
 
   it('renders modern, informative Portuguese error alert when login fails with invalid credentials', async () => {

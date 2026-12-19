@@ -226,6 +226,7 @@ export default function ImpactProjectCard({
                   </Typography>
                 )}
                 <Typography
+                  component="h2"
                   variant="h6"
                   sx={{
                     fontWeight: 800,
@@ -263,6 +264,7 @@ export default function ImpactProjectCard({
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <PlayCircleOutlinedIcon sx={{ fontSize: 20, color: 'accent.main' }} />
                   <Typography
+                    component="h3"
                     variant="subtitle2"
                     sx={{ fontWeight: 700, color: 'text.primary', fontSize: '0.875rem' }}
                   >
@@ -333,6 +335,7 @@ export default function ImpactProjectCard({
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <CollectionsOutlinedIcon sx={{ fontSize: 20, color: 'primary.main' }} />
                     <Typography
+                      component="h3"
                       variant="subtitle2"
                       sx={{ fontWeight: 700, color: 'primary.main', fontSize: '0.875rem' }}
                     >
@@ -359,23 +362,31 @@ export default function ImpactProjectCard({
                   }}
                 >
                   {/* Foto Ativa do Carrossel (Clicável para abrir visualização completa) */}
+                  {/* A native button: Space does not scroll the page (WCAG 2.1.1). */}
                   <Box
+                    component="button"
+                    type="button"
                     onClick={() => setLightboxIndex(carouselIndex)}
-                    role="button"
-                    tabIndex={0}
                     aria-label={`Ampliar foto ${carouselIndex + 1} do projeto`}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        setLightboxIndex(carouselIndex);
-                      }
-                    }}
                     sx={{
                       position: 'relative',
+                      display: 'block',
                       width: '100%',
                       height: '100%',
+                      p: 0,
+                      m: 0,
+                      border: 0,
+                      bgcolor: 'transparent',
+                      font: 'inherit',
                       cursor: 'pointer',
                       '&:hover img': { transform: 'scale(1.03)' },
-                      '&:hover .zoom-hint': { opacity: 1 },
+                      // The hint shows on keyboard focus too, not only on hover.
+                      '&:hover .zoom-hint, &:focus-visible .zoom-hint': { opacity: 1 },
+                      // Inset ring: the frame clips anything drawn outside (WCAG 2.4.7).
+                      '&:focus-visible': {
+                        outline: '3px solid var(--mui-palette-action2-focusRing)',
+                        outlineOffset: '-3px',
+                      },
                     }}
                   >
                     <Image
@@ -478,7 +489,8 @@ export default function ImpactProjectCard({
                         onClick={() => setCarouselIndex(idx)}
                         sx={{
                           minWidth: 24,
-                          minHeight: 24,
+                          // 44px tall; the prev/next buttons do the same job (WCAG 2.5.5).
+                          minHeight: 44,
                           p: '8px 4px',
                           border: 'none',
                           bgcolor: 'transparent',
@@ -487,8 +499,9 @@ export default function ImpactProjectCard({
                           alignItems: 'center',
                           justifyContent: 'center',
                           borderRadius: 1,
+                          // Theme ring: the fixed navy was invisible in dark mode (WCAG 2.4.7, 1.4.11).
                           '&:focus-visible': {
-                            outline: '2px solid #0D2B5C',
+                            outline: '2px solid var(--mui-palette-action2-focusRing)',
                             outlineOffset: 2,
                           },
                         }}

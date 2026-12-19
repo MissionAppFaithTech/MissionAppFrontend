@@ -4,7 +4,7 @@ import PlayCircleOutlinedIcon from '@mui/icons-material/PlayCircleOutlined';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { getYouTubeEmbedUrl } from '@/lib/youtube';
+import { getVideoEmbedUrl, getYouTubeEmbedUrl } from '@/lib/youtube';
 
 type CampaignVideoPlayerProps = {
   videoUrl?: string;
@@ -17,7 +17,8 @@ export default function CampaignVideoPlayer({
   videoUrl,
   title = 'Vídeo da Campanha',
 }: CampaignVideoPlayerProps) {
-  const embedUrl = getYouTubeEmbedUrl(videoUrl);
+  // YouTube or Vimeo, both with Portuguese captions requested (WCAG 1.2.2).
+  const embedUrl = getVideoEmbedUrl(videoUrl);
 
   if (!embedUrl) {
     return null;
@@ -27,12 +28,14 @@ export default function CampaignVideoPlayer({
     <Stack spacing={1.5}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <PlayCircleOutlinedIcon
+          aria-hidden
           sx={{
             color: (theme) => (theme.palette.mode === 'dark' ? 'accent.light' : 'mission.main'),
             fontSize: 20,
           }}
         />
         <Typography
+          component="h3"
           variant="subtitle2"
           color="text.primary"
           sx={{ fontWeight: 700, fontSize: '0.875rem' }}
@@ -55,7 +58,8 @@ export default function CampaignVideoPlayer({
         <Box
           component="iframe"
           src={embedUrl}
-          title={title}
+          // Says it is a video, not only whose (WCAG 4.1.2).
+          title={`Vídeo: ${title}`}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
           sx={{
@@ -68,6 +72,11 @@ export default function CampaignVideoPlayer({
           }}
         />
       </Box>
+      {/* Hearing access (WCAG 1.2.2, 3.3.5): where the captions are. */}
+      <Typography variant="caption" color="text.secondary">
+        Legendas em português ativadas quando o vídeo as tiver; use o botão CC do player para ligar
+        ou desligar.
+      </Typography>
     </Stack>
   );
 }

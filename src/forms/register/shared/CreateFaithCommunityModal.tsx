@@ -184,10 +184,16 @@ export default function CreateFaithCommunityModal({
         render={({ field }) => (
           <PhoneField
             id="create-church-phone"
+            // Not the user's own number (WCAG 1.3.5).
+            autoComplete="off"
             label="Telefone da igreja"
             required
             value={field.value}
             onChange={field.onChange}
+            // Lets the form focus this field on a validation error (WCAG 3.3.1).
+            inputRef={field.ref}
+            name={field.name}
+            onBlur={field.onBlur}
             error={Boolean(errors.churchPhone)}
             helperText={errors.churchPhone?.message}
             placeholder="(21) 3456-7890"
@@ -212,7 +218,8 @@ export default function CreateFaithCommunityModal({
         placeholder="Pr. Ana Souza"
         required
         fullWidth
-        autoComplete="name"
+        // The pastor's name, not the user's: no "name" autofill (WCAG 1.3.5).
+        autoComplete="off"
         error={Boolean(errors.pastorName)}
         helperText={errors.pastorName?.message}
       />
@@ -223,10 +230,16 @@ export default function CreateFaithCommunityModal({
         render={({ field }) => (
           <PhoneField
             id="create-church-pastor-phone"
+            // Not the user's own number (WCAG 1.3.5).
+            autoComplete="off"
             label="Telefone do pastor"
             required
             value={field.value}
             onChange={field.onChange}
+            // Lets the form focus this field on a validation error (WCAG 3.3.1).
+            inputRef={field.ref}
+            name={field.name}
+            onBlur={field.onBlur}
             error={Boolean(errors.pastorPhone)}
             helperText={errors.pastorPhone?.message}
             placeholder="(21) 98765-4321"

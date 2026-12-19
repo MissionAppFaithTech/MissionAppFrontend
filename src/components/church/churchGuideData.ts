@@ -1,3 +1,5 @@
+import { YOUTUBE_CAPTION_PARAMS } from '@/lib/youtube';
+
 export interface ChecklistPhase {
   id: string;
   number: number;
@@ -340,8 +342,8 @@ export const COUNCIL_PLAYLIST: ChurchVideoPlaylist = {
     'Série de aulas práticas para lideranças, promotores de missões e pastores estruturarem o ministério local.',
   playlistUrl:
     'https://youtube.com/playlist?list=PLx9r8HFZxYktUoAsr5ZiJ_xQdqq1WP03c&si=Ugd84sduFOQdVehT',
-  embedUrl:
-    'https://www.youtube-nocookie.com/embed/videoseries?list=PLx9r8HFZxYktUoAsr5ZiJ_xQdqq1WP03c',
+  // Captions on by default, in Portuguese when the videos have them.
+  embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=PLx9r8HFZxYktUoAsr5ZiJ_xQdqq1WP03c&${YOUTUBE_CAPTION_PARAMS}`,
   thumbnailUrl: '/images/church/playlist-conselho.jpg',
   description:
     'Assista ao curso em vídeo completo com passos objetivos para criar um conselho missionário, formar a equipe, planejar a captação de recursos e manter a congregação engajada na evangelização e no cuidado de missionários.',

@@ -30,7 +30,7 @@ export default function MaterialsHub() {
       <Box sx={{ mb: 3.5, textAlign: 'left' }}>
         <Typography
           id="materials-heading"
-          component="h3"
+          component="h2"
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
@@ -175,7 +175,7 @@ export default function MaterialsHub() {
 
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                       <Typography
-                        component="h4"
+                        component="h3"
                         sx={{
                           fontSize: { xs: '1.2rem', sm: '1.35rem' },
                           fontWeight: 700,
@@ -252,6 +252,7 @@ export default function MaterialsHub() {
 
                   {/* O que baixar/acessar no portal */}
                   <Typography
+                    component="h4"
                     variant="subtitle2"
                     sx={{
                       fontWeight: 700,

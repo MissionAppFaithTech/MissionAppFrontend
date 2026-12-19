@@ -84,7 +84,11 @@ describe('ProfileEditForm', () => {
     // The private login e-mail is never prefilled as a public contact.
     expect(screen.getByLabelText(/^e-mail:$/i)).toHaveValue('');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/adicionar foto de perfil/i)).toBeInTheDocument();
+    expect(
+      screen
+        .getByRole('button', { name: /adicionar foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement
+    ).toBeInTheDocument();
     expect(screen.getByText(/a foto é salva assim que você confirma/i)).toBeInTheDocument();
     // One "Voltar" next to Salvar; there is no "Cancelar".
     expect(screen.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
@@ -241,7 +245,8 @@ describe('ProfileEditForm', () => {
     const username = screen.getByLabelText(/nome de usuário/i);
     await user.clear(username);
     await user.type(username, 'nome_usado');
-    expect(await screen.findByText(/este nome de usuário já está em uso/i)).toBeInTheDocument();
+    // Under the field and announced by the status region (WCAG 4.1.3).
+    expect(await screen.findAllByText(/este nome de usuário já está em uso/i)).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: /salvar/i }));
     expect(saveHeader).not.toHaveBeenCalled();
@@ -295,7 +300,12 @@ describe('ProfileEditForm – photo and Voltar', () => {
     renderWithQuery(<ProfileEditForm profile={profile} />);
 
     const file = png();
-    await user.upload(screen.getByLabelText(/adicionar foto de perfil/i), file);
+    await user.upload(
+      screen
+        .getByRole('button', { name: /adicionar foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement,
+      file
+    );
     expect(sendPhoto).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
@@ -340,7 +350,12 @@ describe('ProfileEditForm – photo and Voltar', () => {
     saveHeader.mockResolvedValue(SAVED);
     renderWithQuery(<ProfileEditForm profile={withPhoto} />);
 
-    await user.upload(screen.getByLabelText(/editar foto de perfil/i), png());
+    await user.upload(
+      screen
+        .getByRole('button', { name: /editar foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement,
+      png()
+    );
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -364,7 +379,12 @@ describe('ProfileEditForm – photo and Voltar', () => {
     sendPhoto.mockRejectedValueOnce(new ApiError('fora do ar', 502));
     renderWithQuery(<ProfileEditForm profile={withPhoto} />);
 
-    await user.upload(screen.getByLabelText(/editar foto de perfil/i), png());
+    await user.upload(
+      screen
+        .getByRole('button', { name: /editar foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement,
+      png()
+    );
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     expect(
@@ -409,7 +429,12 @@ describe('ProfileEditForm – photo and Voltar', () => {
     const user = userEvent.setup();
     renderWithQuery(<ProfileEditForm profile={profile} />);
 
-    await user.upload(screen.getByLabelText(/adicionar foto de perfil/i), png());
+    await user.upload(
+      screen
+        .getByRole('button', { name: /adicionar foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement,
+      png()
+    );
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 

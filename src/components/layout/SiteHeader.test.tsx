@@ -1,5 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect, vi } from 'vitest';
 import SiteHeader from './SiteHeader';
 
 function setScrollTop(value: number) {
@@ -73,5 +74,46 @@ describe('SiteHeader', () => {
     loginLinks.forEach((link) => {
       expect(link).toHaveAttribute('href', '/login');
     });
+  });
+
+  it('tells screen readers which section is current, not only with color', () => {
+    render(<SiteHeader />);
+
+    for (const link of screen.getAllByRole('link', { name: 'Início' })) {
+      expect(link).toHaveAttribute('aria-current', 'location');
+    }
+    for (const link of screen.getAllByRole('link', { name: 'Campanha' })) {
+      expect(link).not.toHaveAttribute('aria-current');
+    }
+  });
+
+  it('exposes the state of the mobile menu button and what it controls', async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+
+    const toggle = screen.getByRole('button', { name: 'Abrir menu' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeNull();
+
+    await user.click(toggle);
+
+    // Same element; its name changes to "Fechar menu" while the drawer is open.
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAccessibleName('Fechar menu');
+  });
+
+  it('moves focus to the section an in-page link points to', async () => {
+    const user = userEvent.setup();
+    const section = document.createElement('section');
+    section.id = 'faq';
+    section.scrollIntoView = vi.fn();
+    document.body.appendChild(section);
+    render(<SiteHeader />);
+
+    await user.click(screen.getAllByRole('link', { name: 'Perguntas frequentes' })[0]);
+
+    await waitFor(() => expect(section).toHaveFocus());
+    expect(section).toHaveAttribute('tabindex', '-1');
+    section.remove();
   });
 });

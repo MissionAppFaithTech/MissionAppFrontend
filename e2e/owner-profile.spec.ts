@@ -57,7 +57,7 @@ test.describe('Owner profile read on the server', () => {
   test('a visitor is sent to login, keeping where they were going', async ({ page }) => {
     await page.goto('/profile/about');
 
-    await expect(page).toHaveURL(/\/login\?next=%2Fprofile%2Fsobre/);
+    await expect(page).toHaveURL(/\/login\?next=%2Fprofile%2Fabout/);
     await expect(page.getByRole('heading', { name: 'Acesse sua conta' })).toBeVisible();
   });
 });

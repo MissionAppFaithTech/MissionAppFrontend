@@ -39,6 +39,19 @@ describe('ProfileAccountMenu', () => {
     expect(screen.getByRole('button', { name: /sair da conta/i })).toBeInTheDocument();
   });
 
+  it('exposes the panel as a named dialog and its button state (WCAG 4.1.2)', async () => {
+    const user = userEvent.setup();
+    render(<ProfileAccountMenu profile={profile} />);
+    const button = screen.getByRole('button', { name: /abrir menu do perfil/i });
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(button);
+
+    expect(screen.getByRole('dialog', { name: 'Menu do perfil' })).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('offers a quick light/dark appearance switch', async () => {
     await openMenu();
 

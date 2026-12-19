@@ -9,6 +9,9 @@ import Link from 'next/link';
 import Logo from '@/components/common/Logo';
 import PillButton from '@/components/common/PillButton';
 import PageNavbar from '@/components/layout/PageNavbar';
+import { scrollToSection, scrollToTop } from '@/lib/a11y';
+
+const MOBILE_MENU_ID = 'site-mobile-menu';
 
 const navLinks = [
   { label: 'Início', href: '/', sectionId: 'inicio' },
@@ -72,6 +75,11 @@ const mobileNavLinkSx = (isActive: boolean) => ({
   fontSize: '1.05rem',
   borderBottom: '1px solid',
   borderColor: 'divider',
+  // Underline marks the current section too, so color is not the only cue (WCAG 1.4.1).
+  textDecorationLine: isActive ? 'underline' : 'none',
+  textDecorationThickness: '2px',
+  textUnderlineOffset: '6px',
+  textDecorationColor: 'var(--app-nav-active)',
   transition: 'color 0.2s ease',
   cursor: 'pointer',
   '&:hover': {
@@ -119,16 +127,16 @@ export default function SiteHeader() {
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     if (href.startsWith('/#') || href.startsWith('#')) {
       const id = href.replace('/#', '').replace('#', '');
-      const element = document.getElementById(id);
-      if (element) {
+      if (document.getElementById(id)) {
         e.preventDefault();
-        element.scrollIntoView({ behavior: 'smooth' });
-        window.history.pushState(null, '', `#${id}`);
         closeMobileMenu();
+        window.history.pushState(null, '', `#${id}`);
+        // After the drawer closes, so its focus restore does not pull focus back.
+        requestAnimationFrame(() => scrollToSection(id));
       }
     } else if (href === '/') {
       e.preventDefault();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTop();
       window.history.pushState(null, '', '/');
       closeMobileMenu();
     }
@@ -165,6 +173,7 @@ export default function SiteHeader() {
                 variant="body1"
                 component={Link}
                 href={href}
+                aria-current={activeSection === sectionId ? 'location' : undefined}
                 onClick={(e) => handleNavClick(e, href)}
                 sx={navLinkSx(activeSection === sectionId)}
               >
@@ -188,8 +197,8 @@ export default function SiteHeader() {
               startIcon={<LoginIcon aria-hidden />}
               sx={{
                 flexShrink: 0,
-                // 44px on phones per AGENTS.md; the desktop header stays compact.
-                minHeight: { xs: 44, sm: 40 },
+                // 44px touch target at every width (WCAG 2.5.5).
+                minHeight: 44,
                 px: { xs: 1.75, sm: 2.5 },
                 fontSize: { xs: '0.875rem', sm: '0.9375rem' },
                 fontWeight: 700,
@@ -203,6 +212,8 @@ export default function SiteHeader() {
 
             <IconButton
               aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
+              aria-expanded={mobileOpen}
+              aria-controls={MOBILE_MENU_ID}
               onClick={() => setMobileOpen((open) => !open)}
               sx={{
                 display: { xs: 'inline-flex', md: 'none' },
@@ -223,6 +234,7 @@ export default function SiteHeader() {
         onClose={closeMobileMenu}
         aria-label="Menu de navegação móvel"
         ModalProps={{ keepMounted: true }}
+        slotProps={{ paper: { id: MOBILE_MENU_ID } }}
         sx={{
           display: { md: 'none' },
           '& .MuiDrawer-paper': {
@@ -251,6 +263,7 @@ export default function SiteHeader() {
               key={href}
               component={Link}
               href={href}
+              aria-current={activeSection === sectionId ? 'location' : undefined}
               onClick={(e) => handleNavClick(e, href)}
               sx={mobileNavLinkSx(activeSection === sectionId)}
             >

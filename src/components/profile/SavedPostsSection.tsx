@@ -25,10 +25,14 @@ type SavedPostsSectionProps = {
 export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
   const notify = useFeedbackStore((s) => s.notify);
 
-  const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    if (typeof window === 'undefined') return;
+    // Only confirms a copy that happened; a failure is announced too (WCAG 3.3.1, 4.1.3).
+    try {
+      await navigator.clipboard.writeText(window.location.href);
       notify('Link copiado para a área de transferência!');
+    } catch {
+      notify('Não foi possível copiar o link. Copie o endereço da barra do navegador.', 'error');
     }
   };
   const [prayedPosts, setPrayedPosts] = useState<
@@ -104,6 +108,7 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                     </Avatar>
                     <Box sx={{ minWidth: 0 }}>
                       <Typography
+                        component="p"
                         variant="subtitle2"
                         color="text.primary"
                         sx={{ fontWeight: 700, lineHeight: 1.2 }}
@@ -228,7 +233,12 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                   }}
                 >
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    <IconButton aria-label="Curtir postagem" size="small" color="primary">
+                    <IconButton
+                      aria-label="Curtir postagem"
+                      size="small"
+                      color="primary"
+                      sx={{ minWidth: 44, minHeight: 44 }}
+                    >
                       <FavoriteBorderOutlinedIcon sx={{ fontSize: 20 }} />
                     </IconButton>
                     <Typography
@@ -239,7 +249,12 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                       {post.likesCount ?? 0}
                     </Typography>
 
-                    <IconButton aria-label="Postagem salva" size="small" color="primary">
+                    <IconButton
+                      aria-label="Postagem salva"
+                      size="small"
+                      color="primary"
+                      sx={{ minWidth: 44, minHeight: 44 }}
+                    >
                       <BookmarkIcon sx={{ fontSize: 20, color: 'primary.main' }} />
                     </IconButton>
 
@@ -247,6 +262,7 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                       aria-label="Compartilhar"
                       size="small"
                       color="primary"
+                      sx={{ minWidth: 44, minHeight: 44 }}
                       onClick={handleShare}
                     >
                       <ShareOutlinedIcon sx={{ fontSize: 20 }} />
@@ -258,7 +274,10 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                     tone={prayerState.active ? 'cta' : 'primarySoftOutline'}
                     size="small"
                     onClick={() => togglePrayer(post.id)}
+                    // The fill is not the only cue for "I prayed" (WCAG 1.4.1, 4.1.2).
+                    aria-pressed={prayerState.active}
                     sx={{
+                      minHeight: 44,
                       px: { xs: 1.75, sm: 2.25 },
                       py: 0.5,
                       fontSize: { xs: '0.8125rem', sm: '0.875rem' },

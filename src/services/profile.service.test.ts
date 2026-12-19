@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   changeEmailAction,
   changePasswordAction,
+  closeAccountAction,
   updateAccountProfileAction,
 } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
@@ -10,6 +11,7 @@ import type { AccountProfilePayload, BackendUser } from '@/types/backend';
 import {
   changeAccountEmail,
   changeAccountPassword,
+  closeAccount,
   emptyProfile,
   formatWorkAddress,
   mapAccountProfile,
@@ -22,6 +24,7 @@ import {
 vi.mock('@/app/actions/account', () => ({
   changeEmailAction: vi.fn(),
   changePasswordAction: vi.fn(),
+  closeAccountAction: vi.fn(),
   updateAccountProfileAction: vi.fn(),
 }));
 vi.mock('@/app/actions/missionary', () => ({
@@ -448,5 +451,32 @@ describe('mapPublicProfile', () => {
     });
     expect(profile.userId).toBeUndefined();
     expect(profile.contact).not.toHaveProperty('accountEmail');
+  });
+
+  it('closeAccount returns how the backend closed the account', async () => {
+    vi.mocked(closeAccountAction).mockResolvedValue({ ok: true, data: { closure: 'DELETED' } });
+
+    await expect(
+      closeAccount({ role: 'supporter', currentPassword: 'Senha@123', confirmation: 'EXCLUIR' })
+    ).resolves.toBe('DELETED');
+    expect(closeAccountAction).toHaveBeenCalledWith({
+      role: 'supporter',
+      currentPassword: 'Senha@123',
+      confirmation: 'EXCLUIR',
+    });
+  });
+
+  it('closeAccount rejects with the field errors of a wrong password', async () => {
+    vi.mocked(closeAccountAction).mockResolvedValue({
+      ok: false,
+      status: 422,
+      message: 'Revise os campos',
+      fieldErrors: { currentPassword: 'A senha atual está incorreta.' },
+    });
+
+    await expect(closeAccount({ role: 'missionary', currentPassword: 'x' })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { currentPassword: 'A senha atual está incorreta.' },
+    });
   });
 });

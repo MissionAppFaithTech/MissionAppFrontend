@@ -34,6 +34,18 @@ describe('CampaignMediaCarousel component', () => {
     expect(screen.getByRole('button', { name: /ampliar imagem 2 de 3/i })).toBeInTheDocument();
   });
 
+  it('opens the photo with the keyboard from a native button', async () => {
+    const user = userEvent.setup();
+    render(<CampaignMediaCarousel images={testImages} title="Campanha" />);
+
+    const zoom = screen.getByRole('button', { name: /ampliar imagem 1 de 3/i });
+    expect(zoom.tagName).toBe('BUTTON');
+    zoom.focus();
+    await user.keyboard(' ');
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
   it('never auto-advances when the user asked to reduce motion', () => {
     vi.useFakeTimers();
     useA11yPreferencesStore.setState({ reduceMotion: true });

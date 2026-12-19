@@ -47,7 +47,7 @@ export default function VisitorProfileAboutSection({ data }: VisitorProfileAbout
         }}
       >
         <Stack spacing={{ xs: 2.5, sm: 3 }}>
-          <Typography variant="h6" color="primary.main" sx={{ fontWeight: 700 }}>
+          <Typography component="h2" variant="h6" color="primary.main" sx={{ fontWeight: 700 }}>
             Sobre
           </Typography>
 

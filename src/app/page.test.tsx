@@ -56,7 +56,13 @@ describe('Home page (Landing Page route /)', () => {
       expect(screen.getByRole('heading', { level: 3, name: pillar })).toBeInTheDocument();
     }
 
-    const campaign = screen.getByRole('region', { name: featuredCampaign.title });
+    // The section is named by its own h2; the campaign title is the card's h3.
+    const campaign = screen.getByRole('region', {
+      name: 'Uma campanha por vez, toda a igreja junto.',
+    });
+    expect(
+      within(campaign).getByRole('heading', { level: 3, name: featuredCampaign.title })
+    ).toBeInTheDocument();
     expect(within(campaign).getByText(new RegExp(featuredCampaign.churchDay))).toBeVisible();
     expect(within(campaign).getByRole('link', { name: 'Ver a campanha' })).toHaveAttribute(
       'href',

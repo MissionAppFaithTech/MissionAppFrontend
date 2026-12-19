@@ -11,7 +11,12 @@ import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { useFeedbackStore, type FeedbackSeverity } from '@/stores/feedbackStore';
 
-/** Long enough to read and be announced; Snackbar pauses while hovered or the window is blurred. */
+/**
+ * Long enough to read and be announced; Snackbar pauses while hovered, focused or
+ * the window is blurred. Errors stay until dismissed (WCAG 2.2.1): the user may
+ * need the message to fix the problem, and a screen magnifier or a slow reader
+ * can miss a toast that leaves on its own.
+ */
 export const FEEDBACK_TOAST_DURATION_MS = 6000;
 
 /** Icon + title name the severity, so the color is never the only cue (WCAG 1.4.1). */
@@ -39,7 +44,7 @@ export default function FeedbackToast() {
     <Snackbar
       key={current?.id}
       open={Boolean(current)}
-      autoHideDuration={FEEDBACK_TOAST_DURATION_MS}
+      autoHideDuration={isError ? null : FEEDBACK_TOAST_DURATION_MS}
       onClose={(_, reason) => {
         if (reason !== 'clickaway') dismiss();
       }}

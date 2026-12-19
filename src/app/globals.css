@@ -169,6 +169,16 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scroll-behavior: smooth;
+  /* Focus not obscured (WCAG 2.4.11): what is scrolled into view (Tab, skip
+     link, anchors) clears the sticky app bar... */
+  scroll-padding-top: 88px;
+}
+
+/* ...and, below `md`, the fixed bottom navigation. */
+@media (max-width: 899.95px) {
+  html {
+    scroll-padding-bottom: 96px;
+  }
 }
 
 body {

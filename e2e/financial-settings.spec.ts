@@ -98,6 +98,6 @@ test.describe('Missionary Financial Settings E2E Flow', () => {
     await expect(backBtn).toBeVisible();
     await backBtn.click();
     await page.waitForURL('**/profile/about');
-    await expect(page).toHaveURL(/\/profile\/sobre/);
+    await expect(page).toHaveURL(/\/profile\/about/);
   });
 });

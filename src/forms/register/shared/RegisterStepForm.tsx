@@ -118,7 +118,7 @@ export default function RegisterStepForm({
             ) : null}
             {sectionTitle}
           </Typography>
-          <Typography variant="h5" color="text.secondary">
+          <Typography component="p" variant="h5" color="text.secondary">
             Campos marcados com * são obrigatórios.
           </Typography>
         </Box>

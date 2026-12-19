@@ -15,7 +15,7 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
     await expect(back).toHaveCount(2);
     await back.first().click();
 
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
   });
 
   test('"Cancelar" restores the ecclesiastical data without leaving the page', async ({ page }) => {
@@ -40,7 +40,7 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
 
     await expect(community).toHaveValue(saved);
     await expect(cancel).toBeDisabled();
-    await expect(page).toHaveURL(/\/profile\/configuracoes$/);
+    await expect(page).toHaveURL(/\/profile\/settings$/);
   });
 
   test('updates the login email with current password confirmation', async ({ page }) => {
@@ -101,8 +101,8 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
   test('changes the password directly and redirects to login', async ({ page }) => {
     await page.goto('/profile/settings');
 
-    await page.getByLabel('Senha Atual', { exact: true }).fill('Senha@123');
-    await page.getByLabel('Nova Senha', { exact: true }).fill('NovaSenha@123');
+    await page.getByLabel(/^Senha Atual\s*\*?$/).fill('Senha@123');
+    await page.getByLabel(/^Nova Senha\s*\*?$/).fill('NovaSenha@123');
     await page.getByLabel('Confirmar Nova Senha').fill('NovaSenha@123');
     await page.getByRole('button', { name: 'Alterar Senha' }).click();
 
@@ -142,5 +142,61 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
     expect(axe.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))).toEqual(
       []
     );
+  });
+
+  test('quick navigation jumps to a section and moves the keyboard focus there', async ({
+    page,
+  }) => {
+    await page.goto('/profile/settings');
+
+    const nav = page.getByRole('navigation', { name: /Navegação rápida/i });
+    await nav.getByRole('link', { name: 'Zona de Perigo' }).click();
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Zona de Perigo' })).toBeFocused();
+    await expect(page).toHaveURL(/#danger-section$/);
+  });
+
+  test('deactivating the missionary account asks for the password and leaves the account', async ({
+    page,
+  }) => {
+    await page.goto('/profile/settings');
+
+    await page.getByRole('button', { name: 'Desativar Conta de Missionário' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirmar Desativação de Conta' });
+    const password = dialog.getByLabel(/^Senha atual/);
+    await expect(password).toBeFocused();
+
+    const axe = await new AxeBuilder({ page })
+      .include('[role="dialog"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+
+    await password.fill('SenhaErrada');
+    await dialog.getByRole('button', { name: 'Desativar conta' }).click();
+    await expect(password).toHaveAttribute('aria-invalid', 'true');
+    await expect(dialog.getByText('A senha atual está incorreta.')).toBeVisible();
+
+    await password.fill('Senha@123');
+    await dialog.getByRole('button', { name: 'Desativar conta' }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText(/Sua conta de missionário foi desativada/)).toBeVisible();
+  });
+
+  test('passes axe WCAG 2.2 AA on the whole page in light and dark mode', async ({ page }) => {
+    for (const scheme of ['light', 'dark'] as const) {
+      // next-themes reads its storage key, not the OS preference (see a11y.spec.ts).
+      await page.addInitScript(`localStorage.setItem('theme', '${scheme}')`);
+      await page.goto('/profile/settings');
+      await expect(page.locator('html')).toHaveClass(
+        scheme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/
+      );
+      await expect(page.getByRole('heading', { name: 'Credenciais de Acesso' })).toBeVisible();
+      const axe = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(axe.violations, scheme).toEqual([]);
+    }
   });
 });

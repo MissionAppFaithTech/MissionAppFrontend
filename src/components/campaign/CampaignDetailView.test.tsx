@@ -59,4 +59,40 @@ describe('CampaignDetailView component', () => {
       severity: 'success',
     });
   });
+
+  it('reports a failed copy instead of a false success', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+      writable: true,
+    });
+    render(<CampaignDetailView campaign={mockCampaign} />);
+
+    await user.click(screen.getByRole('button', { name: /compartilhar campanha/i }));
+
+    expect(useFeedbackStore.getState().current).toMatchObject({ severity: 'error' });
+  });
+
+  it('names each project action after its project and warns about new tabs', () => {
+    render(
+      <CampaignDetailView campaign={{ ...mockCampaign, redirectUrl: 'https://exemplo.org' }} />
+    );
+    const project = mockCampaign.associatedImpactProjects![0];
+
+    expect(
+      screen.getByRole('button', { name: `Ofertar no projeto ${project.title}` })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: project.title })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Acessar Link Oficial (abre em nova aba)' })
+    ).toHaveAttribute('target', '_blank');
+  });
+
+  it('keeps the banner decorative because the h1 already names the campaign', () => {
+    const { container } = render(<CampaignDetailView campaign={mockCampaign} />);
+
+    expect(screen.queryByRole('img', { name: mockCampaign.title })).not.toBeInTheDocument();
+    expect(container.querySelector('img[alt=""]')).not.toBeNull();
+  });
 });

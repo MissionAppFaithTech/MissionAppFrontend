@@ -19,12 +19,14 @@ type ReportKebabMenuProps = {
 /** Kebab (3 dots) button whose menu holds "Denunciar" and opens the report modal. */
 export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKebabMenuProps) {
   const menuId = useId();
+  const buttonId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
     <>
       <IconButton
+        id={buttonId}
         aria-label={`Mais opções d${targetType === 'post' ? 'a' : 'o'} ${REPORT_TARGET_LABELS[targetType]}`}
         aria-haspopup="menu"
         aria-controls={anchor ? menuId : undefined}
@@ -38,8 +40,9 @@ export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKeba
         <MoreVertIcon aria-hidden />
       </IconButton>
       <Menu
-        id={menuId}
         anchorEl={anchor}
+        // The menu is named by its button (WCAG 4.1.2); aria-controls points at the list.
+        slotProps={{ list: { id: menuId, 'aria-labelledby': buttonId } }}
         open={Boolean(anchor)}
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}

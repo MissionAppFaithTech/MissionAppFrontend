@@ -117,15 +117,16 @@ export default function ReportDialog({ open, targetType, targetId, onClose }: Re
     >
       <DialogTitle id={titleId} sx={{ fontWeight: 700, pr: 7 }}>
         Denunciar
-        <IconButton
-          aria-label="Fechar"
-          onClick={close}
-          disabled={sending}
-          sx={{ position: 'absolute', top: 12, right: 12, width: 44, height: 44 }}
-        >
-          <CloseIcon aria-hidden />
-        </IconButton>
       </DialogTitle>
+      {/* Outside the title, so the dialog is named "Denunciar", not "Denunciar Fechar". */}
+      <IconButton
+        aria-label="Fechar"
+        onClick={close}
+        disabled={sending}
+        sx={{ position: 'absolute', top: 12, right: 12, width: 44, height: 44 }}
+      >
+        <CloseIcon aria-hidden />
+      </IconButton>
 
       <DialogContent>
         <Stack spacing={2.5} useFlexGap sx={{ minWidth: 0, pt: 0.5 }}>
@@ -181,8 +182,9 @@ export default function ReportDialog({ open, targetType, targetId, onClose }: Re
               <FormHelperText
                 id={detailsHelpId}
                 error={overLimit}
+                // The count is read with the field (describedby); only the limit is announced,
+                // not every word typed.
                 role={overLimit ? 'alert' : undefined}
-                aria-live="polite"
                 sx={{ mx: 0 }}
               >
                 {overLimit

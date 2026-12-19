@@ -13,6 +13,10 @@ export function isCompleteBrazilianCep(value: string): boolean {
 }
 
 export function maskBirthDate(value: string): string {
+  // Browser autofill (`autocomplete="bday"`) may hand over an ISO date (AAAA-MM-DD).
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+
   const digits = value.replace(/\D/g, '').slice(0, 8);
 
   if (digits.length <= 2) return digits;

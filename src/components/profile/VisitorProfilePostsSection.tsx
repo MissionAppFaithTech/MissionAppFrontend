@@ -91,6 +91,7 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
                   </Avatar>
                   <Box sx={{ minWidth: 0 }}>
                     <Typography
+                      component="p"
                       variant="subtitle2"
                       color="text.primary"
                       sx={{ fontWeight: 700, lineHeight: 1.2 }}

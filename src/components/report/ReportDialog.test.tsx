@@ -33,7 +33,8 @@ beforeEach(() => {
 describe('ReportDialog', () => {
   it('shows the title, X, question, 5 reasons and a disabled DENUNCIAR', () => {
     setup();
-    expect(screen.getByRole('dialog', { name: 'Denunciar' })).toBeInTheDocument();
+    // Exact name: the close button is not part of the title (it used to read "Denunciar Fechar").
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Denunciar');
     expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument();
     expect(
       screen.getByRole('radiogroup', { name: /Por que você está denunciando este perfil\?/ })

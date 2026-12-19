@@ -61,8 +61,12 @@ describe('ImpactProjectCard Component', () => {
       />
     );
 
+    // h2 under the profile h1, its sections h3 (WCAG 1.3.1).
     expect(
-      screen.getByRole('heading', { name: /projeto social na favela do lixão/i })
+      screen.getByRole('heading', { level: 2, name: /projeto social na favela do lixão/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: /vídeo de apresentação/i })
     ).toBeInTheDocument();
     expect(screen.getByText(/campanha de educação & esperança/i)).toBeInTheDocument();
     expect(screen.getByText(/ajude-nos a construir uma escola cristã/i)).toBeInTheDocument();
@@ -131,6 +135,24 @@ describe('ImpactProjectCard Component', () => {
     await waitFor(() => {
       expect(document.querySelector('.yarl__container')).not.toBeInTheDocument();
     });
+  });
+
+  it('opens the photo from the keyboard with a native button', async () => {
+    const user = userEvent.setup();
+    render(
+      <ImpactProjectCard
+        project={mockProject}
+        isOwnProfile={true}
+        missionaryName="Samuel Mendonça"
+      />
+    );
+
+    const expand = screen.getByRole('button', { name: /ampliar foto 1 do projeto/i });
+    expect(expand.tagName).toBe('BUTTON');
+    expand.focus();
+    await user.keyboard(' ');
+
+    expect(document.querySelector('.yarl__container')).toBeInTheDocument();
   });
 
   it('opens donation modal when clicking Ofertar button', async () => {

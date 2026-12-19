@@ -1,0 +1,113 @@
+import { randomInt } from 'node:crypto';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { BACKEND_PORT, E2E_DATABASE, psql } from './stack.mjs';
+
+/**
+ * Throwaway accounts for specs that change credentials or close the account,
+ * so they never touch the seeded users other specs log in with. Created
+ * straight on the real backend (`POST /accounts`, `POST /accounts/missionaries`).
+ */
+
+const API = `http://127.0.0.1:${BACKEND_PORT}/api/v1`;
+export const ACCOUNT_PASSWORD = 'Conta@E2e1';
+
+export type TestAccount = { email: string; username: string; password: string };
+
+let sequence = 0;
+function unique(prefix: string) {
+  sequence += 1;
+  const suffix = `${Date.now().toString(36)}${sequence}${randomInt(1e4)}`;
+  return `${prefix}_${suffix}`.toLowerCase().slice(0, 32);
+}
+
+/** A phone number per account (E.164, Brazilian mobile). */
+function phone() {
+  return `+55219${String(randomInt(1e8)).padStart(8, '0')}`;
+}
+
+function accountFields(prefix: string): TestAccount & Record<string, string> {
+  const username = unique(prefix);
+  return {
+    fullName: `E2E ${prefix}`,
+    username,
+    phoneNumber: phone(),
+    gender: 'FEMALE',
+    email: `${username}@missionapp.test`,
+    password: ACCOUNT_PASSWORD,
+    passwordConfirmation: ACCOUNT_PASSWORD,
+  };
+}
+
+export async function createSupporter(request: APIRequestContext): Promise<TestAccount> {
+  const fields = accountFields('sup');
+  const response = await request.post(`${API}/accounts`, { data: fields });
+  expect(response.ok(), await response.text()).toBe(true);
+  return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
+}
+
+export async function createMissionary(request: APIRequestContext): Promise<TestAccount> {
+  const fields = accountFields('mis');
+  const response = await request.post(`${API}/accounts/missionaries`, {
+    data: {
+      ...fields,
+      birthDate: '1990-05-17',
+      missionaryAgency: {
+        name: `Agência ${fields.username}`,
+        phoneNumber: phone(),
+        country: 'Brasil',
+        state: 'RJ',
+        city: 'Niterói',
+      },
+      faithCommunity: {
+        name: `Igreja ${fields.username}`,
+        phoneNumber: phone(),
+        country: 'Brasil',
+        state: 'RJ',
+        city: 'Niterói',
+        pastorName: 'Pr. Original',
+        pastorPhone: phone(),
+      },
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
+}
+
+/**
+ * There is no approval endpoint yet: approve the new missionary in the suite's
+ * own database, so its public profile is served like a reviewed account's.
+ */
+export function approveMissionary(username: string) {
+  if (!/^[a-z0-9_]+$/.test(username)) throw new Error(`Unexpected username: ${username}`);
+  psql(
+    `UPDATE users SET membership_status = 'ACTIVE' WHERE username = '${username}';
+     UPDATE missionaries SET status = 'APPROVED'
+       WHERE user_id = (SELECT id FROM users WHERE username = '${username}')`,
+    E2E_DATABASE
+  );
+}
+
+/** Logs in through the real login form and waits for the profile. */
+export async function login(page: Page, email: string, password: string) {
+  await page.goto('/login');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
+  await page.getByRole('textbox', { name: 'Senha' }).fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(/\/profile\//);
+  await page.waitForLoadState('networkidle');
+}
+
+/** Submits the login form and returns the alert the page shows instead of logging in. */
+export async function loginRefused(page: Page, email: string, password: string) {
+  await page.context().clearCookies();
+  await page.goto('/login');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
+  await page.getByRole('textbox', { name: 'Senha' }).fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  const alert = page.getByRole('alert').filter({ hasNotText: /^$/ }).first();
+  await expect(alert).toBeVisible();
+  return alert;
+}

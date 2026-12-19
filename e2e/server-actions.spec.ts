@@ -18,7 +18,7 @@ test.describe('Mutations through Server Actions', () => {
     await verse.fill('Josué 1:9');
     await page.getByRole('button', { name: 'Salvar' }).click();
 
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
     await expect(page.getByText('Josué 1:9').filter({ visible: true })).toBeVisible();
   });
 
@@ -39,7 +39,7 @@ test.describe('Mutations through Server Actions', () => {
 
     // Nothing pending: "Voltar" goes straight to the profile, already updated.
     await page.getByRole('link', { name: 'Voltar para o perfil' }).first().click();
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
     await expect(
       page.getByText('Samuel Mendonça Jr.', { exact: true }).filter({ visible: true }).first()
     ).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('Mutations through Server Actions', () => {
     await page.getByRole('textbox', { name: 'Senha' }).fill('Senha@123');
     await page.getByRole('button', { name: 'Entrar' }).click();
 
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
     await expect(page.getByRole('button', { name: 'Abrir menu do perfil' })).toBeVisible();
   });
 

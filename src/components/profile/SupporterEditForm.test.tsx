@@ -84,6 +84,12 @@ describe('SupporterEditForm Component', () => {
     expect(screen.getByRole('button', { name: /salvar/i })).toBeInTheDocument();
   });
 
+  it('names the location select by its visible label', () => {
+    renderWithQuery(<SupporterEditForm profile={mockProfile} />);
+
+    expect(screen.getByRole('combobox', { name: /Localização atual/ })).toBeInTheDocument();
+  });
+
   it('saves the changes with a green toast and stays on the page', async () => {
     const user = userEvent.setup();
     renderWithQuery(<SupporterEditForm profile={mockProfile} />);
@@ -108,7 +114,12 @@ describe('SupporterEditForm Component', () => {
     );
 
     const file = new File(['photo'], 'foto.png', { type: 'image/png' });
-    await user.upload(screen.getByLabelText(/editar foto de perfil/i), file);
+    await user.upload(
+      screen
+        .getByRole('button', { name: /editar foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement,
+      file
+    );
     expect(sendPhoto).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
@@ -178,7 +189,9 @@ describe('SupporterEditForm Component', () => {
     renderWithQuery(<SupporterEditForm profile={mockProfile} />);
 
     await user.upload(
-      screen.getByLabelText(/(adicionar|editar) foto de perfil/i),
+      screen
+        .getByRole('button', { name: /(adicionar|editar) foto de perfil/i })
+        .querySelector('input[type="file"]') as HTMLInputElement,
       new File(['photo'], 'foto.png', { type: 'image/png' })
     );
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
@@ -197,7 +210,8 @@ describe('SupporterEditForm Component', () => {
     await user.clear(username);
     await user.type(username, 'nome_usado');
 
-    expect(await screen.findByText(/este nome de usuário já está em uso/i)).toBeInTheDocument();
+    // Under the field and announced by the status region (WCAG 4.1.3).
+    expect(await screen.findAllByText(/este nome de usuário já está em uso/i)).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: /salvar/i }));
     expect(useFeedbackStore.getState().current).toBeNull();

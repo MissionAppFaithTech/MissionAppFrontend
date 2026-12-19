@@ -38,6 +38,7 @@ import {
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { BankAccountType, FinancialConfigData, PixKeyType } from '@/types/profile';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
+import { muiInput } from '@/lib/formValidation';
 
 type FinancialSettingsFormProps = {
   initialData?: FinancialConfigData;
@@ -309,7 +310,11 @@ export default function FinancialSettingsForm({
               <Box>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
                   <InfoOutlinedIcon sx={{ color: 'primary.main', fontSize: 20 }} />
-                  <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'primary.main' }}>
+                  <Typography
+                    component="h2"
+                    variant="subtitle1"
+                    sx={{ fontWeight: 700, color: 'primary.main' }}
+                  >
                     Mensagem aos Apoiadores
                   </Typography>
                 </Stack>
@@ -384,7 +389,12 @@ export default function FinancialSettingsForm({
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                     <PixIcon aria-hidden sx={{ color: 'primary.main', fontSize: 28 }} />
                     <Box>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                      <Typography
+                        id="financial-pix-heading"
+                        component="h2"
+                        variant="subtitle1"
+                        sx={{ fontWeight: 700 }}
+                      >
                         Doação via Pix Simples
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
@@ -410,12 +420,19 @@ export default function FinancialSettingsForm({
                               checked={field.value}
                               onChange={(e) => field.onChange(e.target.checked)}
                               color="primary"
-                              slotProps={{ input: { 'aria-label': 'Ativar Doação via Pix' } }}
+                              slotProps={{
+                                input: {
+                                  // Named by the section and the visible state, so the spoken name
+                                  // contains the visible "Ativado/Desativado" (WCAG 2.5.3).
+                                  'aria-labelledby': 'financial-pix-heading financial-pix-state',
+                                },
+                              }}
                             />
                           )}
                         />
                       }
                       label={pixEnabled ? 'Ativado' : 'Desativado'}
+                      slotProps={{ typography: { id: 'financial-pix-state' } }}
                       sx={{ m: 0 }}
                     />
                   </Stack>
@@ -453,7 +470,7 @@ export default function FinancialSettingsForm({
                           label="Chave Pix"
                           size="small"
                           fullWidth
-                          {...register('pixKey')}
+                          {...muiInput(register('pixKey'))}
                           placeholder={
                             pixKeyType === 'email'
                               ? 'exemplo@email.com'
@@ -500,7 +517,12 @@ export default function FinancialSettingsForm({
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                     <AccountBalanceIcon sx={{ color: 'primary.main', fontSize: 28 }} />
                     <Box>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                      <Typography
+                        id="financial-bank-heading"
+                        component="h2"
+                        variant="subtitle1"
+                        sx={{ fontWeight: 700 }}
+                      >
                         Transferência Bancária (TED / DOC / Mesma Instituição)
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
@@ -527,13 +549,18 @@ export default function FinancialSettingsForm({
                               onChange={(e) => field.onChange(e.target.checked)}
                               color="primary"
                               slotProps={{
-                                input: { 'aria-label': 'Ativar Transferência Bancária' },
+                                input: {
+                                  // Named by the section and the visible state, so the spoken name
+                                  // contains the visible "Ativado/Desativado" (WCAG 2.5.3).
+                                  'aria-labelledby': 'financial-bank-heading financial-bank-state',
+                                },
                               }}
                             />
                           )}
                         />
                       }
                       label={bankEnabled ? 'Ativado' : 'Desativado'}
+                      slotProps={{ typography: { id: 'financial-bank-state' } }}
                       sx={{ m: 0 }}
                     />
                   </Stack>
@@ -547,7 +574,7 @@ export default function FinancialSettingsForm({
                           label="Instituição Bancária"
                           size="small"
                           fullWidth
-                          {...register('bankName')}
+                          {...muiInput(register('bankName'))}
                           placeholder="Ex: Banco do Brasil, Bradesco, Nubank..."
                           error={Boolean(errors.bankName)}
                           helperText={errors.bankName?.message}
@@ -559,7 +586,7 @@ export default function FinancialSettingsForm({
                           label="Código do Banco (opcional)"
                           size="small"
                           fullWidth
-                          {...register('bankNumber')}
+                          {...muiInput(register('bankNumber'))}
                           placeholder="Ex: 001, 237, 260"
                         />
                       </Grid>
@@ -569,7 +596,7 @@ export default function FinancialSettingsForm({
                           label="Agência"
                           size="small"
                           fullWidth
-                          {...register('agency')}
+                          {...muiInput(register('agency'))}
                           placeholder="Ex: 1234 ou 1234-5"
                           error={Boolean(errors.agency)}
                           helperText={errors.agency?.message}
@@ -581,7 +608,7 @@ export default function FinancialSettingsForm({
                           label="Número da Conta com Dígito"
                           size="small"
                           fullWidth
-                          {...register('account')}
+                          {...muiInput(register('account'))}
                           placeholder="Ex: 98765-4"
                           error={Boolean(errors.account)}
                           helperText={errors.account?.message}
@@ -615,7 +642,7 @@ export default function FinancialSettingsForm({
                           label="Nome Completo do Titular"
                           size="small"
                           fullWidth
-                          {...register('holderName')}
+                          {...muiInput(register('holderName'))}
                           placeholder="Ex: Samuel Mendonça"
                           error={Boolean(errors.holderName)}
                           helperText={errors.holderName?.message}
@@ -627,7 +654,7 @@ export default function FinancialSettingsForm({
                           label="CPF / CNPJ do Titular"
                           size="small"
                           fullWidth
-                          {...register('holderDocument')}
+                          {...muiInput(register('holderDocument'))}
                           placeholder="000.000.000-00"
                           error={Boolean(errors.holderDocument)}
                           helperText={errors.holderDocument?.message}

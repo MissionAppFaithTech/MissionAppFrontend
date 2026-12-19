@@ -11,6 +11,7 @@ import { campaignPath, featuredCampaign } from '@/lib/campaigns/featured';
 import AboutMissionAppSection from './AboutMissionAppSection';
 import CampaignAdoptionGuide from './CampaignAdoptionGuide';
 import MobilizersCallout from './MobilizersCallout';
+import { scrollToSection } from '@/lib/a11y';
 
 const sectionSx = { scrollMarginTop: { xs: '88px', md: '104px' } } as const;
 
@@ -22,7 +23,8 @@ const sectionSx = { scrollMarginTop: { xs: '88px', md: '104px' } } as const;
 export default function BringMissionAppView() {
   const scrollTo = (id: string) => (event: React.MouseEvent) => {
     event.preventDefault();
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Reduced motion aware, and focus follows so the next Tab starts in the section.
+    scrollToSection(id);
   };
 
   return (

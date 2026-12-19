@@ -14,7 +14,6 @@ import {
 } from '@/services/catalog.service';
 import {
   changeAccountEmail,
-  changeAccountPassword,
   emptyProfile,
   updateAbout,
   updateHeader,
@@ -131,12 +130,33 @@ describe('AccountSettingsView Component', () => {
   it('renders all sections for missionary, including Agência Missionária and Soft Delete', () => {
     renderWithQuery(<AccountSettingsView role="missionary" />);
 
-    // Fast navigation chips
-    expect(screen.getByText(/navegação rápida/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^credenciais$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^dados eclesiásticos$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^agência missionária$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^zona de perigo$/i })).toBeInTheDocument();
+    // Quick navigation: same-page links in a named landmark
+    const nav = screen.getByRole('navigation', { name: /navegação rápida/i });
+    for (const name of [
+      'Aparência',
+      'Credenciais',
+      'Dados Eclesiásticos',
+      'Agência Missionária',
+      'Sessões',
+      'Zona de Perigo',
+    ]) {
+      expect(within(nav).getByRole('link', { name })).toBeInTheDocument();
+    }
+    expect(within(nav).getByRole('link', { name: 'Credenciais' })).toHaveAttribute(
+      'href',
+      '#credentials-section'
+    );
+
+    // Every section is a labelled region
+    for (const name of [
+      'Aparência',
+      'Credenciais de Acesso',
+      'Dados Eclesiásticos',
+      'Agência Missionária',
+      'Zona de Perigo',
+    ]) {
+      expect(screen.getByRole('region', { name })).toBeInTheDocument();
+    }
 
     // Section 1: Credenciais
     expect(screen.getByRole('heading', { name: /credenciais de acesso/i })).toBeInTheDocument();
@@ -172,10 +192,8 @@ describe('AccountSettingsView Component', () => {
   it('renders correctly for supporter (common user) without Agência Missionária and with Hard Delete', () => {
     renderWithQuery(<AccountSettingsView role="supporter" />);
 
-    // Fast navigation shouldn't have Agência Missionária chip
-    expect(
-      screen.queryByRole('button', { name: /^agência missionária$/i })
-    ).not.toBeInTheDocument();
+    // Quick navigation has no Agência Missionária link
+    expect(screen.queryByRole('link', { name: /^agência missionária$/i })).not.toBeInTheDocument();
 
     // Section 2: Supporter has optional church indication
     expect(screen.getByRole('heading', { name: /dados eclesiásticos/i })).toBeInTheDocument();
@@ -193,6 +211,15 @@ describe('AccountSettingsView Component', () => {
     ).toBeInTheDocument();
   });
 
+  it('has one h1 for the page, above the h2 of each section', () => {
+    renderWithQuery(<AccountSettingsView role="supporter" />);
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Configurações de Conta' })
+    ).toBeInTheDocument();
+  });
+
   it('offers the light/dark appearance switch in its own section', () => {
     renderWithQuery(<AccountSettingsView role="missionary" />);
 
@@ -201,237 +228,39 @@ describe('AccountSettingsView Component', () => {
     expect(appearance).toContainElement(screen.getByRole('button', { name: 'Escuro' }));
   });
 
-  it('validates and updates email successfully', async () => {
+  it('moves focus to the section a quick link points at', async () => {
     const user = userEvent.setup();
     renderWithQuery(<AccountSettingsView role="missionary" />);
 
-    const updateEmailButton = screen.getByRole('button', { name: /atualizar e-mail/i });
-    await user.click(updateEmailButton);
+    await user.click(screen.getByRole('link', { name: 'Zona de Perigo' }));
 
-    // Validation errors
-    expect(screen.getByText(/informe o novo endereço de e-mail/i)).toBeInTheDocument();
-
-    // Fill new email and password
-    const emailInput = screen.getByLabelText(/novo e-mail/i);
-    const passwordInput = screen.getByLabelText(/senha atual \(para confirmar\)/i);
-
-    await user.type(emailInput, 'novo.missionario@email.com');
-    await user.type(passwordInput, 'senha123');
-    await user.click(updateEmailButton);
-
-    await waitFor(() =>
-      expect(changeAccountEmail).toHaveBeenCalledWith({
-        email: 'novo.missionario@email.com',
-        currentPassword: 'senha123',
-      })
-    );
-    expect(useFeedbackStore.getState().current?.message).toMatch(
-      /e-mail alterado com sucesso para novo.missionario@email.com/i
-    );
-    expect(useFeedbackStore.getState().current?.severity).toBe('success');
+    expect(screen.getByRole('heading', { level: 2, name: 'Zona de Perigo' })).toHaveFocus();
   });
 
-  it('shows API field errors when changing email fails', async () => {
-    vi.mocked(changeAccountEmail).mockRejectedValueOnce(
-      new ApiError('A senha atual está incorreta.', 422, {
-        currentPassword: 'A senha atual está incorreta.',
-      })
+  it('uses the new e-mail for the reset link right after changing it', async () => {
+    vi.mocked(changeAccountEmail).mockResolvedValueOnce({ email: 'novo@missao.org' } as never);
+    const user = userEvent.setup();
+    renderWithQuery(
+      <OwnerProfileProvider
+        profile={{
+          ...emptyProfile,
+          contact: { publicEmail: '', publicPhone: '', accountEmail: 'a@missao.org' },
+        }}
+      >
+        <AccountSettingsView role="missionary" />
+      </OwnerProfileProvider>
     );
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" />);
 
-    await user.type(screen.getByLabelText(/novo e-mail/i), 'outro@email.com');
-    await user.type(screen.getByLabelText(/senha atual \(para confirmar\)/i), 'errada');
-    await user.click(screen.getByRole('button', { name: /atualizar e-mail/i }));
-
-    const passwordField = screen.getByLabelText(/senha atual \(para confirmar\)/i);
-    await waitFor(() => expect(passwordField).toHaveAttribute('aria-invalid', 'true'));
-    expect(passwordField).toHaveAccessibleDescription(/A senha atual está incorreta\./);
-  });
-
-  it('rejects changing email to the same current email (case-insensitive) and toggles password visibility', async () => {
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" initialEmail="samuelhe@gmail.com" />);
-
-    const emailField = screen.getByLabelText(/novo e-mail/i);
-    const passwordField = screen.getByLabelText(/senha atual \(para confirmar\)/i);
-
-    expect(passwordField).toHaveAttribute('type', 'password');
-    const toggleButtons = screen.getAllByRole('button', { name: /exibir senha/i });
-    await user.click(toggleButtons[0]);
-    expect(passwordField).toHaveAttribute('type', 'text');
-
-    await user.type(emailField, 'SAMUELHE@GMAIL.COM');
-    await user.type(passwordField, 'Senha@123');
-    await user.click(screen.getByRole('button', { name: /atualizar e-mail/i }));
-
-    expect(emailField).toHaveAttribute('aria-invalid', 'true');
-    expect(emailField).toHaveAccessibleDescription(
-      /O novo e-mail deve ser diferente do e-mail atual\./
-    );
-    expect(changeAccountEmail).not.toHaveBeenCalled();
-  });
-
-  it('maps API email field error and generic 502 error in email change', async () => {
-    vi.mocked(changeAccountEmail)
-      .mockRejectedValueOnce(
-        new ApiError('Este e-mail já está em uso.', 422, {
-          email: 'Este e-mail já está em uso.',
-        })
-      )
-      .mockRejectedValueOnce(new ApiError('Servidor indisponível no momento.', 502));
-
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" />);
-
-    const emailField = screen.getByLabelText(/novo e-mail/i);
-    await user.type(emailField, 'usado@email.com');
+    await user.type(screen.getByLabelText(/novo e-mail/i), 'novo@missao.org');
     await user.type(screen.getByLabelText(/senha atual \(para confirmar\)/i), 'Senha@123');
     await user.click(screen.getByRole('button', { name: /atualizar e-mail/i }));
 
-    await waitFor(() => expect(emailField).toHaveAttribute('aria-invalid', 'true'));
-    expect(emailField).toHaveAccessibleDescription(/Este e-mail já está em uso\./);
-
-    // Retry and hit generic 502 alert
-    await user.click(screen.getByRole('button', { name: /atualizar e-mail/i }));
-    const alerts = await screen.findAllByRole('alert');
-    expect(
-      alerts.some((alert) => alert.textContent?.includes('Servidor indisponível no momento.'))
-    ).toBe(true);
-  });
-
-  it('validates and updates password directly, then redirects to login', async () => {
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" />);
-
-    const submitBtn = screen.getByRole('button', { name: /^alterar senha$/i });
-    await user.click(submitBtn);
-
-    expect(screen.getByText(/informe a senha atual/i)).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/^senha atual$/i), 'Velha@123');
-    await user.type(screen.getByLabelText(/^nova senha$/i), 'NovaSenha@123');
-    await user.type(screen.getByLabelText(/confirmar nova senha/i), 'NovaSenha@123');
-    await user.click(submitBtn);
-
-    await waitFor(() =>
-      expect(changeAccountPassword).toHaveBeenCalledWith({
-        currentPassword: 'Velha@123',
-        newPassword: 'NovaSenha@123',
-        newPasswordConfirmation: 'NovaSenha@123',
-      })
-    );
-    expect(useFeedbackStore.getState().current?.severity).toBe('success');
-    expect(mockReplace).toHaveBeenCalledWith('/login');
-  });
-
-  it('shows API field errors when current password is wrong in password change', async () => {
-    vi.mocked(changeAccountPassword).mockRejectedValueOnce(
-      new ApiError('A senha atual está incorreta.', 422, {
-        currentPassword: 'A senha atual está incorreta.',
-      })
-    );
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" />);
-
-    await user.type(screen.getByLabelText(/^senha atual$/i), 'Errada@123');
-    await user.type(screen.getByLabelText(/^nova senha$/i), 'NovaSenha@123');
-    await user.type(screen.getByLabelText(/confirmar nova senha/i), 'NovaSenha@123');
-    await user.click(screen.getByRole('button', { name: /^alterar senha$/i }));
-
-    const currentPasswordInput = screen.getByLabelText(/^senha atual$/i);
-    await waitFor(() => expect(currentPasswordInput).toHaveAttribute('aria-invalid', 'true'));
-    expect(currentPasswordInput).toHaveAccessibleDescription(/A senha atual está incorreta\./);
-  });
-
-  it('validates weak password, >32 chars, mismatched confirmation, cancel reset, and generic API error in password change', async () => {
-    vi.mocked(changeAccountPassword).mockRejectedValueOnce(
-      new ApiError('Erro temporário ao atualizar senha.', 502)
-    );
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" />);
-
-    const currentPwd = screen.getByLabelText(/^senha atual$/i);
-    const newPwd = screen.getByLabelText(/^nova senha$/i);
-    const confirmPwd = screen.getByLabelText(/confirmar nova senha/i);
-    const submitBtn = screen.getByRole('button', { name: /^alterar senha$/i });
-    const cancelBtn = screen.getByRole('button', { name: /cancelar alteração de senha/i });
-
-    expect(cancelBtn).toBeDisabled();
-
-    // Weak password & mismatched confirmation
-    await user.type(currentPwd, 'Velha@123');
-    await user.type(newPwd, 'fraca');
-    await user.type(confirmPwd, 'outra');
-    await user.click(submitBtn);
-
-    expect(newPwd).toHaveAttribute('aria-invalid', 'true');
-    expect(newPwd).toHaveAccessibleDescription(/senha fraca: inclua/i);
-    expect(confirmPwd).toHaveAttribute('aria-invalid', 'true');
-    expect(confirmPwd).toHaveAccessibleDescription(/as senhas não coincidem/i);
-
-    // >32 characters password
-    await user.clear(newPwd);
-    await user.type(newPwd, 'NovaSenhaMuitoLonga1234567890@AbcDef');
-    await user.click(submitBtn);
-    expect(newPwd).toHaveAccessibleDescription(/no máximo 32 caracteres/i);
-
-    // Cancel clears fields and errors
-    await user.click(cancelBtn);
-    expect(currentPwd).toHaveValue('');
-    expect(newPwd).toHaveValue('');
-    expect(confirmPwd).toHaveValue('');
-    expect(newPwd).toHaveAttribute('aria-invalid', 'false');
-    expect(cancelBtn).toBeDisabled();
-
-    // Valid inputs hitting 502 alert
-    await user.type(currentPwd, 'Velha@123');
-    await user.type(newPwd, 'NovaSenha@123');
-    await user.type(confirmPwd, 'NovaSenha@123');
-    await user.click(submitBtn);
-
-    const alerts = await screen.findAllByRole('alert');
-    expect(
-      alerts.some((alert) => alert.textContent?.includes('Erro temporário ao atualizar senha.'))
-    ).toBe(true);
-  });
-
-  it('triggers secure password reset link email and displays feedback toast', async () => {
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" initialEmail="teste@missao.org" />);
-
-    const resetLinkButton = screen.getByRole('button', {
-      name: /enviar link de redefinição para meu e-mail/i,
-    });
-    await user.click(resetLinkButton);
-
-    await waitFor(() =>
-      expect(requestPasswordReset).toHaveBeenCalledWith({ login: 'teste@missao.org' })
-    );
-    expect(useFeedbackStore.getState().current?.message).toMatch(
-      /link seguro de redefinição de senha enviado para teste@missao.org/i
-    );
-    expect(useFeedbackStore.getState().current?.severity).toBe('info');
-  });
-
-  it('shows an error toast when requesting password reset link fails', async () => {
-    vi.mocked(requestPasswordReset).mockRejectedValueOnce(
-      new ApiError('Serviço de e-mail indisponível.', 502)
-    );
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" initialEmail="teste@missao.org" />);
-
+    await waitFor(() => expect(screen.getAllByText('novo@missao.org')).toHaveLength(2));
     await user.click(
-      screen.getByRole('button', {
-        name: /enviar link de redefinição para meu e-mail/i,
-      })
+      screen.getByRole('button', { name: /enviar link de redefinição para meu e-mail/i })
     );
-
     await waitFor(() =>
-      expect(useFeedbackStore.getState().current).toMatchObject({
-        message: 'Serviço de e-mail indisponível.',
-        severity: 'error',
-      })
+      expect(requestPasswordReset).toHaveBeenCalledWith({ login: 'novo@missao.org' })
     );
   });
 
@@ -666,63 +495,6 @@ describe('AccountSettingsView Component', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('handles soft delete confirmation modal for missionary', async () => {
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="missionary" />);
-
-    const deactivateBtn = screen.getByRole('button', { name: /desativar conta de missionário/i });
-    await user.click(deactivateBtn);
-
-    // Dialog opens
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /confirmar desativação de conta/i })
-    ).toBeInTheDocument();
-
-    const confirmBtn = screen.getByRole('button', {
-      name: /confirmar desativação \(soft delete\)/i,
-    });
-    await user.click(confirmBtn);
-
-    expect(useFeedbackStore.getState().current?.message).toMatch(
-      /conta de missionário desativada com sucesso \(soft delete aplicado\)/i
-    );
-    expect(useFeedbackStore.getState().current?.severity).toBe('info');
-  });
-
-  it('handles hard delete confirmation modal for supporter requiring EXCLUIR confirmation', async () => {
-    const user = userEvent.setup();
-    renderWithQuery(<AccountSettingsView role="supporter" />);
-
-    const deleteBtn = screen.getByRole('button', { name: /excluir conta definitivamente/i });
-    await user.click(deleteBtn);
-
-    // Dialog opens
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /confirmar exclusão definitiva/i })
-    ).toBeInTheDocument();
-
-    // Confirm button is disabled initially
-    const confirmButtons = screen.getAllByRole('button', {
-      name: /excluir conta definitivamente/i,
-    });
-    const modalConfirmBtn = confirmButtons[confirmButtons.length - 1];
-    expect(modalConfirmBtn).toBeDisabled();
-
-    // Type confirmation text EXCLUIR
-    const input = screen.getByPlaceholderText('EXCLUIR');
-    await user.type(input, 'EXCLUIR');
-
-    expect(modalConfirmBtn).toBeEnabled();
-    await user.click(modalConfirmBtn);
-
-    expect(useFeedbackStore.getState().current?.message).toMatch(
-      /conta excluída definitivamente com sucesso \(hard delete aplicado\)/i
-    );
-    expect(useFeedbackStore.getState().current?.severity).toBe('info');
-  });
-
   describe('Voltar e Cancelar', () => {
     it.each([
       ['missionary', '/profile/about'],
@@ -879,17 +651,14 @@ describe('AccountSettingsView Component', () => {
   });
 
   describe('e-mail without a saved account e-mail', () => {
-    it('falls back per role when the profile has no contact', () => {
-      const { unmount } = renderWithQuery(
-        <OwnerProfileProvider profile={{ ...emptyProfile, contact: undefined }}>
-          <AccountSettingsView role="missionary" />
-        </OwnerProfileProvider>
-      );
-      expect(screen.getAllByText('samuelhe@gmail.com').length).toBeGreaterThan(0);
-      unmount();
-
+    it("never shows someone else's e-mail and never sends a reset link to one", () => {
       renderWithQuery(<AccountSettingsView role="supporter" />);
-      expect(screen.getAllByText('soraia.santos@email.com').length).toBeGreaterThan(0);
+
+      expect(screen.queryByText(/[\w.]+@[\w-]+\.\w+/)).not.toBeInTheDocument();
+      expect(screen.getByText(/não foi possível carregar o e-mail atual/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /enviar link de redefinição para meu e-mail/i })
+      ).toBeDisabled();
     });
   });
 });

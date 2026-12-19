@@ -45,7 +45,15 @@ function Harness({
 
 const photo = () => screen.queryByRole('img', { name: 'Foto de perfil de Ana' });
 const toast = () => useFeedbackStore.getState().current;
-const picker = (name: RegExp = /adicionar foto de perfil/i) => screen.getByLabelText(name);
+/**
+ * The photo button: a `span role="button"` around the file input. `hidden`
+ * because the page behind an open dialog is out of the accessibility tree.
+ */
+const picker = (name: RegExp = /adicionar foto de perfil/i) =>
+  screen.getByRole('button', { name, hidden: true });
+/** The file input inside that button, for `user.upload`. */
+const fileInput = (name?: RegExp) =>
+  picker(name).querySelector('input[type="file"]') as HTMLInputElement;
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
 /** A send the test finishes by hand. */
@@ -109,7 +117,7 @@ describe('ProfilePictureField (saved right away)', () => {
     const user = userEvent.setup();
     render(<Harness currentUrl={OLD_URL} />);
 
-    await user.upload(picker(/editar foto de perfil/i), png());
+    await user.upload(fileInput(/editar foto de perfil/i), png());
 
     const dialog = screen.getByRole('dialog', { name: 'Usar esta foto?' });
     expect(within(dialog).getByRole('img')).toHaveAttribute('src', 'blob:preview-1');
@@ -122,7 +130,7 @@ describe('ProfilePictureField (saved right away)', () => {
     const user = userEvent.setup();
     render(<Harness currentUrl={OLD_URL} />);
 
-    await user.upload(picker(/editar foto de perfil/i), png());
+    await user.upload(fileInput(/editar foto de perfil/i), png());
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
 
     await closed();
@@ -138,7 +146,7 @@ describe('ProfilePictureField (saved right away)', () => {
     render(<Harness />);
 
     const file = png();
-    await user.upload(picker(), file);
+    await user.upload(fileInput(), file);
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     expect(screen.getByRole('dialog', { name: 'Enviando sua foto' })).toBeInTheDocument();
@@ -169,7 +177,7 @@ describe('ProfilePictureField (saved right away)', () => {
     const user = userEvent.setup();
     render(<Harness currentUrl={OLD_URL} />);
 
-    await user.upload(picker(/editar foto de perfil/i), png());
+    await user.upload(fileInput(/editar foto de perfil/i), png());
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     await waitFor(() =>
@@ -187,7 +195,7 @@ describe('ProfilePictureField (saved right away)', () => {
     sendPhoto.mockResolvedValue({ url: null });
     const { rerender } = render(<Harness currentUrl={OLD_URL} />);
 
-    await user.upload(picker(/editar foto de perfil/i), png());
+    await user.upload(fileInput(/editar foto de perfil/i), png());
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     await waitFor(() =>
@@ -213,7 +221,7 @@ describe('ProfilePictureField (saved right away)', () => {
     const user = userEvent.setup();
     const { rerender } = render(<Harness currentUrl={OLD_URL} />);
 
-    await user.upload(picker(/editar foto de perfil/i), png());
+    await user.upload(fileInput(/editar foto de perfil/i), png());
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
     await closed();
 
@@ -226,11 +234,11 @@ describe('ProfilePictureField (saved right away)', () => {
     sendPhoto.mockResolvedValue({ url: null });
     const { rerender } = render(<Harness />);
 
-    await user.upload(picker(), png());
+    await user.upload(fileInput(), png());
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
     await closed();
     expect(photo()).toHaveAttribute('src', 'blob:preview-1');
-    await user.upload(picker(/editar foto de perfil/i), png('outra.png'));
+    await user.upload(fileInput(/editar foto de perfil/i), png('outra.png'));
     expect(screen.getByRole('dialog', { name: 'Usar esta foto?' })).toBeInTheDocument();
 
     rerender(<Harness accountId="user-b" />);
@@ -276,7 +284,7 @@ describe('ProfilePictureField (saved right away)', () => {
       return event.defaultPrevented;
     };
 
-    await user.upload(picker(), png());
+    await user.upload(fileInput(), png());
     expect(leave()).toBe(false);
 
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
@@ -292,7 +300,7 @@ describe('ProfilePictureField (saved right away)', () => {
     render(<Harness currentUrl={OLD_URL} />);
 
     const file = png();
-    await user.upload(picker(/editar foto de perfil/i), file);
+    await user.upload(fileInput(/editar foto de perfil/i), file);
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     expect(
@@ -320,7 +328,7 @@ describe('ProfilePictureField (saved right away)', () => {
     );
     render(<Harness />);
 
-    await user.upload(picker(), png());
+    await user.upload(fileInput(), png());
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     expect(
@@ -351,7 +359,7 @@ describe('ProfilePictureField (saved right away)', () => {
     render(<Harness currentUrl={OLD_URL} />);
 
     await user.upload(
-      picker(/editar foto de perfil/i),
+      fileInput(/editar foto de perfil/i),
       new File(['%PDF'], 'doc.pdf', { type: 'application/pdf' })
     );
 
@@ -372,7 +380,7 @@ describe('ProfilePictureField (saved right away)', () => {
     sendPhoto.mockRejectedValueOnce(new ApiError('Sessão expirada', 401));
     render(<Harness currentUrl={OLD_URL} />);
 
-    await user.upload(picker(/editar foto de perfil/i), png());
+    await user.upload(fileInput(/editar foto de perfil/i), png());
     await user.click(screen.getByRole('button', { name: 'Usar esta foto' }));
 
     await closed();
@@ -384,7 +392,7 @@ describe('ProfilePictureField (saved right away)', () => {
   it('ignores a picker closed without a file and lets the same file be picked again', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    const input = picker().querySelector('input') as HTMLInputElement;
+    const input = fileInput();
 
     fireEvent.change(input, { target: { files: [] } });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -397,7 +405,7 @@ describe('ProfilePictureField (saved right away)', () => {
     const user = userEvent.setup();
     const { unmount } = render(<Harness />);
 
-    await user.upload(picker(), png());
+    await user.upload(fileInput(), png());
     expect(revoke).not.toHaveBeenCalled();
 
     unmount();

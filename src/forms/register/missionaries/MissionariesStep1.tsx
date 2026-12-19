@@ -99,11 +99,14 @@ export default function MissionariesStep1() {
             required
             fullWidth
             placeholder="DD/MM/AAAA"
+            // Lets browsers and assistive tech fill the user's own birth date (WCAG 1.3.5).
+            autoComplete="bday"
             slotProps={{
               htmlInput: { inputMode: 'numeric', maxLength: 10, enterKeyHint: 'next' },
             }}
             error={Boolean(errors.birthDate)}
-            // The format stays visible after the placeholder disappears.
+            // The message sits under the field and is read with it (WCAG 3.3.1).
+            helperText={errors.birthDate?.message}
             onChange={(event) => field.onChange(maskBirthDate(event.target.value))}
           />
         )}

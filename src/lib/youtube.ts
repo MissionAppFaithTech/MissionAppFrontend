@@ -12,12 +12,15 @@ export function getYouTubeEmbedUrl(url?: string): string | null {
     : null;
 }
 
+/** Vimeo shows the Portuguese captions track when the video has one (deaf and hard-of-hearing users). */
+export const VIMEO_CAPTION_PARAMS = 'texttrack=pt';
+
 const VIMEO_ID = /^(?:https?:\/\/)?(?:www\.)?(?:player\.)?vimeo\.com\/(?:.*\/)?(?:video\/)?(\d+)/i;
 
 /** Embed URL of a Vimeo link (page or player URL), or null for anything else. */
 export function getVimeoEmbedUrl(url?: string): string | null {
   const id = url?.trim().match(VIMEO_ID)?.[1];
-  return id ? `https://player.vimeo.com/video/${id}` : null;
+  return id ? `https://player.vimeo.com/video/${id}?${VIMEO_CAPTION_PARAMS}` : null;
 }
 
 /** Embed URL for the providers the backend accepts (YouTube or Vimeo), else null. */

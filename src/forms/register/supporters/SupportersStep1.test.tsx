@@ -26,6 +26,18 @@ const setStepErrors = (stepErrors: Record<string, string>) =>
 describe('SupportersStep1 component', () => {
   afterEach(() => setStepErrors({}));
 
+  it('describes a birth date error next to the field and lets the browser fill it', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    const birthDate = screen.getByRole('textbox', { name: /data de nascimento/i });
+    expect(birthDate).toHaveAttribute('autocomplete', 'bday');
+    expect(birthDate).toHaveAttribute('aria-invalid', 'true');
+    expect(birthDate).toHaveAccessibleDescription(/informe sua data de nascimento/i);
+  });
+
   it('renders all personal fields including email and submit button', () => {
     renderWithQuery(
       <SupporterRegisterWizardProvider>
@@ -143,7 +155,10 @@ describe('SupportersStep1 component', () => {
 
     const field = screen.getByRole('combobox', { name: /comunidade de fé/i });
     await user.type(field, 'igreja');
-    await user.click(await screen.findByRole('option', { name: 'Igreja Batista' }));
+    // The search is debounced: allow for a busy machine (coverage, parallel workers).
+    await user.click(
+      await screen.findByRole('option', { name: 'Igreja Batista' }, { timeout: 5000 })
+    );
 
     expect(field).toHaveValue('Igreja Batista');
   });

@@ -1,7 +1,9 @@
 import {
   changeEmailAction,
   changePasswordAction,
+  closeAccountAction,
   updateAccountProfileAction,
+  type AccountClosure,
 } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { callAction } from '@/lib/api/callAction';
@@ -224,4 +226,20 @@ export type ChangeAccountPasswordPayload = {
 /** The backend ends every session afterwards; the caller must send the user to login. */
 export async function changeAccountPassword(payload: ChangeAccountPasswordPayload): Promise<void> {
   await callAction(() => changePasswordAction(payload));
+}
+
+export type CloseAccountPayload = {
+  role: 'missionary' | 'supporter';
+  currentPassword: string;
+  /** The supporter types `EXCLUIR` to confirm the irreversible deletion. */
+  confirmation?: string;
+};
+
+/**
+ * Closes the account (RF 15.5): a missionary is deactivated, a supporter is
+ * deleted. The session ends either way; the caller sends the user away.
+ */
+export async function closeAccount(payload: CloseAccountPayload): Promise<AccountClosure> {
+  const { closure } = await callAction(() => closeAccountAction(payload));
+  return closure;
 }

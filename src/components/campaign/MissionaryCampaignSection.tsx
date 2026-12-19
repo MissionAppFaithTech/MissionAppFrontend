@@ -68,7 +68,7 @@ export default function MissionaryCampaignSection({
               <CampaignIcon sx={{ fontSize: 36 }} />
             </Box>
 
-            <Typography variant="h6" color="text.primary" sx={{ fontWeight: 700 }}>
+            <Typography component="h2" variant="h6" color="text.primary" sx={{ fontWeight: 700 }}>
               Nenhuma campanha ativa no momento
             </Typography>
 
@@ -84,10 +84,14 @@ export default function MissionaryCampaignSection({
     );
   }
 
-  const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    if (typeof window === 'undefined') return;
+    // Only confirms a copy that happened; a failure is announced too (WCAG 3.3.1, 4.1.3).
+    try {
+      await navigator.clipboard.writeText(window.location.href);
       notify('Link copiado para a área de transferência!');
+    } catch {
+      notify('Não foi possível copiar o link. Copie o endereço da barra do navegador.', 'error');
     }
   };
 
@@ -151,6 +155,7 @@ export default function MissionaryCampaignSection({
 
               {campaign.subtitle && (
                 <Typography
+                  component="p"
                   variant="subtitle1"
                   color="text.secondary"
                   sx={{
@@ -200,6 +205,7 @@ export default function MissionaryCampaignSection({
                     }}
                   />
                   <Typography
+                    component="p"
                     variant="subtitle2"
                     sx={{
                       fontWeight: 800,
@@ -268,7 +274,7 @@ export default function MissionaryCampaignSection({
                     },
                   }}
                 >
-                  <OpenInNewIcon sx={{ fontSize: 18, mr: 1 }} />
+                  <OpenInNewIcon aria-hidden sx={{ fontSize: 18, mr: 1 }} />
                   Ver Página da Campanha
                 </PillButton>
               </Stack>

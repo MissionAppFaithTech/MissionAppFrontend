@@ -1,13 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Stack, TextField, Typography, Tooltip, Box, CircularProgress } from '@mui/material';
+import { Alert, Stack, TextField, Typography, CircularProgress } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import LoginIcon from '@mui/icons-material/Login';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutlined';
 import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator';
 import PillButton from '@/components/common/PillButton';
 import { resetPasswordSchema, type ResetPasswordFormData } from '@/schemas/auth.schema';
@@ -22,9 +21,17 @@ type ResetPasswordFormProps = {
   token: string | null;
 };
 
+const PASSWORD_FIELD_ID = 'reset-password-new';
+const PASSWORD_RULES_ID = 'reset-password-rules';
+
 export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   const [done, setDone] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // The form is replaced by the confirmation; focus follows it (WCAG 2.4.3).
+  const doneHeadingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (done) doneHeadingRef.current?.focus();
+  }, [done]);
   const tokenStatus = getResetTokenStatus(token);
 
   const {
@@ -43,7 +50,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   if (tokenStatus === 'invalid') {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
-        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+        <Typography component="h2" variant="body1" sx={{ fontWeight: 600 }}>
           Link inválido
         </Typography>
 
@@ -92,7 +99,13 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   if (done) {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
-        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+        <Typography
+          ref={doneHeadingRef}
+          component="h2"
+          tabIndex={-1}
+          variant="body1"
+          sx={{ fontWeight: 600, outline: 'none' }}
+        >
           Senha alterada com sucesso!
         </Typography>
 
@@ -151,39 +164,45 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       <Controller
         name="password"
         control={control}
-        render={({ field }) => (
+        render={({ field: { ref, ...field } }) => (
           <TextField
             {...field}
-            label={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                Nova senha
-                <Tooltip
-                  title="Mínimo de 8 caracteres contendo letras maiúsculas, números e símbolos."
-                  arrow
-                  placement="top"
-                >
-                  <HelpOutlineIcon fontSize="inherit" color="action" />
-                </Tooltip>
-              </Box>
-            }
+            inputRef={ref}
+            // The rules are the visible list below, read with the field; a tooltip on an
+            // icon could not be reached by keyboard or touch (WCAG 1.4.13, 3.3.2).
+            label="Nova senha"
             type="password"
             fullWidth
+            required
             autoComplete="new-password"
             placeholder="Crie uma senha forte"
             error={Boolean(errors.password)}
             helperText={errors.password?.message}
+            slotProps={{
+              htmlInput: {
+                'aria-describedby': [
+                  errors.password ? `${PASSWORD_FIELD_ID}-helper-text` : null,
+                  PASSWORD_RULES_ID,
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+              },
+            }}
+            id={PASSWORD_FIELD_ID}
           />
         )}
       />
 
-      <PasswordStrengthIndicator password={password} />
+      <PasswordStrengthIndicator password={password} id={PASSWORD_RULES_ID} />
 
       <Controller
         name="confirmPassword"
         control={control}
-        render={({ field }) => (
+        render={({ field: { ref, ...field } }) => (
           <TextField
             {...field}
+            inputRef={ref}
+            required
             label="Confirmar nova senha"
             type="password"
             fullWidth
