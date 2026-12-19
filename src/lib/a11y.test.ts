@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { prefersReducedMotion, scrollToSection } from './a11y';
+import { prefersReducedMotion, scrollToSection, scrollToTop } from './a11y';
 
 function mockMatchMedia(matches: boolean) {
   vi.stubGlobal(
@@ -57,5 +57,36 @@ describe('scrollToSection', () => {
     expect(button).not.toHaveAttribute('tabindex');
     expect(button).toHaveFocus();
     expect(scrollToSection('missing')).toBe(false);
+  });
+});
+
+describe('scrollToTop', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('scrolls smoothly by default and jumps when motion is reduced', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    mockMatchMedia(false);
+    scrollToTop();
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+
+    mockMatchMedia(true);
+    scrollToTop();
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+  });
+});
+
+describe('prefersReducedMotion without a browser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('answers false during server rendering', () => {
+    vi.stubGlobal('window', undefined);
+
+    expect(prefersReducedMotion()).toBe(false);
   });
 });

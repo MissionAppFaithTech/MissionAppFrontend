@@ -5,7 +5,7 @@ import { ANONYMOUS_SESSION } from '@/lib/auth/session';
 import { authenticatedSession, renderWithSession } from '@/test/session';
 
 const replace = vi.fn();
-let pathname = '/profile/supporter';
+let pathname: string | null = '/profile/supporter';
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => ({ replace, push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
@@ -53,5 +53,13 @@ describe('RoleGate / useRoleGuard', () => {
   it('shows an accessible check while it redirects a missing session', () => {
     render(area);
     expect(screen.getByRole('status')).toHaveTextContent('Verificando seu acesso…');
+  });
+
+  it('treats a missing pathname as the public home page', async () => {
+    pathname = null;
+    await renderWithSession(area, ANONYMOUS_SESSION);
+
+    expect(await screen.findByText('Área protegida')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
   });
 });

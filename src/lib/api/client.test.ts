@@ -114,6 +114,14 @@ describe('bffRequest', () => {
     expect((error as ApiError).fieldErrors).toEqual({});
   });
 
+  it('keeps the stable backend error code of a failure', async () => {
+    fetchSpy.mockResolvedValue(jsonResponse({ message: 'Conflito', code: 'E_CONFLICT' }, 409));
+
+    await expect(
+      bffRequest('/api/thing', { method: 'POST', body: {}, fallbackMessage: 'fallback' })
+    ).rejects.toMatchObject({ status: 409, message: 'Conflito', code: 'E_CONFLICT' });
+  });
+
   it('dispatches the session-expired event on 401 and still throws', async () => {
     const listener = vi.fn();
     window.addEventListener(SESSION_EXPIRED_EVENT, listener);
