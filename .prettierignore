@@ -9,3 +9,4 @@ coverage
 *.min.js
 .agents/skills
 .claude/skills
+.scannerwork
