@@ -1,6 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { mockCampaign } from '@/mocks/campaign';
+import { renderInColorScheme } from '@/test/colorScheme';
 import BringMissionAppView from './BringMissionAppView';
 
 describe('BringMissionAppView', () => {
@@ -35,5 +37,20 @@ describe('BringMissionAppView', () => {
     ).toHaveAttribute('href', '/missionary-council');
     // The council materials live on their own page now.
     expect(screen.queryByText(/progresso de implantação/i)).not.toBeInTheDocument();
+  });
+
+  it('"Adotar a campanha vigente" moves focus to the adoption section without leaving the page', async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    renderInColorScheme(<BringMissionAppView />, 'dark');
+
+    await user.click(screen.getByRole('link', { name: 'Adotar a campanha vigente' }));
+
+    expect(document.getElementById('campanha-recorrente')).toHaveFocus();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Conhecer a campanha vigente' })).toHaveAttribute(
+      'href',
+      `/campaign/${mockCampaign.id}`
+    );
   });
 });
