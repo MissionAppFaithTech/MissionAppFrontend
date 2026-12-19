@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import ProfilePage from './page';
 import ProfileAboutPage from './about/page';
 
 const mockRedirect = vi.fn();
+const mockPush = vi.fn();
 vi.mock('next/navigation', async () => {
   const actual = await vi.importActual('next/navigation');
   return {
@@ -11,7 +13,7 @@ vi.mock('next/navigation', async () => {
     redirect: (url: string) => mockRedirect(url),
     usePathname: () => '/profile/about',
     useRouter: () => ({
-      push: vi.fn(),
+      push: mockPush,
       replace: vi.fn(),
       prefetch: vi.fn(),
     }),
@@ -32,5 +34,14 @@ describe('Missionary Profile routes', () => {
     mockRedirect.mockClear();
     ProfilePage();
     expect(mockRedirect).toHaveBeenCalledWith('/profile/about');
+  });
+
+  it('opens the "Sobre" editor from the edit button', async () => {
+    const user = userEvent.setup();
+    render(<ProfileAboutPage />);
+
+    await user.click(screen.getByRole('button', { name: /editar/i }));
+
+    expect(mockPush).toHaveBeenCalledWith('/profile/about/edit');
   });
 });
