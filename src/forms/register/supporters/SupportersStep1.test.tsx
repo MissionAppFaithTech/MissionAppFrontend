@@ -143,7 +143,10 @@ describe('SupportersStep1 component', () => {
 
     const field = screen.getByRole('combobox', { name: /comunidade de fé/i });
     await user.type(field, 'igreja');
-    await user.click(await screen.findByRole('option', { name: 'Igreja Batista' }));
+    // The search is debounced: allow for a busy machine (coverage, parallel workers).
+    await user.click(
+      await screen.findByRole('option', { name: 'Igreja Batista' }, { timeout: 5000 })
+    );
 
     expect(field).toHaveValue('Igreja Batista');
   });
