@@ -19,6 +19,7 @@ yarn.lock
 # testing & local CI
 /coverage
 /.scannerwork
+/.sonar-cache
 /.ci-local/
 /.stryker-tmp/
 /reports/

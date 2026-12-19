@@ -130,8 +130,12 @@ function runScanner(token) {
     'host',
     '-e',
     `SONAR_HOST_URL=${HOST}`,
+    // Passed by name, so the token never shows in the command line or its errors.
     '-e',
-    `SONAR_TOKEN=${token}`,
+    'SONAR_TOKEN',
+    // A writable home for the scanner cache whatever the user id (CI runs as 1001).
+    '-e',
+    'SONAR_USER_HOME=/usr/src/.sonar-cache',
     '-v',
     `${ROOT}:/usr/src`,
     // The settings of this repository, also for a checkout that has none (the PR base).
@@ -152,7 +156,7 @@ function runScanner(token) {
   if (option('date')) args.push(`-Dsonar.projectDate=${option('date')}`);
   // The baseline is an exported tree (no .git): it needs no blame.
   if (BASELINE) args.push('-Dsonar.scm.disabled=true');
-  execFileSync('docker', args, { stdio: 'inherit' });
+  execFileSync('docker', args, { stdio: 'inherit', env: { ...process.env, SONAR_TOKEN: token } });
 }
 
 async function waitForAnalysis(token) {
