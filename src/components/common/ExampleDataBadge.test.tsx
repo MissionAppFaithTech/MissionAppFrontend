@@ -21,3 +21,22 @@ describe('ExampleDataBadge', () => {
     expect(screen.queryByLabelText(/dados de exemplo/i)).not.toBeInTheDocument();
   });
 });
+
+describe('ExampleDataBadge – caller styles', () => {
+  it('applies a single sx object from the caller', () => {
+    render(<ExampleDataBadge sx={{ mt: 2 }} />);
+
+    expect(screen.getByText('Dados de exemplo').closest('.MuiChip-root')).toHaveStyle({
+      marginTop: '16px',
+    });
+  });
+
+  it('applies every entry of an sx array from the caller', () => {
+    render(<ExampleDataBadge sx={[{ mt: 2 }, { ml: 1 }]} />);
+
+    expect(screen.getByText('Dados de exemplo').closest('.MuiChip-root')).toHaveStyle({
+      marginTop: '16px',
+      marginLeft: '8px',
+    });
+  });
+});

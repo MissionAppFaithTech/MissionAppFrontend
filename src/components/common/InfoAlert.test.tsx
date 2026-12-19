@@ -16,3 +16,11 @@ describe('InfoAlert', () => {
     );
   });
 });
+
+describe('InfoAlert – caller styles', () => {
+  it('applies every entry of an sx array on top of the info styling', () => {
+    render(<InfoAlert sx={[{ mt: 2 }, { mb: 1 }]}>Aviso</InfoAlert>);
+
+    expect(screen.getByRole('alert')).toHaveStyle({ marginTop: '16px', marginBottom: '8px' });
+  });
+});

@@ -2,7 +2,23 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { BUTTON_BORDER_RADIUS, FORM_ACTION_BUTTON_SX } from '@/theme/theme';
-import PillButton from './PillButton';
+import PillButton, { type PillButtonTone } from './PillButton';
+
+const ALL_TONES: PillButtonTone[] = [
+  'cta',
+  'mission',
+  'missionFlat',
+  'missionOutline',
+  'primaryOutline',
+  'outline',
+  'ghost',
+  'primarySoftOutline',
+  'softBlue',
+  'primaryFilled',
+  'missionFilled',
+  'danger',
+  'dangerOutline',
+];
 
 describe('PillButton component', () => {
   it('renders button with label', () => {
@@ -80,5 +96,71 @@ describe('PillButton component', () => {
 
     expect(screen.getByRole('button', { name: /voltar/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /salvar/i })).toBeInTheDocument();
+  });
+});
+
+describe('PillButton tones', () => {
+  it.each(ALL_TONES)('the %s tone is a rounded rectangle with the shared radius', (tone) => {
+    render(<PillButton tone={tone}>Ação</PillButton>);
+
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Ação' })).borderRadius).toBe(
+      BUTTON_BORDER_RADIUS
+    );
+  });
+});
+
+/**
+ * The value a property ends up with from `sm` (600px) up: jsdom does not apply
+ * media queries, so read the last declaration emotion emitted for that breakpoint.
+ */
+function valueFromSmUp(element: Element, property: string) {
+  const emotionClass = [...element.classList].find((name) => name.startsWith('css-'))!;
+  const css = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('');
+  const blocks = css.split('@media (min-width:600px){').slice(1);
+  const values = blocks
+    .filter((block) => block.startsWith(`.${emotionClass}{`))
+    .map((block) => block.slice(0, block.indexOf('}')))
+    .flatMap((rule) => [...rule.matchAll(new RegExp(`(?:^|[{;])${property}:([^;]+)`, 'g'))])
+    .map((match) => match[1]);
+  return values.at(-1);
+}
+
+describe('PillButton caller sizes', () => {
+  it('lets a scalar minHeight and minWidth from the call site beat the responsive tone sizes', () => {
+    render(
+      <PillButton tone="primaryFilled" sx={{ minHeight: 48, minWidth: '160px' }}>
+        Salvar
+      </PillButton>
+    );
+
+    const button = screen.getByRole('button', { name: 'Salvar' });
+    expect(valueFromSmUp(button, 'min-height')).toBe('48px');
+    expect(valueFromSmUp(button, 'min-width')).toBe('160px');
+  });
+
+  it('keeps the tone size from sm up when the caller sets none', () => {
+    render(<PillButton tone="primaryFilled">Salvar</PillButton>);
+
+    expect(valueFromSmUp(screen.getByRole('button', { name: 'Salvar' }), 'min-height')).toBe(
+      '34px'
+    );
+  });
+
+  it('passes responsive and theme-function sx from the call site through unchanged', () => {
+    render(
+      <>
+        <PillButton tone="cta" sx={{ minHeight: { sm: 52 }, mt: 1 }}>
+          Responsivo
+        </PillButton>
+        <PillButton tone="cta" sx={(theme) => ({ mt: theme.spacing(2) })}>
+          Função
+        </PillButton>
+      </>
+    );
+
+    const responsive = screen.getByRole('button', { name: 'Responsivo' });
+    expect(valueFromSmUp(responsive, 'min-height')).toBe('52px');
+    expect(responsive).toHaveStyle({ marginTop: '8px' });
+    expect(screen.getByRole('button', { name: 'Função' })).toHaveStyle({ marginTop: '16px' });
   });
 });

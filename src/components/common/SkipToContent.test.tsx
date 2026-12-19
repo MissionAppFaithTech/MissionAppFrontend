@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import SkipToContent from './SkipToContent';
 import { DEFAULT_A11Y_PREFERENCES, useA11yPreferencesStore } from '@/stores/a11yPreferencesStore';
@@ -51,5 +51,15 @@ describe('SkipToContent component', () => {
     expect(main).toHaveFocus();
     main.remove();
     useA11yPreferencesStore.setState({ ...DEFAULT_A11Y_PREFERENCES });
+  });
+});
+
+describe('SkipToContent – missing target', () => {
+  it('falls back to the native anchor jump when the target is not on the page', () => {
+    render(<SkipToContent contentId="nao-existe" />);
+
+    const link = screen.getByRole('link', { name: /pular para o conteúdo principal/i });
+    // fireEvent returns false only when the handler called preventDefault()
+    expect(fireEvent.click(link)).toBe(true);
   });
 });

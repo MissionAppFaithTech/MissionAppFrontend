@@ -70,3 +70,15 @@ describe('StyledTextArea', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });
+
+describe('StyledTextArea – label and hint without a limit', () => {
+  it('keeps a label that already ends with a colon, marks it required and shows only the hint', () => {
+    render(<StyledTextArea label="Bio:" value="" required helperText="Conte sua história" />);
+
+    const field = screen.getByRole('textbox', { name: /^bio:/i });
+    expect(field).toBeRequired();
+    expect(field).toHaveAccessibleDescription('Conte sua história');
+    expect(screen.queryByText('Bio::')).not.toBeInTheDocument();
+    expect(screen.queryByText(/caracteres/i)).not.toBeInTheDocument();
+  });
+});
