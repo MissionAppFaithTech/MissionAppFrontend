@@ -226,6 +226,29 @@ describe('proxy session refresh', () => {
     vi.useRealTimers();
   });
 
+  it('names the error message, or the thrown value, when there is no network code', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const expiredSession = () =>
+      request(
+        '/profile/about',
+        `${accessCookie('MISSIONARY', expired())}; ${AUTH_COOKIE.refreshToken}=rt-old`
+      );
+
+    resetUnreachableLog();
+    mockedRefresh.mockRejectedValueOnce(new Error('socket hang up'));
+    await proxy(expiredSession());
+
+    resetUnreachableLog();
+    mockedRefresh.mockRejectedValueOnce('timeout');
+    await proxy(expiredSession());
+
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining('(socket hang up)'),
+      expect.stringContaining('(timeout)'),
+    ]);
+    warn.mockRestore();
+  });
+
   it('forwards the end-user IP with the BFF secret (ADR-0032)', async () => {
     vi.stubEnv('BFF_SHARED_SECRET', 'secret');
     mockedRefresh.mockResolvedValue(NEW_TOKENS);

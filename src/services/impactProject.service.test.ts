@@ -118,6 +118,22 @@ describe('uploadCoverImage', () => {
     expect(complete[0]).toBe('/api/media-assets/asset-1/completion');
   });
 
+  it('sends only the Content-Type when the upload ticket has no headers', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          data: { ...reserved.data, upload: { ...reserved.data.upload, headers: undefined } },
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ data: { mediaAsset: { id: 'asset-1' } } }, 202));
+
+    await expect(uploadCoverImage(file)).resolves.toBe('asset-1');
+
+    const headers = fetchMock.mock.calls[1][1].headers as Headers;
+    expect([...headers.keys()]).toEqual(['content-type']);
+  });
+
   it('does not confirm when the storage rejects the file', async () => {
     fetchMock
       .mockResolvedValueOnce(json(reserved))

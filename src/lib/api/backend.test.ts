@@ -99,4 +99,10 @@ describe('backendFetch', () => {
 
     expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ 'x-client-type': 'mobile' });
   });
+
+  it('reads a body without a content type as text, like an empty 204', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(backendFetch('/account/sessions/1', { method: 'DELETE' })).resolves.toBe('');
+  });
 });

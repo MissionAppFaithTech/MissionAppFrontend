@@ -1,5 +1,5 @@
-import { renderHook, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryWrapper, createTestQueryClient } from '@/test/query';
 import { MISSIONARY_ID, IMAGE_ID, postFixture } from '@/test/posts';
 import { queryKeys } from '@/lib/query/keys';
@@ -50,4 +50,55 @@ it('refreshes processing images even after many previous updates of the same fee
     { timeout: 5000 }
   );
   unmount();
+});
+
+const mockedList = vi.mocked(listPosts);
+
+function page(nextCursor: string | null, hasMore: boolean) {
+  return { data: { posts: [postFixture] }, meta: { nextCursor, hasMore } };
+}
+
+describe('usePosts', () => {
+  beforeEach(() => {
+    mockedList.mockReset();
+  });
+
+  it('loads the first page and follows the cursor to the next one', async () => {
+    mockedList.mockResolvedValueOnce(page('c2', true)).mockResolvedValueOnce(page(null, false));
+    const { result } = renderHook(() => usePosts('owner-1', MISSIONARY_ID), {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+    expect(mockedList).toHaveBeenCalledWith({
+      missionaryId: MISSIONARY_ID,
+      cursor: undefined,
+      limit: 20,
+    });
+
+    await act(() => result.current.fetchNextPage());
+
+    expect(mockedList).toHaveBeenLastCalledWith({
+      missionaryId: MISSIONARY_ID,
+      cursor: 'c2',
+      limit: 20,
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it('stops paging when the backend has more but sends no cursor', async () => {
+    mockedList.mockResolvedValue(page(null, true));
+    const { result } = renderHook(() => usePosts('owner-1'), { wrapper: createQueryWrapper() });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it('waits for an owner before asking for posts', () => {
+    const { result } = renderHook(() => usePosts(''), { wrapper: createQueryWrapper() });
+
+    expect(result.current.fetchStatus).toBe('idle');
+    expect(mockedList).not.toHaveBeenCalled();
+  });
 });

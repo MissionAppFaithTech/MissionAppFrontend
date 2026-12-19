@@ -329,6 +329,30 @@ describe('toBffError edge cases', () => {
     ).toEqual({ message: 'Campo obrigatório.', fieldErrors: { zip: 'Campo obrigatório.' } });
   });
 
+  it('names a generic taken value when the unique error has no usable field name', () => {
+    expect(localizeFieldError({ field: 3, rule: 'unique', message: 'taken' })).toBe(
+      'Este valor já está em uso.'
+    );
+  });
+
+  it('uses the fallback for several field errors under a status without pt-BR copy', () => {
+    expect(
+      toBffError(
+        418,
+        {
+          errors: [
+            { field: 'name', rule: 'required' },
+            { field: 'city', rule: 'required' },
+          ],
+        },
+        FALLBACK_MSG
+      )
+    ).toEqual({
+      message: FALLBACK_MSG,
+      fieldErrors: { name: 'Campo obrigatório.', city: 'Campo obrigatório.' },
+    });
+  });
+
   it('uses a field-less message when no entry names a field', () => {
     expect(
       toBffError(
@@ -403,6 +427,14 @@ describe('toBffError with the backend envelope (ADR-0034)', () => {
     ).toEqual({
       message:
         'Sua conta foi temporariamente bloqueada. Tente novamente em 5 minutos ou redefina sua senha.',
+      code: 'E_ACCOUNT_LOCKED',
+    });
+  });
+
+  it('uses the generic locked-account copy when the backend sends no wait time', () => {
+    expect(toBffError(423, { message: 'Locked', code: 'E_ACCOUNT_LOCKED' }, 'x')).toEqual({
+      message:
+        'Sua conta foi temporariamente bloqueada. Tente novamente mais tarde ou redefina sua senha.',
       code: 'E_ACCOUNT_LOCKED',
     });
   });

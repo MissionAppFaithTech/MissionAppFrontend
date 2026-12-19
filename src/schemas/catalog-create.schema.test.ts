@@ -98,3 +98,23 @@ describe('looksLikeWebsite', () => {
     expect(looksLikeWebsite(value)).toBe(expected);
   });
 });
+
+describe('catalog phone fields', () => {
+  it('asks for a phone with enough digits to be a full number', () => {
+    const result = createFaithCommunitySchema.safeParse({
+      ...validChurch,
+      churchPhone: '+55 11 9876',
+      pastorPhone: '+55',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(
+        Object.fromEntries(result.error.issues.map((issue) => [issue.path[0], issue.message]))
+      ).toEqual({
+        churchPhone: 'Informe um telefone válido',
+        pastorPhone: 'Informe o telefone do pastor',
+      });
+    }
+  });
+});

@@ -34,6 +34,14 @@ describe('useUsernameAvailability helpers', () => {
     expect(usernameAvailabilityHelper('taken')).toBe('Este nome de usuário já está em uso');
     expect(usernameAvailabilityHelper('available')).toBe('Nome de usuário disponível');
   });
+
+  it('describes the check in progress, a failed check and says nothing while idle', () => {
+    expect(usernameAvailabilityHelper('checking')).toBe('Verificando disponibilidade…');
+    expect(usernameAvailabilityHelper('error')).toBe(
+      'Não foi possível verificar o nome de usuário'
+    );
+    expect(usernameAvailabilityHelper('idle')).toBeUndefined();
+  });
 });
 
 describe('useUsernameAvailability', () => {
@@ -136,5 +144,38 @@ describe('useUsernameAvailability', () => {
     expect(result.current.status).toBe('idle');
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(mockedCheck).not.toHaveBeenCalled();
+  });
+
+  it('offers no suggestions when the backend sends none for a taken username', async () => {
+    mockedCheck.mockResolvedValue({
+      available: false,
+      username: 'allanna',
+    } as Awaited<ReturnType<typeof checkUsernameAvailability>>);
+
+    const { result } = renderHook(() => useUsernameAvailability({ username: 'allanna' }), {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('taken'));
+    expect(result.current.suggestions).toEqual([]);
+  });
+
+  it('does not announce the same answer twice for the same username', async () => {
+    const onAvailable = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ currentUsername }) =>
+        useUsernameAvailability({ username: 'novo_user', currentUsername, onAvailable }),
+      { wrapper: createQueryWrapper(), initialProps: { currentUsername: 'antigo' } }
+    );
+    await waitFor(() => expect(result.current.status).toBe('available'));
+
+    // Typing the saved username back makes the check idle; leaving it again
+    // answers from the cache without a second announcement.
+    rerender({ currentUsername: 'novo_user' });
+    expect(result.current.status).toBe('idle');
+    rerender({ currentUsername: 'antigo' });
+
+    await waitFor(() => expect(result.current.status).toBe('available'));
+    expect(onAvailable).toHaveBeenCalledTimes(1);
   });
 });

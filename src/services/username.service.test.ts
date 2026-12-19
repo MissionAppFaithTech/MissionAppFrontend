@@ -65,4 +65,50 @@ describe('username.service', () => {
 
     await expect(checkUsernameAvailability('ab')).rejects.toThrow('Nome de usuário inválido');
   });
+
+  it('uses a pt-BR message when the error body is not readable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => {
+          throw new SyntaxError('not json');
+        },
+      })
+    );
+
+    await expect(checkUsernameAvailability('user_novo')).rejects.toThrow(
+      'Não foi possível verificar o nome de usuário'
+    );
+  });
+
+  it.each([
+    ['an empty body', null],
+    ['a body without the availability flag', { data: { username: 'user_novo' } }],
+    ['a body without the username', { data: { available: true } }],
+  ])('rejects %s as an unusable answer', async (_label, body) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => body }));
+
+    await expect(checkUsernameAvailability('user_novo')).rejects.toThrow(
+      'Não foi possível verificar o nome de usuário'
+    );
+  });
+
+  it('answers no suggestions when the backend sends something else', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: { available: false, username: 'pedro', suggestions: 'pedro1' },
+        }),
+      })
+    );
+
+    await expect(checkUsernameAvailability('pedro')).resolves.toEqual({
+      available: false,
+      username: 'pedro',
+      suggestions: [],
+    });
+  });
 });
