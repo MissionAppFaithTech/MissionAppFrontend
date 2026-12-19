@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import MissionaryCampaignSection from './MissionaryCampaignSection';
 import { mockCampaign } from '@/mocks/campaign';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { renderInColorScheme } from '@/test/colorScheme';
 
 describe('MissionaryCampaignSection component', () => {
   beforeEach(() => {
@@ -90,5 +91,31 @@ describe('MissionaryCampaignSection component', () => {
     expect(
       screen.getByText(/as campanhas de divulgação são criadas e promovidas oficialmente/i)
     ).toBeInTheDocument();
+  });
+
+  it('shows the empty state in dark mode too', () => {
+    renderInColorScheme(<MissionaryCampaignSection campaign={null} />, 'dark');
+
+    expect(
+      screen.getByRole('heading', { name: 'Nenhuma campanha ativa no momento' })
+    ).toBeInTheDocument();
+  });
+
+  it('falls back to the official seal and closes the donation modal (dark mode)', async () => {
+    const user = userEvent.setup();
+    renderInColorScheme(
+      <MissionaryCampaignSection
+        campaign={{ ...mockCampaign, badge: '' }}
+        missionaryName="Samuel Mendonça"
+      />,
+      'dark'
+    );
+
+    expect(screen.getByText('Selo Oficial de Campanha')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /ofertar na campanha/i }));
+    await user.click(screen.getByRole('button', { name: 'Fechar modal de doação' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

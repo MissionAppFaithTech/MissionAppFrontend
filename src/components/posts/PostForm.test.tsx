@@ -166,4 +166,121 @@ describe('post editor', () => {
     await user.click(screen.getByRole('button', { name: 'Remover imagem 1' }));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
   });
+
+  it('lists kept images in gallery order with their processing state, removable without revoking', async () => {
+    const asset = (n: number) => `019a0000-0000-7000-8000-00000000010${n}`;
+    const entry = (n: number, order: number, status: 'READY' | 'FAILED' | 'PROCESSING') => ({
+      id: asset(n),
+      imageAssetId: asset(n),
+      order,
+      createdAt: postFixture.createdAt,
+      image: {
+        id: asset(n),
+        status,
+        url: status === 'READY' ? 'https://storage.test/a.png' : null,
+      },
+    });
+    const existing = {
+      ...postFixture,
+      images: [entry(1, 2, 'PROCESSING'), entry(2, 0, 'READY'), entry(3, 1, 'FAILED')],
+    };
+    renderWithQuery(<PostForm post={existing} onClose={vi.fn()} />);
+
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toEqual([
+      'Imagem mantida',
+      'Falha no processamento; remova esta imagem',
+      'Processando imagem',
+    ]);
+    expect(screen.getByRole('img', { name: 'Prévia da imagem 1' })).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Remover imagem 1' }));
+    await user.click(screen.getByRole('button', { name: 'Remover imagem 2' }));
+
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toEqual([
+      'Falha no processamento; remova esta imagem',
+    ]);
+    // Only previews created here are revoked; stored images are not blob URLs.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('marks only the image whose upload failed', async () => {
+    vi.mocked(uploadPostImage).mockRejectedValue(new Error('Upload falhou'));
+    const existing = {
+      ...postFixture,
+      images: [
+        {
+          id: IMAGE_ID,
+          imageAssetId: IMAGE_ID,
+          order: 0,
+          createdAt: postFixture.createdAt,
+          image: { id: IMAGE_ID, status: 'READY' as const, url: 'https://storage.test/old.png' },
+        },
+      ],
+    };
+    renderWithQuery(<PostForm post={existing} onClose={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.upload(screen.getByLabelText('Selecionar imagens'), picture());
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    await screen.findByText('Falha no envio; tente novamente ou remova');
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toEqual([
+      'Imagem mantida',
+      'Falha no envio; tente novamente ou remova',
+    ]);
+    expect(updatePost).not.toHaveBeenCalled();
+  });
+
+  it('shows a generic message when the save fails without an error message', async () => {
+    vi.mocked(createPost).mockRejectedValue('offline');
+    renderWithQuery(<PostForm onClose={vi.fn()} />);
+    await fillAndSubmit();
+
+    expect(await screen.findByText('Não foi possível salvar a postagem')).toBeVisible();
+  });
+
+  it('focuses the link when only the link is invalid, and sends it trimmed once valid', async () => {
+    renderWithQuery(<PostForm onClose={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByRole('textbox', { name: /legenda/i }), 'Legenda do campo');
+    const linkField = screen.getByRole('textbox', { name: 'Link opcional' });
+    await user.type(linkField, 'não é link');
+    await user.click(screen.getByRole('button', { name: 'Publicar' }));
+
+    expect(linkField).toHaveAttribute('aria-invalid', 'true');
+    expect(linkField).toHaveFocus();
+    expect(createPost).not.toHaveBeenCalled();
+
+    await user.clear(linkField);
+    await user.type(linkField, ' https://exemplo.org/video ');
+    await user.click(screen.getByRole('button', { name: 'Publicar' }));
+
+    await waitFor(() =>
+      expect(createPost).toHaveBeenCalledWith({
+        content: 'Legenda do campo',
+        highlightLink: 'https://exemplo.org/video',
+        imageAssetIds: [],
+      })
+    );
+  });
+
+  it('ignores a second submit while the first save is still running', async () => {
+    vi.mocked(createPost).mockImplementation(() => new Promise(() => {}));
+    renderWithQuery(<PostForm onClose={vi.fn()} />);
+    await fillAndSubmit();
+
+    fireEvent.submit(screen.getByRole('button', { name: 'Publicar' }).closest('form')!);
+
+    expect(createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Inserir imagens" opens the file picker', async () => {
+    renderWithQuery(<PostForm onClose={vi.fn()} />);
+    const picker = screen.getByLabelText('Selecionar imagens');
+    const open = vi.spyOn(picker, 'click');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Inserir imagens' }));
+
+    expect(open).toHaveBeenCalledTimes(1);
+  });
 });

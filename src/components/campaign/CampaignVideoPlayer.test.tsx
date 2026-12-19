@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
+import { renderInColorScheme } from '@/test/colorScheme';
 import CampaignVideoPlayer from './CampaignVideoPlayer';
 
 describe('CampaignVideoPlayer component', () => {
@@ -35,5 +36,17 @@ describe('CampaignVideoPlayer component', () => {
   it('renders nothing when no videoUrl or invalid URL is provided', () => {
     const { container } = render(<CampaignVideoPlayer videoUrl="" />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('keeps the heading and the player in dark mode', () => {
+    renderInColorScheme(
+      <CampaignVideoPlayer videoUrl="https://vimeo.com/76979871" title="Campanha" />,
+      'dark'
+    );
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: /vídeo oficial da campanha/i })
+    ).toBeInTheDocument();
+    expect(screen.getByTitle('Vídeo: Campanha')).toBeInTheDocument();
   });
 });
