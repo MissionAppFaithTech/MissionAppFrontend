@@ -85,7 +85,6 @@ export default function MissionaryCampaignSection({
   }
 
   const handleShare = async () => {
-    if (typeof window === 'undefined') return;
     // Only confirms a copy that happened; a failure is announced too (WCAG 3.3.1, 4.1.3).
     try {
       await navigator.clipboard.writeText(window.location.href);

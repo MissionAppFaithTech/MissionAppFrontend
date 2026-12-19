@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { DEFAULT_A11Y_PREFERENCES, useA11yPreferencesStore } from '@/stores/a11yPreferencesStore';
+import { renderInColorScheme } from '@/test/colorScheme';
 import CampaignMediaCarousel from './CampaignMediaCarousel';
 
 describe('CampaignMediaCarousel component', () => {
@@ -84,5 +85,24 @@ describe('CampaignMediaCarousel component', () => {
   it('renders nothing when images array is empty', () => {
     const { container } = render(<CampaignMediaCarousel images={[]} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('jumps to an image from its dot and closes the enlarged photo (dark mode)', async () => {
+    const user = userEvent.setup();
+    useA11yPreferencesStore.setState({ reduceMotion: true });
+    renderInColorScheme(<CampaignMediaCarousel images={testImages} title="Campanha" />, 'dark');
+
+    const third = screen.getByRole('button', { name: 'Ir para imagem 3' });
+    await user.click(third);
+
+    expect(third).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: 'Ir para imagem 1' })).not.toHaveAttribute(
+      'aria-current'
+    );
+    await user.click(screen.getByRole('button', { name: /ampliar imagem 3 de 3/i }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
