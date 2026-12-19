@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ProfileSummaryCard from './ProfileSummaryCard';
 import { mockProfile, mockSupporterProfile } from '@/mocks/profile';
+import { ThemeProvider } from '@mui/material/styles';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { createAppTheme } from '@/theme/theme';
 
 beforeEach(() => {
   useFeedbackStore.setState({ current: null });
@@ -110,6 +112,28 @@ describe('ProfileSummaryCard component', () => {
     );
 
     expect(screen.getByRole('link', { name: /^seguir$/i })).toHaveAttribute('href', '/select-role');
+  });
+
+  it('links Ofertar for visitors and keeps the modal for signed-in supporters', () => {
+    const { rerender } = render(
+      <ProfileSummaryCard
+        profile={mockProfile}
+        isOwnProfile={false}
+        supportHref="/select-role"
+        viewerRole="visitor"
+      />
+    );
+    expect(screen.getByRole('link', { name: /ofertar/i })).toHaveAttribute('href', '/select-role');
+
+    rerender(
+      <ProfileSummaryCard
+        profile={mockProfile}
+        isOwnProfile={false}
+        supportHref="/select-role"
+        viewerRole="supporter"
+      />
+    );
+    expect(screen.getByRole('button', { name: /ofertar/i })).not.toHaveAttribute('href');
   });
 
   it('opens DonationModal when clicking Ofertar', async () => {
@@ -261,5 +285,103 @@ describe('ProfileSummaryCard component', () => {
     expect(
       screen.queryByRole('button', { name: /remover foto de perfil/i })
     ).not.toBeInTheDocument();
+  });
+  it('toggles Seguir and Seguindo and reports each choice', async () => {
+    const user = userEvent.setup();
+    const onFollowToggle = vi.fn();
+    render(
+      <ProfileSummaryCard
+        profile={mockProfile}
+        isOwnProfile={false}
+        viewerRole="supporter"
+        onFollowToggle={onFollowToggle}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /^seguir$/i }));
+    expect(onFollowToggle).toHaveBeenLastCalledWith(true);
+
+    await user.click(screen.getByRole('button', { name: /^seguindo$/i }));
+    expect(onFollowToggle).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole('button', { name: /^seguir$/i })).toBeInTheDocument();
+  });
+
+  it('opens and closes the contact modal from "Entrar em contato"', async () => {
+    const user = userEvent.setup();
+    render(<ProfileSummaryCard profile={mockProfile} isOwnProfile={false} />);
+
+    await user.click(screen.getByRole('button', { name: /entrar em contato/i }));
+    await user.click(screen.getByRole('button', { name: 'Fechar modal de contato' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('closes the donation modal and reports the offer', async () => {
+    const user = userEvent.setup();
+    const onDonate = vi.fn();
+    render(
+      <ProfileSummaryCard
+        profile={mockProfile}
+        isOwnProfile={false}
+        viewerRole="supporter"
+        onDonate={onDonate}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /ofertar/i }));
+    expect(onDonate).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Fechar modal de doação' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('tells how to copy the link by hand when the clipboard fails', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    render(<ProfileSummaryCard profile={mockProfile} isOwnProfile={false} />);
+
+    await user.click(screen.getByRole('button', { name: /compartilhar perfil/i }));
+
+    expect(useFeedbackStore.getState().current).toMatchObject({
+      message: 'Não foi possível copiar o link. Copie o endereço da página manualmente.',
+      severity: 'error',
+    });
+  });
+
+  it('shows no biography prompt to visitors of a profile without one', () => {
+    render(
+      <ProfileSummaryCard profile={{ ...mockProfile, roleDescription: '' }} isOwnProfile={false} />
+    );
+
+    expect(screen.queryByRole('link', { name: /adicione sua biografia/i })).not.toBeInTheDocument();
+  });
+
+  it('flags example statistics with a badge', () => {
+    render(<ProfileSummaryCard profile={{ ...mockProfile, statsAreExample: true }} />);
+
+    expect(screen.getByText('Dados de exemplo')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['light', 'var(--mui-palette-primary-main)', 'var(--mui-palette-primary-main)'],
+    ['dark', 'var(--mui-palette-connection-main)', 'var(--mui-palette-text-primary)'],
+  ] as const)('colors the role and location for the %s scheme', (mode, role, place) => {
+    render(
+      <ThemeProvider
+        theme={createAppTheme()}
+        defaultMode={mode}
+        storageManager={null}
+        colorSchemeNode={null}
+        forceThemeRerender
+      >
+        <ProfileSummaryCard
+          profile={{ ...mockProfile, roleDescription: 'Missionário', location: 'Curitiba/PR' }}
+        />
+      </ThemeProvider>
+    );
+
+    expect(getComputedStyle(screen.getByText('Missionário')).color).toBe(role);
+    // The pin and the text inherit the color of the location row.
+    expect(getComputedStyle(screen.getByText('Curitiba/PR').parentElement!).color).toBe(place);
   });
 });
