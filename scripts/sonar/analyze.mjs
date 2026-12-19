@@ -13,6 +13,10 @@
  *   pnpm sonar                 # local SonarQube on http://localhost:9100
  *   pnpm sonar --report-only   # never fail, just report
  *
+ *   # CI, so "Sonar way" judges the PR's new code (see .github/workflows/sonar.yml):
+ *   node scripts/sonar/analyze.mjs --baseline --root=../base --version=<sha> --date=<iso>
+ *   node scripts/sonar/analyze.mjs --version=<sha>
+ *
  * Environment: SONAR_HOST_URL, SONAR_TOKEN (or SONAR_ADMIN_PASSWORD, used to
  * bootstrap a fresh server: the default admin password is replaced and a token
  * generated), SONAR_SCANNER_IMAGE.
@@ -21,7 +25,19 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 
-const ROOT = path.resolve(import.meta.dirname, '..', '..');
+const REPO = path.resolve(import.meta.dirname, '..', '..');
+
+/** `--name=value` command line option. */
+const option = (name) =>
+  process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+/** Checkout to analyze: this repository, or another one (the PR base in CI). */
+const ROOT = path.resolve(option('root') ?? REPO);
+/**
+ * `--baseline`: analyze `--root` as the starting point only (no coverage, no
+ * goals), dated `--date`, so the next analysis compares its new code with it.
+ */
+const BASELINE = process.argv.includes('--baseline');
 const HOST = (process.env.SONAR_HOST_URL ?? 'http://localhost:9100').replace(/\/$/, '');
 const PROJECT = 'missionapp-frontend';
 const ADMIN_PASSWORD = process.env.SONAR_ADMIN_PASSWORD ?? 'MissionApp@Sonar2026';
@@ -41,16 +57,24 @@ export const GOALS = {
 
 const RATING = { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'E' };
 
-async function api(pathname, { method = 'GET', token, auth, body } = {}) {
+async function api(pathname, { method = 'GET', token, auth, body } = {}, attempt = 1) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (auth) headers.Authorization = `Basic ${Buffer.from(auth).toString('base64')}`;
   if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
-  const response = await fetch(`${HOST}${pathname}`, {
-    method,
-    headers,
-    body: body ? new URLSearchParams(body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(`${HOST}${pathname}`, {
+      method,
+      headers,
+      body: body ? new URLSearchParams(body) : undefined,
+    });
+  } catch (error) {
+    // The server may close an idle keep-alive connection: retry a few times.
+    if (attempt >= 5) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    return api(pathname, { method, token, auth, body }, attempt + 1);
+  }
   const text = await response.text();
   if (!response.ok) {
     const error = new Error(`${method} ${pathname} → ${response.status} ${text.slice(0, 300)}`);
@@ -110,13 +134,24 @@ function runScanner(token) {
     `SONAR_TOKEN=${token}`,
     '-v',
     `${ROOT}:/usr/src`,
+    // The settings of this repository, also for a checkout that has none (the PR base).
+    '-v',
+    `${path.join(REPO, 'sonar-project.properties')}:/sonar-project.properties:ro`,
     '-w',
     '/usr/src',
   ];
   // Keep the files the scanner writes owned by the current user.
   if (typeof process.getuid === 'function')
     args.push('--user', `${process.getuid()}:${process.getgid()}`);
-  args.push(SCANNER_IMAGE, '-Dsonar.working.directory=/usr/src/.scannerwork');
+  args.push(
+    SCANNER_IMAGE,
+    '-Dproject.settings=/sonar-project.properties',
+    '-Dsonar.working.directory=/usr/src/.scannerwork'
+  );
+  if (option('version')) args.push(`-Dsonar.projectVersion=${option('version')}`);
+  if (option('date')) args.push(`-Dsonar.projectDate=${option('date')}`);
+  // The baseline is an exported tree (no .git): it needs no blame.
+  if (BASELINE) args.push('-Dsonar.scm.disabled=true');
   execFileSync('docker', args, { stdio: 'inherit' });
 }
 
@@ -267,13 +302,17 @@ function markdown(m, checks, gate, complex) {
 }
 
 async function main() {
-  if (!existsSync(path.join(ROOT, 'coverage', 'lcov.info'))) {
+  if (!BASELINE && !existsSync(path.join(ROOT, 'coverage', 'lcov.info'))) {
     throw new Error('coverage/lcov.info is missing: run `pnpm test:coverage` first');
   }
   await waitForServer();
   const token = await obtainToken();
   runScanner(token);
   await waitForAnalysis(token);
+  if (BASELINE) {
+    console.log(`Baseline analyzed (${option('version') ?? 'no version'}).`);
+    return;
+  }
 
   const m = await measures(token);
   const { projectStatus: gate } = await api(

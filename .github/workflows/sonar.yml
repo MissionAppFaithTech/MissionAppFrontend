@@ -1,0 +1,90 @@
+name: SonarQube
+
+# Static analysis + coverage gate. An ephemeral SonarQube Community server runs
+# as a service container for this job only: no external server, no secrets.
+#
+# Pull requests: the PR base is analyzed first (dated at its commit), then the
+# PR head, so the default "Sonar way" quality gate judges exactly the PR's new
+# code. On top of the gate, scripts/sonar/analyze.mjs fails the job below the
+# study goals: 95% line and branch coverage, A ratings, at most 5 code smells
+# per 100 lines and a 5% debt ratio.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonarqube:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      sonarqube:
+        image: sonarqube:community
+        ports:
+          - 9000:9000
+        env:
+          SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: 'true'
+    env:
+      SONAR_HOST_URL: http://localhost:9000
+      # Only ever used against the throwaway server of this job.
+      SONAR_ADMIN_PASSWORD: MissionApp@Sonar2026
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: SonarQube dates each line with git blame.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests with coverage
+        run: pnpm test:coverage
+
+      - name: Pull the scanner
+        run: docker pull sonarsource/sonar-scanner-cli:latest
+
+      - name: Analyze the PR base (baseline for new code)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+          BASE_DATE=$(git log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S%z "$BASE_SHA")
+          node scripts/sonar/analyze.mjs --baseline --root="$RUNNER_TEMP/base" \
+            --version="$BASE_SHA" --date="$BASE_DATE"
+
+      - name: Analyze and check the quality gate and study goals
+        run: node scripts/sonar/analyze.mjs --version="${{ github.sha }}"
+
+      - name: Upload the SonarQube report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonarqube-report
+          path: |
+            coverage/sonar-report.md
+            coverage/sonar-report.json
+            coverage/lcov.info
+          if-no-files-found: ignore
