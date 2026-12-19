@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import ProfileSearchField from './ProfileSearchField';
+import { createAppTheme } from '@/theme/theme';
 
 describe('ProfileSearchField component', () => {
   it('is a link named by its placeholder text, not a read-only text box', () => {
@@ -40,5 +42,68 @@ describe('ProfileSearchField component', () => {
     await user.click(link);
 
     expect(link).toHaveAttribute('aria-busy', 'true');
+  });
+  it('stops looking busy if the page has not changed after a while', () => {
+    vi.useFakeTimers();
+    try {
+      render(<ProfileSearchField />);
+      const link = screen.getByRole('link', { name: 'Pesquisar missionário' });
+      link.addEventListener('click', (event) => event.preventDefault());
+
+      fireEvent.click(link);
+      expect(link).toHaveAttribute('aria-busy', 'true');
+
+      act(() => {
+        vi.advanceTimersByTime(2500);
+      });
+      expect(link).not.toHaveAttribute('aria-busy');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['light', 'var(--mui-palette-background-paper)', 'var(--mui-palette-primary-main)'],
+    ['dark', 'var(--mui-palette-action2-fieldBg)', 'var(--mui-palette-text-primary)'],
+  ] as const)('uses the %s scheme field surface and icon color', (mode, background, icon) => {
+    render(
+      <ThemeProvider
+        theme={createAppTheme()}
+        defaultMode={mode}
+        storageManager={null}
+        colorSchemeNode={null}
+        forceThemeRerender
+      >
+        <ProfileSearchField />
+      </ThemeProvider>
+    );
+
+    const link = screen.getByRole('link', { name: 'Pesquisar missionário' });
+    expect(getComputedStyle(link).backgroundColor).toBe(background);
+    expect(getComputedStyle(screen.getByTestId('SearchIcon')).color).toBe(icon);
+  });
+
+  it.each([
+    ['light', 'var(--mui-palette-primary-main)'],
+    ['dark', 'var(--mui-palette-accent-main)'],
+  ] as const)('colors the loading spinner for the %s scheme', async (mode, color) => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider
+        theme={createAppTheme()}
+        defaultMode={mode}
+        storageManager={null}
+        colorSchemeNode={null}
+        forceThemeRerender
+      >
+        <ProfileSearchField />
+      </ThemeProvider>
+    );
+    const link = screen.getByRole('link', { name: 'Pesquisar missionário' });
+    link.addEventListener('click', (event) => event.preventDefault());
+
+    await user.click(link);
+
+    expect(getComputedStyle(link.querySelector('.MuiCircularProgress-root')!).color).toBe(color);
   });
 });
