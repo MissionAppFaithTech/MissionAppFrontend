@@ -5,7 +5,31 @@ import {
   missionaryStep2Schema,
   accessCredentialsSchema,
 } from './register.schema';
-import { EMPTY_FAITH_COMMUNITY, EMPTY_MISSIONARY_AGENCY } from '@/forms/register/options';
+import {
+  EMPTY_FAITH_COMMUNITY,
+  EMPTY_MISSIONARY_AGENCY,
+  SELECT_OTHER,
+} from '@/forms/register/options';
+
+const COMPLETE_CHURCH = {
+  ...EMPTY_FAITH_COMMUNITY,
+  name: 'Igreja Nova',
+  country: 'Brasil',
+  state: 'RJ',
+  city: 'Niterói',
+  churchPhone: '+5521987654321',
+  pastorName: 'Pr. Ana',
+  pastorPhone: '+5521912345678',
+};
+
+function messagesOf(result: {
+  success: boolean;
+  error?: { issues: { path: PropertyKey[]; message: string }[] };
+}) {
+  return Object.fromEntries(
+    (result.error?.issues ?? []).map((issue) => [issue.path.join('.'), issue.message])
+  );
+}
 
 describe('register.schema', () => {
   describe('supporterStep1Schema', () => {
@@ -46,6 +70,40 @@ describe('register.schema', () => {
       });
       expect(invalidEmail.success).toBe(false);
     });
+
+    const supporter = {
+      fullName: 'Apoiador Teste',
+      email: 'apoiador@teste.com',
+      birthDate: '15/05/1990',
+      gender: 'masculino',
+      phone: '+5511987654321',
+      faithCommunity: SELECT_OTHER,
+      communityDetails: EMPTY_FAITH_COMMUNITY,
+    };
+
+    it('asks to complete a new church before moving on', () => {
+      expect(messagesOf(supporterStep1Schema.safeParse(supporter))).toEqual({
+        faithCommunity: 'Complete o cadastro da igreja',
+      });
+    });
+
+    it('accepts a new church with every required detail', () => {
+      expect(
+        supporterStep1Schema.safeParse({ ...supporter, communityDetails: COMPLETE_CHURCH }).success
+      ).toBe(true);
+    });
+
+    it('rejects a phone with no digits', () => {
+      expect(
+        messagesOf(
+          supporterStep1Schema.safeParse({
+            ...supporter,
+            phone: '+',
+            communityDetails: COMPLETE_CHURCH,
+          })
+        )
+      ).toEqual({ phone: 'Informe um telefone válido' });
+    });
   });
 
   describe('missionaryStep1Schema', () => {
@@ -73,6 +131,23 @@ describe('register.schema', () => {
       });
 
       expect(result.success).toBe(false);
+    });
+
+    it('rejects a phone with no digits or an invalid number', () => {
+      const base = {
+        fullName: 'Missionário Teste',
+        email: 'missionario@teste.com',
+        birthDate: '20/10/1985',
+        gender: 'feminino',
+        document: '123.456.789-00',
+      };
+
+      expect(messagesOf(missionaryStep1Schema.safeParse({ ...base, phone: '( ) -' }))).toEqual({
+        phone: 'Informe um telefone válido',
+      });
+      expect(messagesOf(missionaryStep1Schema.safeParse({ ...base, phone: '+55 1' }))).toEqual({
+        phone: 'Informe um telefone válido',
+      });
     });
   });
 
@@ -125,6 +200,30 @@ describe('register.schema', () => {
         missionDescription: 'Atuação no campo',
         faithCommunity: 'community-1',
         communityDetails: EMPTY_FAITH_COMMUNITY,
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('asks to complete a new church chosen by the missionary', () => {
+      const result = missionaryStep2Schema.safeParse({
+        missionaryAgency: 'agency-1',
+        agencyDetails: EMPTY_MISSIONARY_AGENCY,
+        missionDescription: 'Atuação no campo',
+        faithCommunity: SELECT_OTHER,
+        communityDetails: { ...COMPLETE_CHURCH, pastorName: '' },
+      });
+
+      expect(messagesOf(result)).toEqual({ faithCommunity: 'Complete o cadastro da igreja' });
+    });
+
+    it('accepts a new church with every required detail', () => {
+      const result = missionaryStep2Schema.safeParse({
+        missionaryAgency: 'agency-1',
+        agencyDetails: EMPTY_MISSIONARY_AGENCY,
+        missionDescription: 'Atuação no campo',
+        faithCommunity: SELECT_OTHER,
+        communityDetails: COMPLETE_CHURCH,
       });
 
       expect(result.success).toBe(true);
