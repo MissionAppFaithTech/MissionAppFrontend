@@ -47,6 +47,15 @@ describe('CatalogCreateDialog', () => {
     expect(dialog).toHaveClass('MuiDialog-paperFullScreen');
   });
 
+  it('is named by its title only and described by its description, with unique ids', () => {
+    renderDialog();
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAccessibleName('Cadastrar agência missionária');
+    expect(dialog).toHaveAccessibleDescription('Cadastre uma nova agência.');
+    expect(document.querySelectorAll('#agency-title')).toHaveLength(1);
+  });
+
   it('is a centered dialog on larger screens', () => {
     renderDialog();
 
