@@ -6,7 +6,9 @@ import SupporterEditForm from '@/components/profile/SupporterEditForm';
 import { mockProfile } from '@/mocks/profile';
 import { ApiError } from '@/lib/api/client';
 import { changeProfilePicture, removeProfilePicture } from '@/services/profilePicture.service';
+import { checkUsernameAvailability } from '@/services/username.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import type { ProfileData } from '@/types/profile';
 
 const push = vi.fn();
 const refresh = vi.fn();
@@ -215,5 +217,97 @@ describe('SupporterEditForm Component', () => {
 
     await user.click(screen.getByRole('button', { name: /salvar/i }));
     expect(useFeedbackStore.getState().current).toBeNull();
+  });
+  it('starts with empty fields and unchecked contact options for a blank profile', () => {
+    const blank = {
+      ...mockProfile,
+      username: '',
+      displayName: '',
+      roleDescription: '',
+      about: { ...mockProfile.about, currentLocation: '' },
+      contact: undefined,
+    } as ProfileData;
+    renderWithQuery(<SupporterEditForm profile={blank} />);
+
+    expect(screen.getByLabelText(/nome de usuário/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^nome completo/i)).toHaveValue('');
+    expect(screen.getByLabelText(/bio \/ papel/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^e-mail:$/i)).toHaveValue('');
+    expect(
+      screen.getByRole('checkbox', { name: /exibir e-mail no meu perfil/i })
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: /exibir telefone no meu perfil/i })
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: /este número é um número de whatsapp/i })
+    ).not.toBeChecked();
+  });
+
+  it('marks the phone as WhatsApp when the profile only has a WhatsApp number', () => {
+    renderWithQuery(
+      <SupporterEditForm
+        profile={{
+          ...mockProfile,
+          contact: { publicEmail: '', publicPhone: '', whatsappNumber: '+5511987654321' },
+        }}
+      />
+    );
+
+    expect(
+      screen.getByRole('checkbox', { name: /este número é um número de whatsapp/i })
+    ).toBeChecked();
+  });
+
+  it('waits for the username check before saving', async () => {
+    vi.mocked(checkUsernameAvailability)
+      .mockClear()
+      .mockReturnValueOnce(new Promise(() => undefined));
+    const user = userEvent.setup();
+    renderWithQuery(<SupporterEditForm profile={mockProfile} />);
+
+    const username = screen.getByLabelText(/nome de usuário/i);
+    await user.clear(username);
+    await user.type(username, 'nome_novo');
+    // The request never answers, so the check stays pending.
+    await waitFor(() => expect(checkUsernameAvailability).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    expect(screen.getAllByText('Verificando disponibilidade…').length).toBeGreaterThan(0);
+    expect(toast()).toBeNull();
+    expect(username).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('clears the taken error once the username is available and saves it', async () => {
+    vi.mocked(checkUsernameAvailability).mockResolvedValueOnce({
+      available: true,
+      username: 'nome_livre',
+      suggestions: [],
+    });
+    const user = userEvent.setup();
+    renderWithQuery(<SupporterEditForm profile={mockProfile} />);
+
+    const username = screen.getByLabelText(/nome de usuário/i);
+    await user.clear(username);
+    await user.type(username, 'nome_livre');
+    await waitFor(() => expect(username).not.toHaveAttribute('aria-invalid', 'true'));
+    await screen.findAllByText(/disponível/i);
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() =>
+      expect(toast()).toMatchObject({ message: 'Perfil de apoiador atualizado com sucesso!' })
+    );
+  });
+
+  it('"Descartar e voltar" restores the saved values', async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<SupporterEditForm profile={mockProfile} />);
+
+    await user.type(screen.getByLabelText(/bio \/ papel/i), '!');
+    await user.click(screen.getByRole('button', { name: 'Voltar para o perfil' }));
+    await user.click(screen.getByRole('button', { name: 'Descartar e voltar' }));
+
+    expect(screen.getByLabelText(/bio \/ papel/i)).toHaveValue(mockProfile.roleDescription);
+    expect(toast()).toMatchObject({ message: 'Alterações descartadas.', severity: 'info' });
   });
 });

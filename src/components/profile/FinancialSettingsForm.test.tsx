@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import FinancialSettingsForm from './FinancialSettingsForm';
@@ -165,5 +165,79 @@ describe('FinancialSettingsForm Component', () => {
       message: 'Configurações financeiras salvas com sucesso!',
       severity: 'success',
     });
+  });
+  it('starts from the defaults with the bank transfer off and saves an empty bank number', async () => {
+    const user = userEvent.setup();
+    const handleSave = vi.fn();
+    render(<FinancialSettingsForm onSave={handleSave} />);
+
+    expect(
+      screen.getByRole('switch', {
+        name: 'Transferência Bancária (TED / DOC / Mesma Instituição) Desativado',
+      })
+    ).not.toBeChecked();
+    expect(screen.getByLabelText('Chave Pix')).toHaveValue('');
+
+    await user.type(screen.getByLabelText('Chave Pix'), 'eu@email.com');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
+
+    expect(handleSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pix: { enabled: true, key: 'eu@email.com', keyType: 'email' },
+        bankTransfer: expect.objectContaining({ enabled: false, bankNumber: '' }),
+      })
+    );
+  });
+
+  it('marks the bank transfer as incomplete until its data is filled, and off when disabled', async () => {
+    const user = userEvent.setup();
+    render(
+      <FinancialSettingsForm
+        initialData={{
+          ...mockFinancialData,
+          bankTransfer: { ...mockFinancialData.bankTransfer, bankNumber: '', holderName: '' },
+        }}
+      />
+    );
+
+    expect(screen.getByText('Incompleto')).toBeInTheDocument();
+
+    const bankSwitch = screen.getByRole('switch', {
+      name: 'Transferência Bancária (TED / DOC / Mesma Instituição) Ativado',
+    });
+    await user.click(bankSwitch);
+
+    expect(bankSwitch).not.toBeChecked();
+    expect(screen.queryByText('Incompleto')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('switch', {
+        name: 'Transferência Bancária (TED / DOC / Mesma Instituição) Desativado',
+      })
+    ).toBe(bankSwitch);
+  });
+
+  it.each([
+    ['CPF', '000.000.000-00'],
+    ['CNPJ', '00.000.000/0001-00'],
+    ['Telefone / Celular', '+55 (11) 99999-9999'],
+    ['Chave Aleatória', 'Chave aleatória EVP'],
+    ['E-mail', 'exemplo@email.com'],
+  ])('suggests the format of a %s Pix key', async (keyType, placeholder) => {
+    const user = userEvent.setup();
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
+
+    await user.click(screen.getByRole('combobox', { name: 'Tipo de Chave Pix' }));
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: keyType }));
+
+    expect(screen.getByLabelText('Chave Pix')).toHaveAttribute('placeholder', placeholder);
+  });
+
+  it('opens the supporter preview from the button next to the save action', async () => {
+    const user = userEvent.setup();
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
+
+    await user.click(screen.getByRole('button', { name: 'Visualizar Prévia' }));
+
+    expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
   });
 });

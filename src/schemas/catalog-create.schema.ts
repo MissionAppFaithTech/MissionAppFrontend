@@ -22,17 +22,29 @@ function requiredPhone(emptyMessage: string) {
   });
 }
 
+/**
+ * "https://site.org" or "site.org": an address after the scheme with a dot
+ * inside it, or a ".tld" of 2+ letters. Checked without a backtracking regex.
+ */
+export function looksLikeWebsite(value: string): boolean {
+  const scheme = /https?:\/\//i.exec(value);
+  if (
+    scheme &&
+    value
+      .slice(scheme.index + scheme[0].length)
+      .slice(1, -1)
+      .includes('.')
+  ) {
+    return true;
+  }
+  return /\.[a-z]{2}/i.test(value.slice(1));
+}
+
 function optionalWebsite() {
   return z
     .string()
     .trim()
-    .refine(
-      (value) => {
-        if (!value) return true;
-        return /https?:\/\/.+\..+|.+\.[a-z]{2,}/i.test(value);
-      },
-      { message: 'Informe um site válido' }
-    );
+    .refine((value) => !value || looksLikeWebsite(value), { message: 'Informe um site válido' });
 }
 
 export const createMissionaryAgencySchema = z.object({

@@ -73,4 +73,25 @@ describe('publicBackendFetch', () => {
       body: 'Bad gateway',
     });
   });
+
+  it('reads a body without a content type as text', async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(publicBackendFetch('/x')).resolves.toBe('');
+  });
+
+  it('reports a JSON failure without a message by its status', async () => {
+    fetchSpy
+      .mockResolvedValueOnce(json({ errors: [] }, 500))
+      .mockResolvedValueOnce(json(null, 503));
+
+    await expect(publicBackendFetch('/x')).rejects.toMatchObject({
+      status: 500,
+      message: 'Erro na API (500)',
+    });
+    await expect(publicBackendFetch('/x')).rejects.toMatchObject({
+      status: 503,
+      message: 'Erro na API (503)',
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { useSupporterRegisterStore } from './supporterRegisterStore';
 import * as accountService from '@/services/account.service';
 import * as catalogService from '@/services/catalog.service';
@@ -213,5 +213,45 @@ describe('supporterRegisterStore', () => {
     useSupporterRegisterStore.getState().reset();
     expect(useSupporterRegisterStore.getState().step).toBe(1);
     expect(useSupporterRegisterStore.getState().formData).toEqual({});
+  });
+});
+
+describe('supporterRegisterStore draft edits', () => {
+  beforeEach(() => {
+    useSupporterRegisterStore.getState().reset();
+    window.sessionStorage.clear();
+  });
+
+  it('merges partial form data and jumps to a step', () => {
+    const { updateFormData, setStep } = useSupporterRegisterStore.getState();
+
+    updateFormData({ fullName: 'Ana Apoiadora' });
+    updateFormData({ email: 'ana@missao.org' });
+    setStep(2);
+
+    expect(useSupporterRegisterStore.getState()).toMatchObject({
+      step: 2,
+      formData: { fullName: 'Ana Apoiadora', email: 'ana@missao.org' },
+    });
+  });
+});
+
+describe('supporterRegisterStore without a browser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('keeps the draft in memory only during server rendering', async () => {
+    window.sessionStorage.clear();
+    vi.resetModules();
+    vi.stubGlobal('window', undefined);
+    const { useSupporterRegisterStore: serverStore } = await import('./supporterRegisterStore');
+
+    serverStore.getState().updateFormData({ fullName: 'Ana Servidor' });
+
+    expect(serverStore.getState().formData).toMatchObject({ fullName: 'Ana Servidor' });
+    vi.unstubAllGlobals();
+    expect(window.sessionStorage.getItem('missionapp_supporter_register_v1')).toBeNull();
   });
 });

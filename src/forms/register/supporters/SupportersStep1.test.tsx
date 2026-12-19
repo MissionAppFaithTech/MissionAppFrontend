@@ -24,7 +24,7 @@ const setStepErrors = (stepErrors: Record<string, string>) =>
   useSupporterRegisterStore.setState({ stepErrors });
 
 describe('SupportersStep1 component', () => {
-  afterEach(() => setStepErrors({}));
+  afterEach(() => useSupporterRegisterStore.getState().reset());
 
   it('describes a birth date error next to the field and lets the browser fill it', async () => {
     const user = userEvent.setup();
@@ -179,5 +179,88 @@ describe('SupportersStep1 component', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /^nome$/i })).toHaveValue('Igreja Nova');
     expect(screen.getByRole('textbox', { name: /nome do pastor/i })).toBeInTheDocument();
+  });
+
+  it('masks the birth date and moves on with valid personal data and a picked church', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    await user.type(screen.getByRole('textbox', { name: /nome completo/i }), 'Maria da Silva');
+    await user.type(screen.getByRole('textbox', { name: /e-mail/i }), 'maria@igreja.org');
+    const birthDate = screen.getByRole('textbox', { name: /data de nascimento/i });
+    await user.type(birthDate, '01021985');
+    expect(birthDate).toHaveValue('01/02/1985');
+    await user.click(screen.getByRole('radio', { name: /feminino/i }));
+    await user.type(screen.getByLabelText(/^telefone/i), '11987654321');
+    await user.type(screen.getByRole('combobox', { name: /comunidade de fé/i }), 'igreja');
+    await user.click(
+      await screen.findByRole('option', { name: 'Igreja Batista' }, { timeout: 5000 })
+    );
+
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    await waitFor(() => expect(useSupporterRegisterStore.getState().step).toBe(2));
+    expect(useSupporterRegisterStore.getState().formData).toMatchObject({
+      fullName: 'Maria da Silva',
+      email: 'maria@igreja.org',
+      birthDate: '01/02/1985',
+      gender: 'feminino',
+      faithCommunity: 'church-1',
+      faithCommunityName: 'Igreja Batista',
+    });
+  });
+
+  it('clears a picked church', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    const field = screen.getByRole('combobox', { name: /comunidade de fé/i });
+    await user.type(field, 'igreja');
+    await user.click(
+      await screen.findByRole('option', { name: 'Igreja Batista' }, { timeout: 5000 })
+    );
+    await user.click(screen.getByRole('button', { name: 'Limpar' }));
+
+    expect(field).toHaveValue('');
+    await user.tab();
+    expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('keeps a church registered in the modal and drops an empty one on cancel', async () => {
+    const user = userEvent.setup();
+    renderStep();
+    const field = screen.getByRole('combobox', { name: /comunidade de fé/i });
+
+    // Without a typed name the modal opens empty; cancelling it keeps nothing.
+    await user.click(field);
+    await user.click(await screen.findByRole('option', { name: /adicionar comunidade de fé/i }));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('textbox', { name: /^nome$/i })).toHaveValue('');
+    await user.click(within(dialog).getByRole('button', { name: /cancelar/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(field).toHaveValue('');
+
+    await user.type(field, 'Igreja Nova');
+    await user.click(await screen.findByRole('option', { name: /adicionar comunidade de fé/i }));
+    dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^país/i }), 'Brasil');
+    await user.type(within(dialog).getByRole('textbox', { name: /^estado/i }), 'RJ');
+    await user.type(within(dialog).getByRole('textbox', { name: /^cidade/i }), 'Niterói');
+    await user.type(within(dialog).getByRole('textbox', { name: /nome do pastor/i }), 'Pr. Ana');
+    await user.type(
+      within(dialog).getByRole('textbox', { name: /telefone da igreja/i }),
+      '2134567890'
+    );
+    await user.type(
+      within(dialog).getByRole('textbox', { name: /telefone do pastor/i }),
+      '21987654321'
+    );
+    await user.click(within(dialog).getByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(field).toHaveValue('Igreja Nova');
+    expect(
+      screen.getByRole('button', { name: 'Editar cadastro de Igreja Nova' })
+    ).toBeInTheDocument();
   });
 });

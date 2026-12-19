@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
 import NavigationPageContent from './NavigationPageContent';
 import NavigationPage from './page';
 
@@ -213,5 +214,110 @@ describe('NavigationPage route (/explore)', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /navegação & descoberta/i })
     ).toBeInTheDocument();
+  });
+
+  it('opens in the missionary or supporter view for a signed-in user', () => {
+    const { unmount } = render(
+      <NavigationPageContent initialIsAuthenticated initialRole="missionary" />
+    );
+    expect(
+      screen.getByRole('navigation', { name: /navegação móvel do missionário/i })
+    ).toBeInTheDocument();
+    unmount();
+
+    render(<NavigationPageContent initialIsAuthenticated initialRole="supporter" />);
+    expect(
+      screen.getByRole('navigation', { name: /navegação móvel do apoiador/i })
+    ).toBeInTheDocument();
+  });
+
+  it('switches back to the visitor view from a signed-in view', async () => {
+    const user = userEvent.setup();
+    render(<NavigationPageContent initialIsAuthenticated initialRole="missionary" />);
+
+    await user.click(screen.getByRole('button', { name: 'Não Registrado (Visitante)' }));
+
+    expect(
+      screen.getByRole('navigation', { name: /navegação móvel do visitante/i })
+    ).toBeInTheDocument();
+  });
+
+  it('filters by category, announces it and lets the user show every category again', async () => {
+    const user = userEvent.setup();
+    render(<NavigationPageContent />);
+
+    const category = screen.getByRole('button', { name: /ajuda humanitária/i });
+    await user.click(category);
+
+    expect(category).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '1 resultado encontrado em "Ajuda Humanitária"'
+    );
+    expect(screen.getByText('Apoio Emergencial e Refúgio Familiar')).toBeInTheDocument();
+    expect(screen.queryByText('Campanha de Educação & Esperança')).not.toBeInTheDocument();
+
+    await user.click(category);
+    expect(category).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Campanha de Educação & Esperança')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /educação infantil/i }));
+    await user.click(screen.getByRole('button', { name: 'Ver todas' }));
+
+    expect(screen.queryByRole('button', { name: 'Ver todas' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveTextContent(/ em "/);
+  });
+
+  it('combines the type and category filters', async () => {
+    const user = userEvent.setup();
+    render(<NavigationPageContent />);
+
+    await user.click(screen.getByRole('button', { name: 'Campanhas' }));
+    await user.click(screen.getByRole('button', { name: /plantação de igrejas/i }));
+
+    expect(
+      screen.getByText('0 resultados encontrados em "Plantação de Igrejas"')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/nenhuma iniciativa encontrada/i)).toBeInTheDocument();
+  });
+
+  it('renders the selected category and the visitor calls to action in dark mode', async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider theme={createTheme({ palette: { mode: 'dark' } })}>
+        <NavigationPageContent />
+      </ThemeProvider>
+    );
+
+    const category = screen.getByRole('button', { name: /saúde & nutrição/i });
+    await user.click(category);
+
+    expect(category).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '2 resultados encontrados em "Saúde & Nutrição"'
+    );
+    expect(screen.getByRole('link', { name: /criar minha conta/i })).toHaveAttribute(
+      'href',
+      '/select-role'
+    );
+  });
+
+  it('announces a loading state while the page content suspends', async () => {
+    vi.resetModules();
+    vi.doMock('./NavigationPageContent', async () => {
+      const { use } = await import('react');
+      const pending = new Promise<never>(() => {});
+      return {
+        default: function SuspendedContent() {
+          return use(pending);
+        },
+      };
+    });
+    const { default: SuspendedPage } = await import('./page');
+
+    render(<SuspendedPage />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Carregando página de navegação…');
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+    vi.doUnmock('./NavigationPageContent');
   });
 });

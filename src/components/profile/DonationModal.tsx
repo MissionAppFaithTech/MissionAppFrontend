@@ -98,7 +98,6 @@ export default function DonationModal({
   const [copyStatus, setCopyStatus] = useState('');
 
   const handleCopy = async (text: string, label: string) => {
-    if (typeof window === 'undefined') return;
     try {
       await navigator.clipboard.writeText(text);
       const message = `${label} copiado com sucesso!`;
@@ -130,7 +129,7 @@ Conta: ${bankData.conta} (${bankData.tipo})
 Titular: ${bankData.titular}
 CPF/CNPJ: ${bankData.documento}`;
 
-    handleCopy(fullText, 'Dados bancários completos');
+    void handleCopy(fullText, 'Dados bancários completos');
   };
 
   return (

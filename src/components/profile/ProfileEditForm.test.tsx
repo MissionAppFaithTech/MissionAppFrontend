@@ -276,6 +276,75 @@ describe('ProfileEditForm', () => {
       })
     );
   });
+  it('starts with empty public contacts when the profile has none', () => {
+    renderWithQuery(<ProfileEditForm profile={{ ...profile, contact: undefined }} />);
+
+    expect(screen.getByLabelText(/^e-mail:$/i)).toHaveValue('');
+  });
+
+  it('links a missing name error to the name field', async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<ProfileEditForm profile={profile} />);
+
+    const name = screen.getByLabelText(/nome completo/i);
+    await user.clear(name);
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'));
+    expect(name).toHaveAttribute('aria-describedby', 'displayName-helper-text');
+    expect(saveHeader).not.toHaveBeenCalled();
+  });
+
+  it('saves a new username once it is confirmed available', async () => {
+    const user = userEvent.setup();
+    saveHeader.mockResolvedValue(SAVED);
+    renderWithQuery(<ProfileEditForm profile={profile} />);
+
+    const username = screen.getByLabelText(/nome de usuário/i);
+    await user.clear(username);
+    await user.type(username, 'samuel_livre');
+    await waitFor(() =>
+      expect(screen.queryByText('Verificando disponibilidade…')).not.toBeInTheDocument()
+    );
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() =>
+      expect(saveHeader).toHaveBeenCalledWith(
+        expect.objectContaining({ header: { username: 'samuel_livre' } })
+      )
+    );
+  });
+
+  it('shows the API message when its field errors match no input', async () => {
+    const user = userEvent.setup();
+    saveHeader.mockRejectedValue(
+      new ApiError('Algo deu errado no servidor', 422, { unknownField: 'Campo desconhecido.' })
+    );
+    renderWithQuery(<ProfileEditForm profile={profile} />);
+
+    await user.type(screen.getByLabelText(/nome completo/i), '!');
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    const message = await screen.findByText('Algo deu errado no servidor');
+    expect(message.closest('[role="alert"]')).not.toBeNull();
+    expect(screen.queryByText('Campo desconhecido.')).not.toBeInTheDocument();
+  });
+
+  it('falls back to a generic message when the save fails without an error', async () => {
+    const user = userEvent.setup();
+    saveHeader.mockRejectedValue('offline');
+    renderWithQuery(<ProfileEditForm profile={profile} />);
+
+    await user.type(screen.getByLabelText(/nome completo/i), '!');
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    const message = await screen.findByText('Não foi possível salvar o perfil.');
+    expect(message.closest('[role="alert"]')).not.toBeNull();
+    expect(toast()).toMatchObject({
+      message: 'Não foi possível salvar o perfil.',
+      severity: 'error',
+    });
+  });
 });
 
 describe('ProfileEditForm – photo and Voltar', () => {
@@ -485,5 +554,12 @@ describe('buildPayloads – WhatsApp', () => {
     const empty = { ...base, publicPhone: '', allowWhatsappContact: false };
     const { contacts } = buildPayloads({ ...empty, allowWhatsappContact: true }, empty, {});
     expect(contacts).toEqual({});
+  });
+  it('clears an emptied public e-mail with null', () => {
+    const withEmail = { ...base, publicEmail: 'samuel@missao.org' };
+    const { contacts } = buildPayloads({ ...withEmail, publicEmail: '' }, withEmail, {
+      publicEmail: true,
+    });
+    expect(contacts).toEqual({ publicEmail: null });
   });
 });

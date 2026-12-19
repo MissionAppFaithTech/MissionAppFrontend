@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server';
 import { render, screen } from '@testing-library/react';
 import { useColorScheme } from '@mui/material/styles';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,5 +63,15 @@ describe('AppThemeProvider', () => {
     renderProvider();
 
     expect(screen.getByTestId('mui-mode')).toHaveTextContent('light');
+  });
+
+  it('renders on the server without reading the document', () => {
+    resolvedTheme = undefined;
+    vi.stubGlobal('document', undefined);
+    try {
+      expect(renderToString(<AppThemeProvider>conteúdo</AppThemeProvider>)).toContain('conteúdo');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

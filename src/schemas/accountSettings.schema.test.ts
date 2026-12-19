@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import {
   accountClosureSchema,
@@ -148,5 +149,31 @@ describe('accountClosureSchema', () => {
     expect(schema.safeParse({ currentPassword: 'x', confirmation: ' EXCLUIR ' }).success).toBe(
       true
     );
+  });
+});
+
+describe('accountClosureSchema without a confirmation', () => {
+  it('asks the supporter for the confirmation word when it is missing', () => {
+    expect(errorsOf(accountClosureSchema('supporter').safeParse({ currentPassword: 'x' }))).toEqual(
+      { confirmation: 'Digite EXCLUIR para confirmar.' }
+    );
+  });
+});
+
+describe('firstErrors', () => {
+  it('keeps the first message per field and skips issues that are not about a field', () => {
+    const schema = z
+      .object({
+        name: z
+          .string()
+          .min(3, 'Curto demais')
+          .regex(/^[a-z]+$/, 'Só letras'),
+      })
+      .refine(() => false, 'Formulário inválido');
+
+    const result = schema.safeParse({ name: '1' });
+    if (result.success) throw new Error('expected a failed parse');
+
+    expect(firstErrors(result)).toEqual({ name: 'Curto demais' });
   });
 });

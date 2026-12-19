@@ -37,6 +37,15 @@ describe('GET /api/accounts/username-availability', () => {
     expect(mockedFetch).not.toHaveBeenCalled();
   });
 
+  it('returns 422 when the username is missing or too long', async () => {
+    const missing = await GET(
+      new Request('http://localhost:3000/api/accounts/username-availability')
+    );
+    expect(missing.status).toBe(422);
+    expect((await get('a'.repeat(33))).status).toBe(422);
+    expect(mockedFetch).not.toHaveBeenCalled();
+  });
+
   it('normalizes a valid username and returns the backend answer', async () => {
     const answer = { data: { available: true, username: 'valid_user_123', suggestions: [] } };
     mockedFetch.mockResolvedValue(answer);

@@ -110,6 +110,76 @@ describe('auth.service', () => {
         })
       ).rejects.toThrow('Este link expirou');
     });
+
+    it('throws error when the token is unknown', async () => {
+      await expect(
+        resetPassword({
+          token: 'not-a-token',
+          password: 'Password1!',
+          passwordConfirmation: 'Password1!',
+        })
+      ).rejects.toThrow('Link inválido. Solicite uma nova redefinição de senha.');
+    });
+  });
+
+  describe('with the real backend (mocks off)', () => {
+    async function loadRealService() {
+      vi.resetModules();
+      vi.doMock('@/mocks/auth', async (importOriginal) => ({
+        ...(await importOriginal<typeof import('@/mocks/auth')>()),
+        USE_AUTH_MOCKS: false,
+      }));
+      const service = await import('./auth.service');
+      const actions = await import('@/app/actions/auth');
+      return { service, actions };
+    }
+
+    afterEach(() => {
+      vi.doUnmock('@/mocks/auth');
+    });
+
+    it('asks the backend for the reset e-mail and relays its message', async () => {
+      const { service, actions } = await loadRealService();
+      vi.mocked(actions.requestPasswordResetAction).mockResolvedValue({
+        ok: true,
+        data: { message: 'Se o e-mail existir, enviaremos um link.' },
+      });
+
+      await expect(service.requestPasswordReset({ login: 'ana@missao.org' })).resolves.toEqual({
+        found: true,
+        message: 'Se o e-mail existir, enviaremos um link.',
+      });
+      expect(actions.requestPasswordResetAction).toHaveBeenCalledWith({
+        login: 'ana@missao.org',
+      });
+    });
+
+    it('cannot judge a token on the client', async () => {
+      const { service } = await loadRealService();
+
+      expect(service.getResetTokenStatus('any-token')).toBe('unknown');
+      expect(service.getResetTokenStatus(null)).toBe('invalid');
+    });
+
+    it('lets the backend validate the token when resetting the password', async () => {
+      const { service, actions } = await loadRealService();
+      vi.mocked(actions.resetPasswordAction).mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'Link inválido ou expirado.',
+      });
+      const input = {
+        token: 'server-token',
+        password: 'Password1!',
+        passwordConfirmation: 'Password1!',
+      };
+
+      await expect(service.resetPassword(input)).rejects.toMatchObject({
+        status: 400,
+        message: 'Link inválido ou expirado.',
+      });
+      expect(actions.resetPasswordAction).toHaveBeenCalledWith(input);
+    });
   });
 
   describe('listActiveSessions', () => {

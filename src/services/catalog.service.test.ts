@@ -160,6 +160,59 @@ describe('catalog.service', () => {
     expect(payload.pastorPhone).toBeUndefined();
   });
 
+  it('keeps a full website URL and adds the plus sign to a bare international phone', () => {
+    expect(
+      toCreateMissionaryAgencyPayload({
+        name: '  Missão Sul ',
+        address1: 'Rua B, 20',
+        country: 'Brasil',
+        state: 'PR',
+        city: 'Curitiba',
+        zipCode: '80010-000',
+        website: 'http://missaosul.org',
+        phone: '55 (41) 3333-4444',
+      })
+    ).toEqual({
+      name: 'Missão Sul',
+      phoneNumber: '+554133334444',
+      addressLine1: 'Rua B, 20',
+      addressLine2: undefined,
+      city: 'Curitiba',
+      state: 'PR',
+      country: 'Brasil',
+      postalCode: '80010-000',
+      website: 'http://missaosul.org',
+    });
+  });
+
+  it('leaves out fields the form never filled in', () => {
+    const payload = toCreateFaithCommunityPayload({
+      name: 'Igreja Sem Contato',
+      address1: '',
+      country: '',
+      state: '',
+      city: '',
+      zipCode: '',
+      churchPhone: undefined as unknown as string,
+      pastorName: undefined as unknown as string,
+      pastorPhone: '',
+    });
+
+    expect(payload).toEqual({
+      name: 'Igreja Sem Contato',
+      phoneNumber: undefined,
+      pastorName: undefined,
+      pastorPhone: undefined,
+      addressLine1: undefined,
+      addressLine2: undefined,
+      city: undefined,
+      state: undefined,
+      country: undefined,
+      postalCode: undefined,
+      website: undefined,
+    });
+  });
+
   it('creates an agency through the Server Action with the backend payload', async () => {
     vi.mocked(createMissionaryAgencyAction).mockResolvedValue({
       ok: true,
@@ -261,5 +314,41 @@ describe('catalog.service', () => {
       expect.objectContaining({ name: 'Igreja Batista Renovada', city: 'Niterói' })
     );
     expect(invalidateCatalogSearches).toHaveBeenCalledWith('faithCommunities');
+  });
+
+  it('fills the edit form with blanks and +55 when the community has no optional data', async () => {
+    stubFetch(true, 200, async () => ({
+      data: {
+        faithCommunity: {
+          id: 'fc-2',
+          name: null,
+          phoneNumber: null,
+          addressLine1: null,
+          addressLine2: null,
+          city: null,
+          state: null,
+          country: null,
+          postalCode: null,
+          website: null,
+          pastorName: null,
+          pastorPhone: null,
+        },
+      },
+    }));
+
+    await expect(getFaithCommunity('fc 2')).resolves.toEqual({
+      name: '',
+      address1: '',
+      address2: '',
+      city: '',
+      state: '',
+      country: '',
+      zipCode: '',
+      website: '',
+      churchPhone: '+55',
+      pastorName: '',
+      pastorPhone: '+55',
+    });
+    expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/api/faith-communities/fc%202');
   });
 });

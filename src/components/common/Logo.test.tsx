@@ -44,3 +44,28 @@ describe('Logo', () => {
     await expectHref('/');
   });
 });
+
+describe('Logo – variants', () => {
+  it('shows both marks in auto mode so CSS picks the one for the current theme', () => {
+    render(<Logo href="/" />);
+
+    // the dark mark is display:none in the light theme, so it is out of the a11y tree
+    expect(screen.getAllByRole('img', { name: 'Mission App' })).toHaveLength(1);
+    const sources = screen
+      .getAllByRole('img', { name: 'Mission App', hidden: true })
+      .map((img) => decodeURIComponent(img.getAttribute('src') ?? ''));
+    expect(sources).toHaveLength(2);
+    expect(sources.some((src) => src.includes('logo_light'))).toBe(true);
+    expect(sources.some((src) => src.includes('logo_dark'))).toBe(true);
+  });
+
+  it.each([
+    ['dark', 'logo_dark'],
+    ['light', 'logo_light'],
+  ] as const)('shows only the %s mark when the variant is forced', (variant, file) => {
+    render(<Logo href="/" variant={variant} size="sm" />);
+
+    const image = screen.getByRole('img', { name: 'Mission App' });
+    expect(decodeURIComponent(image.getAttribute('src') ?? '')).toContain(file);
+  });
+});

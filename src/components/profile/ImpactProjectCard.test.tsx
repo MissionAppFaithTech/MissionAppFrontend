@@ -171,6 +171,69 @@ describe('ImpactProjectCard Component', () => {
     expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
   });
 
+  it('goes back from the first photo to the last one', async () => {
+    const user = userEvent.setup();
+    render(<ImpactProjectCard project={mockProject} />);
+
+    await user.click(screen.getByRole('button', { name: /foto anterior do carrossel/i }));
+
+    expect(screen.getByText('3 de 3')).toBeInTheDocument();
+  });
+
+  it('uses the uploaded images and the YouTube link when there is no gallery or video', () => {
+    render(
+      <ImpactProjectCard
+        project={{
+          ...mockProject,
+          galleryImages: undefined,
+          images: ['/landing-page/background.png'],
+          videoUrl: '',
+          youtubeUrl: 'https://youtu.be/Bll78RzRaaU',
+        }}
+      />
+    );
+
+    expect(screen.getByText(/fotos do projeto \(1\)/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /foto seguinte do carrossel/i })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTitle(`${mockProject.title} - Vídeo de apresentação`)).toBeInTheDocument();
+  });
+
+  it('shows neither photos nor video when the project has none', () => {
+    render(
+      <ImpactProjectCard
+        project={{ ...mockProject, galleryImages: undefined, videoUrl: undefined }}
+      />
+    );
+
+    expect(screen.queryByText(/fotos do projeto/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByTitle(`${mockProject.title} - Vídeo de apresentação`)
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['PROCESSING', 'A capa está sendo processada.'],
+    ['FAILED', 'Não foi possível processar a capa. Envie outra imagem.'],
+  ] as const)('explains a missing cover that is %s', (coverStatus, text) => {
+    render(<ImpactProjectCard project={{ ...mockProject, imageUrl: '', coverStatus }} />);
+
+    expect(screen.getByRole('img', { name: 'Capa do projeto indisponível' })).toHaveTextContent(
+      text
+    );
+  });
+
+  it('closes the donation modal', async () => {
+    const user = userEvent.setup();
+    render(<ImpactProjectCard project={mockProject} />);
+
+    await user.click(screen.getByRole('button', { name: /ofertar/i }));
+    await user.click(screen.getByRole('button', { name: 'Fechar modal de doação' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   describe('getYouTubeEmbedUrl helper', () => {
     it('correctly extracts youtube video IDs and formats embed URLs', () => {
       expect(getYouTubeEmbedUrl('https://www.youtube.com/watch?v=5dsGWM5XGdg')).toBe(

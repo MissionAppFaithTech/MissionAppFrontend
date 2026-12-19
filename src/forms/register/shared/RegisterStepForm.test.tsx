@@ -66,4 +66,28 @@ describe('RegisterStepForm', () => {
     expect(submit).not.toHaveTextContent(/^$/);
     expect(getComputedStyle(submit).getPropertyValue('--pill-bg').trim()).not.toBe('');
   });
+
+  it('lists only errors with a message and names unknown fields by their key', async () => {
+    const user = userEvent.setup();
+    render(
+      <RegisterStepForm
+        onSubmit={(event) => event.preventDefault()}
+        submitCount={1}
+        errors={{
+          email: { message: 'Informe seu e-mail' },
+          gender: { message: '' },
+          extraField: { message: 'Valor inválido' },
+        }}
+      >
+        <input name="extraField" aria-label="Campo extra" />
+      </RegisterStepForm>
+    );
+
+    const summary = screen.getByRole('alert');
+    expect(summary).toHaveTextContent('Corrija 2 campos para continuar');
+    expect(summary).not.toHaveTextContent(/gênero/i);
+
+    await user.click(screen.getByRole('button', { name: 'extraField: Valor inválido' }));
+    expect(screen.getByRole('textbox', { name: 'Campo extra' })).toHaveFocus();
+  });
 });

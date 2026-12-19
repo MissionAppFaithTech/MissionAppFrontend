@@ -309,6 +309,29 @@ describe('resetPasswordAction', () => {
     ]);
   });
 
+  it('confirms with the default message when the backend sends none', async () => {
+    mockBackend({ 'PATCH /auth/reset-password': () => null });
+
+    await expect(resetPasswordAction(input)).resolves.toEqual({
+      ok: true,
+      data: { message: 'Senha redefinida com sucesso.' },
+    });
+  });
+
+  it('keeps a 422 without field errors as a form-level error', async () => {
+    mockBackend({
+      'PATCH /auth/reset-password': () => {
+        throw backendError(422, { message: 'Link já utilizado', code: 'E_VALIDATION_ERROR' });
+      },
+    });
+
+    await expect(resetPasswordAction(input)).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      fieldErrors: {},
+    });
+  });
+
   it('maps an invalid token error', async () => {
     mockBackend({
       'PATCH /auth/reset-password': () => {

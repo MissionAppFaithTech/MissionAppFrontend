@@ -106,4 +106,40 @@ describe('ImageDropzone', () => {
     expect(screen.getByText('A capa atual ainda está sendo processada.')).toBeInTheDocument();
     expect(screen.queryByText(/arraste e solte/i)).not.toBeInTheDocument();
   });
+
+  it('highlights the box while an image is dragged over it and clears it when it leaves', () => {
+    render(<ImageDropzone inputLabel="Upload de foto" onSelect={vi.fn()} />);
+    const box = screen.getByText(/clique para escolher/i).closest('label')!;
+    const idle = getComputedStyle(box).backgroundColor;
+
+    fireEvent.dragOver(box);
+    const highlighted = getComputedStyle(box).backgroundColor;
+    expect(highlighted).not.toBe(idle);
+
+    fireEvent.dragLeave(box);
+    expect(getComputedStyle(box).backgroundColor).toBe(idle);
+  });
+
+  it('does not highlight the box while disabled', () => {
+    render(<ImageDropzone inputLabel="Upload de foto" onSelect={vi.fn()} disabled />);
+    const box = screen.getByText(/clique para escolher/i).closest('label')!;
+    const idle = getComputedStyle(box).backgroundColor;
+
+    fireEvent.dragOver(box);
+
+    expect(getComputedStyle(box).backgroundColor).toBe(idle);
+    expect(box).toHaveStyle({ cursor: 'not-allowed' });
+  });
+
+  it('ignores a drop or a picker change that carries no file', () => {
+    const onSelect = vi.fn();
+    render(<ImageDropzone inputLabel="Upload de foto" onSelect={onSelect} />);
+
+    fireEvent.drop(screen.getByText(/clique para escolher/i).closest('label')!, {
+      dataTransfer: { files: [] },
+    });
+    fireEvent.change(screen.getByLabelText('Upload de foto'), { target: { files: [] } });
+
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });

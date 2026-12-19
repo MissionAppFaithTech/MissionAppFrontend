@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import ReportKebabMenu from './ReportKebabMenu';
@@ -38,5 +38,29 @@ describe('ReportKebabMenu', () => {
   ] as const)('labels the %s kebab', (type, label) => {
     render(<ReportKebabMenu targetType={type} targetId="x" />);
     expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+  });
+
+  it('closes the menu with Escape and the report modal with its X', async () => {
+    const user = userEvent.setup();
+    render(<ReportKebabMenu targetType="post" targetId="p1" sx={{ ml: 'auto' }} />);
+    const button = screen.getByRole('button', { name: 'Mais opções da postagem' });
+
+    await user.click(button);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(button).not.toHaveAttribute('aria-expanded');
+
+    await user.click(button);
+    await user.click(screen.getByRole('menuitem', { name: 'Denunciar' }));
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('applies a list of styles from the caller to the button', () => {
+    render(<ReportKebabMenu targetType="profile" targetId="x" sx={[{ ml: 1 }, { mr: 2 }]} />);
+    expect(screen.getByRole('button', { name: 'Mais opções do perfil' })).toHaveStyle({
+      marginLeft: '8px',
+      marginRight: '16px',
+    });
   });
 });

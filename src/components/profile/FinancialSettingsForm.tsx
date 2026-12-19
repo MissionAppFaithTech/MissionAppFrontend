@@ -161,12 +161,10 @@ export default function FinancialSettingsForm({
   };
 
   const onSubmit = (data: FinancialSettingsFormData) => {
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('draft_financial_supporter_message');
-      } catch {
-        // Ignore
-      }
+    try {
+      localStorage.removeItem('draft_financial_supporter_message');
+    } catch {
+      // Ignore
     }
     const configToSave: FinancialConfigData = {
       supporterMessage: data.supporterMessage,

@@ -82,6 +82,20 @@ describe('masks and validations utility', () => {
       expect(isValidEmail('a test@example.com')).toBe(false);
       expect(isValidEmail('test@example.com b')).toBe(false);
     });
+
+    it('needs exactly one "@" and a dot inside the domain, not at its edges', () => {
+      expect(isValidEmail('a@b@c.com')).toBe(false);
+      expect(isValidEmail('a@.com')).toBe(false);
+      expect(isValidEmail('a@com.')).toBe(false);
+      expect(isValidEmail('a@b.c')).toBe(true);
+    });
+
+    it('answers fast on long hostile input (no backtracking)', () => {
+      const hostile = `${'a'.repeat(50000)}@${'b.'.repeat(50000)}`;
+      const started = performance.now();
+      isValidEmail(`${hostile} `);
+      expect(performance.now() - started).toBeLessThan(200);
+    });
   });
 
   describe('isValidBirthDate', () => {

@@ -511,3 +511,27 @@ describe('missionaryRegisterStore', () => {
     });
   });
 });
+
+describe('missionaryRegisterStore without a browser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('keeps the draft in memory only during server rendering', async () => {
+    window.sessionStorage.clear();
+    vi.resetModules();
+    vi.stubGlobal('window', undefined);
+    const { useMissionaryRegisterStore: serverStore } = await import('./missionaryRegisterStore');
+
+    serverStore.getState().updateFormData({ fullName: 'Ana Servidor' });
+    serverStore.getState().setStep(2);
+
+    expect(serverStore.getState()).toMatchObject({
+      step: 2,
+      formData: { fullName: 'Ana Servidor' },
+    });
+    vi.unstubAllGlobals();
+    expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});

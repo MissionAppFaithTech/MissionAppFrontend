@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createFaithCommunitySchema, createMissionaryAgencySchema } from './catalog-create.schema';
+import {
+  createFaithCommunitySchema,
+  createMissionaryAgencySchema,
+  looksLikeWebsite,
+} from './catalog-create.schema';
 
 const validAgency = {
   name: 'JOCUM',
@@ -75,6 +79,42 @@ describe('createFaithCommunitySchema', () => {
     if (!result.success) {
       const paths = result.error.issues.map((issue) => issue.path[0]);
       expect(paths).toEqual(expect.arrayContaining(['name', 'city', 'pastorName', 'churchPhone']));
+    }
+  });
+});
+
+describe('looksLikeWebsite', () => {
+  it.each([
+    ['https://igreja.org', true],
+    ['http://a.b', true],
+    ['igreja.com.br', true],
+    ['www.missao.org', true],
+    ['https://localhost', false],
+    ['https://.x', false],
+    ['site', false],
+    ['.org', false],
+    ['abc.x', false],
+  ])('%s → %s', (value, expected) => {
+    expect(looksLikeWebsite(value)).toBe(expected);
+  });
+});
+
+describe('catalog phone fields', () => {
+  it('asks for a phone with enough digits to be a full number', () => {
+    const result = createFaithCommunitySchema.safeParse({
+      ...validChurch,
+      churchPhone: '+55 11 9876',
+      pastorPhone: '+55',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(
+        Object.fromEntries(result.error.issues.map((issue) => [issue.path[0], issue.message]))
+      ).toEqual({
+        churchPhone: 'Informe um telefone válido',
+        pastorPhone: 'Informe o telefone do pastor',
+      });
     }
   });
 });

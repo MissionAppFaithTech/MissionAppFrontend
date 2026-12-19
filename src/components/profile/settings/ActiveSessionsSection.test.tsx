@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithQuery } from '@/test/query';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -232,5 +232,88 @@ describe('ActiveSessionsSection', () => {
     expect(clearUserStores).toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
     expect(useFeedbackStore.getState().current?.message).toMatch(/sessões foram encerradas/i);
+  });
+  it('falls back to the creation date when a session has no start date', async () => {
+    vi.mocked(listActiveSessions).mockResolvedValue([
+      // NOTE: sessions created before the backend sent `startedAt` lack it.
+      {
+        ...sessions[1],
+        startedAt: undefined as unknown as string,
+        createdAt: '2026-10-15T12:00:00.000Z',
+      },
+    ]);
+    renderWithQuery(<ActiveSessionsSection />);
+
+    const [phone] = await screen.findAllByRole('listitem');
+    expect(phone).toHaveTextContent(
+      `Celular · Conectado desde ${formatDate('2026-10-15T12:00:00.000Z')}`
+    );
+  });
+
+  it('uses a generic message when the sessions fail to load without one', async () => {
+    vi.mocked(listActiveSessions).mockRejectedValue('boom');
+    renderWithQuery(<ActiveSessionsSection />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível carregar as sessões'
+    );
+  });
+
+  it.each([
+    ['its message', new Error('Sessões indisponíveis'), 'Sessões indisponíveis'],
+    ['a generic message', 'boom', 'Não foi possível encerrar as sessões'],
+  ])('shows %s when ending every session fails and clears it on retry', async (_, err, text) => {
+    const user = userEvent.setup();
+    vi.mocked(listActiveSessions).mockResolvedValue(sessions);
+    vi.mocked(terminateAllSessions).mockRejectedValue(err);
+    renderWithQuery(<ActiveSessionsSection />);
+    await screen.findByText('Chrome no Windows');
+
+    await user.click(screen.getByRole('button', { name: /encerrar todas as sessões/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /encerrar todas as sessões/i })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: /tentar novamente/i }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(listActiveSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores "Encerrar sessão" pressed while the dialog is closing', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listActiveSessions).mockResolvedValue(sessions);
+    renderWithQuery(<ActiveSessionsSection />);
+
+    await user.click(await screen.findByRole('button', { name: 'Encerrar sessão: Celular' }));
+    const dialog = screen.getByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Encerrar sessão' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await user.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(endSession).not.toHaveBeenCalled();
+  });
+  it('keeps the dialog open on Escape while the session is being ended', async () => {
+    const user = userEvent.setup();
+    let finish: (value: { message: string }) => void = () => undefined;
+    vi.mocked(listActiveSessions).mockResolvedValue(sessions);
+    vi.mocked(endSession).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    renderWithQuery(<ActiveSessionsSection />);
+
+    await user.click(await screen.findByRole('button', { name: 'Encerrar sessão: Celular' }));
+    await user.click(screen.getByRole('button', { name: 'Encerrar sessão' }));
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    finish({ message: 'Sessão encerrada.' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

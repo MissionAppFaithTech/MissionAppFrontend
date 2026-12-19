@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import { colors } from '@/theme/theme';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { colors, darkTokens } from '@/theme/theme';
 import PasswordStrengthIndicator from './PasswordStrengthIndicator';
 
 describe('PasswordStrengthIndicator', () => {
@@ -56,3 +57,20 @@ function hexToRgb(hex: string) {
   const n = Number.parseInt(value, 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 }
+
+describe('PasswordStrengthIndicator – dark mode', () => {
+  it('keeps met and missing rules readable on the dark background', () => {
+    render(
+      <ThemeProvider theme={createTheme({ palette: { mode: 'dark' } })}>
+        <PasswordStrengthIndicator password="Aa1!" />
+      </ThemeProvider>
+    );
+
+    expect(getComputedStyle(screen.getByLabelText(/uma letra maiúscula: atendido/i)).color).toBe(
+      hexToRgb('#4ADE80')
+    );
+    expect(
+      getComputedStyle(screen.getByLabelText(/pelo menos 8 caracteres: faltando/i)).color
+    ).toBe(hexToRgb(darkTokens.textSecondary));
+  });
+});

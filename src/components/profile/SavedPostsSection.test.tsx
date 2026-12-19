@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SavedPostsSection from './SavedPostsSection';
@@ -65,5 +65,69 @@ describe('SavedPostsSection Component', () => {
       message: 'Link copiado para a área de transferência!',
       severity: 'success',
     });
+  });
+  it('counts prayers up and down and shows zero for posts without counts', async () => {
+    const user = userEvent.setup();
+    const base = {
+      authorName: 'Ana',
+      authorUsername: 'ana',
+      createdAt: 'Hoje',
+      type: 'post' as const,
+    };
+    render(
+      <SavedPostsSection
+        posts={[
+          { ...base, id: 'a', content: 'Já orei', prayersCount: 3, hasPrayed: true, likesCount: 2 },
+          { ...base, id: 'b', content: 'Sem contagem' },
+        ]}
+      />
+    );
+
+    const [prayed, empty] = screen.getAllByRole('article');
+    await user.click(within(prayed).getByRole('button', { name: 'Orar · 3' }));
+    expect(within(prayed).getByRole('button', { name: 'Orar · 2' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+
+    expect(within(empty).getByText('0')).toBeInTheDocument();
+    await user.click(within(empty).getByRole('button', { name: 'Orar · 0' }));
+    expect(within(empty).getByRole('button', { name: 'Orar · 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('starts posts saved after the first render from their own prayer state', async () => {
+    const user = userEvent.setup();
+    const base = {
+      authorName: 'Ana',
+      authorUsername: 'ana',
+      createdAt: 'Hoje',
+      type: 'post' as const,
+    };
+    const { rerender } = render(<SavedPostsSection posts={[]} />);
+
+    rerender(
+      <SavedPostsSection
+        posts={[
+          { ...base, id: 'late', content: 'Chegou depois', prayersCount: 4, hasPrayed: true },
+          { ...base, id: 'late-empty', content: 'Sem contagem' },
+        ]}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Orar · 0' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    const late = screen.getByRole('button', { name: 'Orar · 4' });
+    expect(late).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(late);
+    expect(screen.getByRole('button', { name: 'Orar · 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 });

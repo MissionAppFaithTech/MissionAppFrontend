@@ -24,10 +24,8 @@ export function useOtherCatalogEntry() {
 
   const cancel = (isComplete: boolean, setValue: (value: string) => void) => {
     setOpen(false);
-    if (!isComplete) {
-      const previous = previousValueRef.current;
-      setValue(previous === SELECT_OTHER ? '' : previous);
-    }
+    // `selectValue` never stores "other" as the previous value.
+    if (!isComplete) setValue(previousValueRef.current);
   };
 
   return {

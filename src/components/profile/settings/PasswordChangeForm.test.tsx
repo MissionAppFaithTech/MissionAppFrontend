@@ -183,4 +183,21 @@ describe('PasswordChangeForm', () => {
       /Não foi possível carregar o seu e-mail para enviar o link/
     );
   });
+  it.each([
+    ['an error without a message', new Error('')],
+    ['a value that is not an error', 'offline'],
+  ])('uses a generic message when the reset link fails with %s', async (_, failure) => {
+    vi.mocked(requestPasswordReset).mockRejectedValue(failure);
+    const user = userEvent.setup();
+    render(<PasswordChangeForm currentEmail="ana@missao.org" />);
+
+    await user.click(resetLink());
+
+    await waitFor(() =>
+      expect(useFeedbackStore.getState().current).toMatchObject({
+        severity: 'error',
+        message: 'Não foi possível enviar o link de redefinição de senha.',
+      })
+    );
+  });
 });

@@ -409,19 +409,13 @@ function buildPalette(mode: 'light' | 'dark') {
           /* Navy ink: white on #93C5FD was 1.80:1, navy is 9.41:1 */
           contrastText: colors.textPrimary,
         },
-    supporter: isLight
-      ? {
-          main: roleColors.supporter,
-          light: shades.supporterLight,
-          dark: shades.supporterDark,
-          contrastText: roleColors.missionary,
-        }
-      : {
-          main: roleColors.supporter,
-          light: shades.supporterLight,
-          dark: shades.supporterDark,
-          contrastText: roleColors.missionary,
-        },
+    // Same in both modes: the light blue reads on navy and on white.
+    supporter: {
+      main: roleColors.supporter,
+      light: shades.supporterLight,
+      dark: shades.supporterDark,
+      contrastText: roleColors.missionary,
+    },
     mission: {
       main: roleColors.mission,
       light: shades.missionLight,

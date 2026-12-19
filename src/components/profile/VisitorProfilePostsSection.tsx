@@ -29,10 +29,10 @@ export default function VisitorProfilePostsSection({ posts }: VisitorProfilePost
   const notify = useFeedbackStore((s) => s.notify);
 
   const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
-      notify('Link copiado para a área de transferência!');
-    }
+    navigator.clipboard.writeText(window.location.href).then(
+      () => notify('Link copiado para a área de transferência!'),
+      () => notify('Não foi possível copiar o link. Copie pela barra de endereço.', 'error')
+    );
   };
 
   if (!posts || posts.length === 0) {

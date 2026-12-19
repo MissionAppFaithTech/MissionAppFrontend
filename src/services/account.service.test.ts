@@ -18,6 +18,8 @@ describe('account.service', () => {
   it('maps UI gender to API gender', () => {
     expect(toApiGender('feminino')).toBe('FEMALE');
     expect(toApiGender('masculino')).toBe('MALE');
+    expect(() => toApiGender('')).toThrow('Selecione o gênero');
+    expect(() => toApiGender(undefined)).toThrow('Selecione o gênero');
   });
 
   it('normalizes phone to E.164', () => {

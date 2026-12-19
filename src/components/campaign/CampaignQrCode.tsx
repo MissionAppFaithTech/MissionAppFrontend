@@ -34,8 +34,8 @@ export default function CampaignQrCode({ campaign }: CampaignQrCodeProps) {
   const paper = theme.palette.common.white;
 
   const download = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    // The hidden canvas renders together with this button, so the ref is always set here.
+    const canvas = canvasRef.current as HTMLCanvasElement;
     const link = document.createElement('a');
     link.href = canvas.toDataURL('image/png');
     link.download = `qr-code-${campaign.id}.png`;

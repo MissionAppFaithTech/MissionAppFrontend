@@ -221,9 +221,11 @@ describe('AccessCredentialsStep component', () => {
     const summary = await screen.findByRole('alert');
     await waitFor(() => expect(summary).toHaveFocus());
     expect(summary).toHaveTextContent('Nome de usuário: Este nome de usuário já está em uso');
-    expect(screen.getByRole('textbox', { name: /nome de usuário/i })).toHaveAttribute(
-      'aria-invalid',
-      'true'
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /nome de usuário/i })).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
     );
   });
 
@@ -252,5 +254,80 @@ describe('AccessCredentialsStep component', () => {
       'aria-pressed',
       'false'
     );
+  });
+
+  it('fills the username with a suggestion when the typed one is taken', async () => {
+    const user = userEvent.setup();
+    mockedCheck.mockImplementation(async (username: string) =>
+      username === 'allanna'
+        ? { available: false, username, suggestions: ['allanna1'] }
+        : { available: true, username, suggestions: [] }
+    );
+
+    renderWithQuery(<AccessCredentialsStep onSubmit={vi.fn()} onBack={vi.fn()} />);
+    await user.type(screen.getByLabelText(/nome de usuário/i), 'allanna');
+    await user.click(await screen.findByRole('button', { name: /usar nome de usuário allanna1/i }));
+
+    expect(screen.getByRole('textbox', { name: /nome de usuário/i })).toHaveValue('allanna1');
+    await waitFor(() =>
+      expect(screen.queryByText(/este nome de usuário já está em uso/i)).not.toBeInTheDocument()
+    );
+  });
+
+  it('does not submit while the username is taken', async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    mockedCheck.mockResolvedValue({ available: false, username: 'allanna', suggestions: [] });
+
+    renderWithQuery(<AccessCredentialsStep onSubmit={handleSubmit} onBack={vi.fn()} />);
+    await user.type(screen.getByLabelText(/nome de usuário/i), 'allanna');
+    await waitFor(() =>
+      expect(screen.getAllByText(/este nome de usuário já está em uso/i)).toHaveLength(2)
+    );
+    await user.type(screen.getByLabelText(/^senha/i), 'SenhaForte@123');
+    await user.type(screen.getByLabelText(/confirmar senha/i), 'SenhaForte@123');
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /nome de usuário/i })).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
+    );
+    expect(screen.getAllByText(/este nome de usuário já está em uso/i).length).toBeGreaterThan(0);
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it('shows a generic message when the submission fails without an error object', async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn().mockRejectedValue('offline');
+
+    renderWithQuery(<AccessCredentialsStep onSubmit={handleSubmit} onBack={vi.fn()} />);
+    await user.type(screen.getByLabelText(/nome de usuário/i), 'ana_souza');
+    await user.type(screen.getByLabelText(/^senha/i), 'SenhaForte@123');
+    await user.type(screen.getByLabelText(/confirmar senha/i), 'SenhaForte@123');
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    expect(await screen.findByText('Não foi possível concluir o cadastro')).toBeInTheDocument();
+  });
+
+  it('shows and hides each password on demand', async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<AccessCredentialsStep onSubmit={vi.fn()} onBack={vi.fn()} />);
+
+    const showPassword = screen.getByRole('button', { name: 'Mostrar senha' });
+    await user.click(showPassword);
+    expect(showPassword).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText(/^senha/i)).toHaveAttribute('type', 'text');
+
+    const showConfirmation = screen.getByRole('button', {
+      name: 'Mostrar confirmação de senha',
+    });
+    await user.click(showConfirmation);
+    expect(showConfirmation).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText(/confirmar senha/i)).toHaveAttribute('type', 'text');
+
+    await user.click(showPassword);
+    expect(screen.getByLabelText(/^senha/i)).toHaveAttribute('type', 'password');
   });
 });

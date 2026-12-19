@@ -76,4 +76,12 @@ describe('VisitorProfileView component', () => {
     await user.click(screen.getByRole('tab', { name: /sobre/i }));
     expect(screen.queryByText('Dados de exemplo')).not.toBeInTheDocument();
   });
+  it('shows the empty campaign state when the missionary has no campaign', async () => {
+    const user = userEvent.setup();
+    render(<VisitorProfileView profile={mockProfile} posts={mockSavedPosts} campaign={null} />);
+
+    await user.click(screen.getByRole('tab', { name: /campanha/i }));
+
+    expect(screen.getByText(/nenhuma campanha ativa no momento/i)).toBeInTheDocument();
+  });
 });

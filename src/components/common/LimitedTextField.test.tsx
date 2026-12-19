@@ -79,3 +79,30 @@ describe('LimitedTextField – highlight and descriptions', () => {
     );
   });
 });
+
+describe('LimitedTextField – caller styles', () => {
+  it('applies a single sx object from the caller', () => {
+    const { container } = render(
+      <LimitedTextField id="city" label="Cidade" value="" maxLength={5} sx={{ mt: 2 }} />
+    );
+
+    expect(container.querySelector('.MuiTextField-root')).toHaveStyle({ marginTop: '16px' });
+  });
+
+  it('applies every entry of an sx array from the caller', () => {
+    const { container } = render(
+      <LimitedTextField
+        id="city"
+        label="Cidade"
+        value=""
+        maxLength={5}
+        sx={[{ mt: 2 }, { mb: 1 }]}
+      />
+    );
+
+    expect(container.querySelector('.MuiTextField-root')).toHaveStyle({
+      marginTop: '16px',
+      marginBottom: '8px',
+    });
+  });
+});

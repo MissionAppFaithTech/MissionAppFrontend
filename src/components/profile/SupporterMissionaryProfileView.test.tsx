@@ -1,12 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import SupporterMissionaryProfileView, {
   MissionaryAboutSection,
 } from './SupporterMissionaryProfileView';
 import { mockCampaign } from '@/mocks/campaign';
 import { mockProfile, mockSavedPosts } from '@/mocks/profile';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import type { SavedPost } from '@/types/profile';
 
 describe('SupporterMissionaryProfileView Component', () => {
   beforeEach(() => {
@@ -146,5 +147,171 @@ describe('SupporterMissionaryProfileView Component', () => {
 
     rerender(<MissionaryAboutSection data={{ ...about, prayerRequests: '' }} />);
     expect(screen.getAllByRole('separator')).toHaveLength(3);
+  });
+  it('lists the missionary details even when only the faith community is filled', () => {
+    render(
+      <MissionaryAboutSection
+        data={{
+          introduction: '',
+          originLocation: '',
+          currentLocation: '',
+          missionaryAgency: '',
+          faithCommunity: 'Igreja Batista Central',
+          prayerRequests: '',
+          lifeVerse: '',
+        }}
+      />
+    );
+
+    expect(screen.getByText('Comunidade de fé:')).toBeInTheDocument();
+    expect(screen.getByText('Igreja Batista Central')).toBeInTheDocument();
+    expect(screen.queryByText('Local de origem:')).not.toBeInTheDocument();
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
+
+  it('shows the empty campaign state when the missionary has no campaign', async () => {
+    const user = userEvent.setup();
+    render(
+      <SupporterMissionaryProfileView
+        profile={mockProfile}
+        posts={mockSavedPosts}
+        campaign={null}
+      />
+    );
+
+    await user.click(screen.getByRole('tab', { name: /campanha/i }));
+
+    expect(screen.getByText(/nenhuma campanha ativa no momento/i)).toBeInTheDocument();
+  });
+
+  it('says so when the missionary has not published any post', async () => {
+    const user = userEvent.setup();
+    render(<SupporterMissionaryProfileView profile={mockProfile} posts={[]} />);
+
+    await user.click(screen.getByRole('tab', { name: /postagens/i }));
+
+    expect(
+      screen.getByText('Nenhuma postagem publicada por este missionário ainda.')
+    ).toBeInTheDocument();
+  });
+
+  it('labels every post type and counts likes and prayers toggled by the supporter', async () => {
+    const user = userEvent.setup();
+    const author = { authorName: mockProfile.displayName, authorUsername: mockProfile.username };
+    const posts: SavedPost[] = [
+      { ...author, id: 'p1', createdAt: 'Hoje', type: 'campaign', content: 'Campanha nova' },
+      { ...author, id: 'p2', createdAt: 'Ontem', type: 'post', content: 'Atualização da semana' },
+      {
+        ...author,
+        id: 'p3',
+        createdAt: 'Ontem',
+        type: 'prayer',
+        content: 'Orem por nós',
+        likesCount: 3,
+        prayersCount: 5,
+        hasPrayed: true,
+      },
+    ];
+    render(<SupporterMissionaryProfileView profile={mockProfile} posts={posts} />);
+
+    await user.click(screen.getByRole('tab', { name: /postagens/i }));
+
+    expect(screen.getByText('CAMPANHA')).toBeInTheDocument();
+    expect(screen.getByText('ATUALIZAÇÃO')).toBeInTheDocument();
+    expect(screen.getByText('ORAÇÃO')).toBeInTheDocument();
+
+    const [campaignPost] = screen.getAllByRole('article');
+    const likeButton = within(campaignPost).getByRole('button', { name: 'Curtir postagem' });
+    await user.click(likeButton);
+    expect(
+      within(campaignPost).getByRole('button', { name: 'Descurtir postagem' })
+    ).toBeInTheDocument();
+    expect(within(campaignPost).getByText('1')).toBeInTheDocument();
+
+    await user.click(within(campaignPost).getByRole('button', { name: 'Descurtir postagem' }));
+    expect(within(campaignPost).getByText('0')).toBeInTheDocument();
+
+    const prayed = screen.getByRole('button', { name: 'Orar · 5' });
+    expect(prayed).toHaveAttribute('aria-pressed', 'true');
+    await user.click(prayed);
+    expect(screen.getByRole('button', { name: 'Orar · 4' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+
+    await user.click(within(campaignPost).getByRole('button', { name: 'Orar · 0' }));
+    expect(within(campaignPost).getByRole('button', { name: 'Orar · 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('starts the prayer count at zero for posts that arrive after the first render', async () => {
+    const user = userEvent.setup();
+    const author = { authorName: mockProfile.displayName, authorUsername: mockProfile.username };
+    const { rerender } = render(
+      <SupporterMissionaryProfileView profile={mockProfile} posts={[]} />
+    );
+
+    rerender(
+      <SupporterMissionaryProfileView
+        profile={mockProfile}
+        posts={[
+          {
+            ...author,
+            id: 'late',
+            createdAt: 'Agora',
+            type: 'prayer',
+            content: 'Chegou depois',
+            prayersCount: 7,
+            hasPrayed: true,
+          },
+          {
+            ...author,
+            id: 'late-empty',
+            createdAt: 'Agora',
+            type: 'post',
+            content: 'Sem contagem',
+          },
+        ]}
+      />
+    );
+    await user.click(screen.getByRole('tab', { name: /postagens/i }));
+
+    expect(screen.getByRole('button', { name: 'Orar · 0' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    const prayer = screen.getByRole('button', { name: 'Orar · 7' });
+    expect(prayer).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(prayer);
+    expect(screen.getByRole('button', { name: 'Orar · 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('announces whether the post link was copied when sharing', async () => {
+    const user = userEvent.setup();
+    render(<SupporterMissionaryProfileView profile={mockProfile} posts={mockSavedPosts} />);
+    await user.click(screen.getByRole('tab', { name: /postagens/i }));
+
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    await user.click(screen.getAllByRole('button', { name: 'Compartilhar postagem' })[0]);
+
+    expect(writeText).toHaveBeenCalledWith(window.location.href);
+    expect(useFeedbackStore.getState().current).toMatchObject({
+      message: 'Link copiado para a área de transferência!',
+      severity: 'success',
+    });
+
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    await user.click(screen.getAllByRole('button', { name: 'Compartilhar postagem' })[0]);
+
+    expect(useFeedbackStore.getState().current).toMatchObject({
+      message: 'Não foi possível copiar o link. Copie o endereço da barra do navegador.',
+      severity: 'error',
+    });
   });
 });

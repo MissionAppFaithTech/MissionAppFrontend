@@ -9,3 +9,6 @@ coverage
 *.min.js
 .agents/skills
 .claude/skills
+.scannerwork
+.claude/worktrees
+.sonar-cache

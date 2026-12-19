@@ -171,4 +171,24 @@ describe('catalog actions', () => {
     );
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
+
+  it('rejects invalid faith community data before calling the backend', async () => {
+    const id = '019a0000-0000-7000-9000-00000000c001';
+
+    await expect(updateFaithCommunityAction(id, { name: '' })).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Dados da igreja inválidos',
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
+  it('needs a session to update a faith community', async () => {
+    setSession();
+
+    await expect(
+      updateFaithCommunityAction('019a0000-0000-7000-9000-00000000c001', { name: 'Igreja' })
+    ).resolves.toMatchObject({ ok: false, status: 401 });
+    expect(cacheMock.updateTag).not.toHaveBeenCalled();
+  });
 });

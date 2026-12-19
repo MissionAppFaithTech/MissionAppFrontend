@@ -10,9 +10,10 @@ import ReportDialog, {
 } from './ReportDialog';
 
 const push = vi.fn();
+let pathname: string | null = '/user/maria';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
-  usePathname: () => '/user/maria',
+  usePathname: () => pathname,
 }));
 const submitReport = vi.fn();
 vi.mock('@/services/report.service', () => ({
@@ -27,6 +28,7 @@ function setup(targetType: 'profile' | 'project' | 'post' = 'profile') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  pathname = '/user/maria';
   useFeedbackStore.setState({ current: null });
 });
 
@@ -143,5 +145,46 @@ describe('ReportDialog', () => {
     const { user, onClose } = setup();
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('sends visitors to the login with the home page as "next" when there is no path', async () => {
+    pathname = null;
+    submitReport.mockRejectedValue(new ApiError('no', 401));
+    const { user } = setup();
+    await user.click(screen.getByRole('radio', { name: 'Assédio ou bullying' }));
+    await user.click(screen.getByRole('button', { name: 'DENUNCIAR' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/login?next=%2F'));
+  });
+
+  it('cannot be dismissed with Escape while the report is being sent', async () => {
+    submitReport.mockImplementation(() => new Promise(() => {}));
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('radio', { name: 'Assédio ou bullying' }));
+    await user.click(screen.getByRole('button', { name: 'DENUNCIAR' }));
+    // The pressed button is now disabled; Escape is pressed from within the dialog.
+    act(() => screen.getByRole('dialog').focus());
+
+    await user.keyboard('{Escape}');
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeDisabled();
+  });
+
+  it('starts blank again when reopened after closing', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ReportDialog open targetType="profile" targetId="t1" onClose={onClose} />
+    );
+    await user.click(screen.getByRole('radio', { name: 'Outro' }));
+    await user.type(screen.getByLabelText(/Escreva a razão da Denúncia/), 'motivo');
+
+    rerender(<ReportDialog open={false} targetType="profile" targetId="t1" onClose={onClose} />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    rerender(<ReportDialog open targetType="profile" targetId="t1" onClose={onClose} />);
+
+    expect(screen.getByRole('radio', { name: 'Outro' })).not.toBeChecked();
+    expect(screen.queryByLabelText(/Escreva a razão da Denúncia/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'DENUNCIAR' })).toBeDisabled();
   });
 });

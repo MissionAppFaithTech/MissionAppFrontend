@@ -46,13 +46,8 @@ export default function ProfileNavigation({ role }: ProfileNavigationProps) {
   const profileSections = isSupporterRoute ? supporterSections : missionarySections;
   const isProfileSectionRoute = profileSections.some(({ href }) => href === pathname);
 
+  // NOTE: a missing pathname matches no section either.
   if (!isProfileSectionRoute) {
-    return null;
-  }
-
-  const activePath = pathname;
-
-  if (!activePath) {
     return null;
   }
 
@@ -72,7 +67,7 @@ export default function ProfileNavigation({ role }: ProfileNavigationProps) {
       }}
     >
       <Tabs
-        value={activePath}
+        value={pathname}
         variant={isSupporterRoute ? 'fullWidth' : 'scrollable'}
         scrollButtons={false}
         aria-label="Seções do perfil"
@@ -112,7 +107,7 @@ export default function ProfileNavigation({ role }: ProfileNavigationProps) {
                   {label}
                 </Box>
                 <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
-                  {mobileLabel || label}
+                  {mobileLabel}
                 </Box>
               </span>
             }

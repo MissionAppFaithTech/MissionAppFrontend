@@ -67,6 +67,10 @@ export default function CatalogCreateDialog({
       }}
     >
       <DialogTitle
+        // DialogTitle takes the dialog's `aria-labelledby` as its own id by
+        // default: give it another, so the id stays unique on the inner h2
+        // and the dialog is named by its title only.
+        id={`${titleId}-header`}
         component="div"
         sx={{
           display: 'flex',

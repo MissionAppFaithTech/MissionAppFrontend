@@ -47,7 +47,8 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
 
   const password = watch('password');
 
-  if (tokenStatus === 'invalid') {
+  // `getResetTokenStatus` already calls a missing token invalid; `!token` narrows it for TS.
+  if (tokenStatus === 'invalid' || !token) {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
         <Typography component="h2" variant="body1" sx={{ fontWeight: 600 }}>
@@ -128,11 +129,6 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
 
   const onSubmit = async (values: ResetPasswordFormData) => {
     setFormError(null);
-
-    if (!token) {
-      setFormError('Token de recuperação não informado');
-      return;
-    }
 
     try {
       await resetPassword({
