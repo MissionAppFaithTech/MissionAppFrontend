@@ -24,4 +24,20 @@ describe('AudienceCard', () => {
     expect(icons[0]).toHaveAttribute('src', expect.stringContaining('your-space'));
     expect(icons[0]).toHaveAttribute('alt', '');
   });
+
+  it('wraps the content in a card with its header, without an icon when none is given', () => {
+    render(
+      <AudienceCard
+        label="Para Igrejas"
+        title="Se você lidera uma igreja"
+        benefit="Mobilize a congregação."
+        accentColor="connection.main"
+        header={<p>Cabeçalho do público</p>}
+      />
+    );
+
+    expect(screen.getByRole('heading', { level: 3, name: 'Para Igrejas' })).toBeVisible();
+    expect(screen.getByText('Cabeçalho do público')).toBeVisible();
+    expect(document.querySelectorAll('img')).toHaveLength(0);
+  });
 });

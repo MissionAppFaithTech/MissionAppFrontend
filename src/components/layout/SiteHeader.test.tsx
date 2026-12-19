@@ -1,13 +1,51 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { renderInColorScheme } from '@/test/colorScheme';
 import SiteHeader from './SiteHeader';
+
+type ObserverCallback = (entries: Partial<IntersectionObserverEntry>[]) => void;
+
+/**
+ * Captures every IntersectionObserver (links prefetch with one too), so a test can find
+ * the one watching the page sections and report which of them are on screen.
+ */
+function captureObservers() {
+  const observers: { callback: ObserverCallback; observed: Element[] }[] = [];
+  class CapturingObserver {
+    observed: Element[] = [];
+    constructor(callback: ObserverCallback) {
+      observers.push({ callback, observed: this.observed });
+    }
+    observe = (element: Element) => this.observed.push(element);
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+  vi.stubGlobal('IntersectionObserver', CapturingObserver);
+  return {
+    watching: (element: Element) => observers.find(({ observed }) => observed.includes(element)),
+  };
+}
+
+function addSection(id: string) {
+  const section = document.createElement('section');
+  section.id = id;
+  section.scrollIntoView = vi.fn();
+  document.body.appendChild(section);
+  return section;
+}
 
 function setScrollTop(value: number) {
   Object.defineProperty(window, 'scrollY', { configurable: true, value });
 }
 
 describe('SiteHeader', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.querySelectorAll('body > section').forEach((section) => section.remove());
+  });
+
   it('renders landing navigation and auth actions without a theme toggle', () => {
     render(<SiteHeader />);
 
@@ -115,5 +153,110 @@ describe('SiteHeader', () => {
     await waitFor(() => expect(section).toHaveFocus());
     expect(section).toHaveAttribute('tabindex', '-1');
     section.remove();
+  });
+
+  it('follows the section most in view as the page scrolls', () => {
+    const { watching } = captureObservers();
+    const vision = addSection('objetivo');
+    const campaign = addSection('campanha');
+    render(<SiteHeader />);
+
+    const sectionObserver = watching(vision);
+    expect(sectionObserver?.observed).toEqual([vision, campaign]);
+    const report = (entries: Partial<IntersectionObserverEntry>[]) =>
+      sectionObserver?.callback(entries);
+
+    act(() =>
+      report([
+        { target: vision, isIntersecting: true, intersectionRatio: 0.25 },
+        { target: campaign, isIntersecting: true, intersectionRatio: 0.5 },
+      ])
+    );
+    for (const link of screen.getAllByRole('link', { name: 'Campanha' })) {
+      expect(link).toHaveAttribute('aria-current', 'location');
+    }
+
+    // Nothing in view keeps the last current section.
+    act(() => report([{ target: vision, isIntersecting: false, intersectionRatio: 0 }]));
+    for (const link of screen.getAllByRole('link', { name: 'Campanha' })) {
+      expect(link).toHaveAttribute('aria-current', 'location');
+    }
+  });
+
+  it('"Início" scrolls back to the top and closes the mobile menu', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(<SiteHeader />);
+
+    const toggle = screen.getByRole('button', { name: 'Abrir menu' });
+    await user.click(toggle);
+    const mobileNav = screen.getByRole('navigation', { name: 'Navegação mobile' });
+    await user.click(within(mobileNav).getByRole('link', { name: 'Início' }));
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '/');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    pushState.mockRestore();
+  });
+
+  it('leaves other links to the router: another page, or a section not on this page', async () => {
+    const user = userEvent.setup();
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(<SiteHeader />);
+    const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
+
+    const churches = within(nav).getByRole('link', { name: 'Para Igrejas' });
+    expect(churches).toHaveAttribute('href', '/bring-mission-app-to-your-church');
+    await user.click(churches);
+    // No section with id "campanha" here (e.g. on another page): the link navigates.
+    await user.click(within(nav).getByRole('link', { name: 'Campanha' }));
+
+    expect(pushState).not.toHaveBeenCalledWith(null, '', '#campanha');
+    expect(pushState).not.toHaveBeenCalledWith(null, '', '/');
+    pushState.mockRestore();
+  });
+
+  it('uses the large logo on desktop and keeps the menu closed there', () => {
+    vi.mocked(window.matchMedia).mockImplementation(
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as unknown as MediaQueryList
+    );
+    try {
+      renderInColorScheme(<SiteHeader />, 'dark');
+
+      expect(screen.getByRole('navigation', { name: 'Navegação principal' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.mocked(window.matchMedia).mockImplementation(
+        (query: string) =>
+          ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          }) as unknown as MediaQueryList
+      );
+    }
+  });
+
+  it('server-renders a transparent (not scrolled) bar', () => {
+    const html = renderToString(<SiteHeader />);
+
+    expect(html).toContain('background-color:transparent');
   });
 });
