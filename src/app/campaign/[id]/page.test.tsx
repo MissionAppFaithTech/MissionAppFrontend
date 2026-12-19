@@ -24,4 +24,19 @@ describe('Dedicated Campaign Page (/campaign/[id])', () => {
     expect(metadata.description).toBe(mockCampaign.subtitle);
     expect((metadata.openGraph as Record<string, unknown>)?.type).toBe('article');
   });
+
+  it('falls back to the app banner in the share card when the campaign has no banner', async () => {
+    const bannerUrl = mockCampaign.bannerUrl;
+    mockCampaign.bannerUrl = '';
+    try {
+      const metadata = await generateMetadata({ params: Promise.resolve({ id: 'sem-banner' }) });
+
+      expect(metadata.openGraph?.images).toEqual([
+        expect.objectContaining({ url: '/landing-page/landing-page.png' }),
+      ]);
+      expect(metadata.alternates?.canonical).toBe('/campaign/sem-banner');
+    } finally {
+      mockCampaign.bannerUrl = bannerUrl;
+    }
+  });
 });

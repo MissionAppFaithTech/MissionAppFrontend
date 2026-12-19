@@ -82,4 +82,18 @@ describe('ProfileSobreEditContent', () => {
     });
     expect(saveAbout).not.toHaveBeenCalled();
   });
+
+  it('says there is nothing to save when the form was not changed', async () => {
+    const user = userEvent.setup();
+    renderContent();
+
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/profile/about'));
+    expect(saveAbout).not.toHaveBeenCalled();
+    expect(useFeedbackStore.getState().current).toMatchObject({
+      message: 'Nenhuma alteração para salvar.',
+      severity: 'info',
+    });
+  });
 });
