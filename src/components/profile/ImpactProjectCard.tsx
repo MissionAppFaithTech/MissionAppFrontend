@@ -63,16 +63,13 @@ export default function ImpactProjectCard({
   const galleryPhotos = project.galleryImages ?? project.images ?? [];
   const youtubeEmbedUrl = getVideoEmbedUrl(project.videoUrl || project.youtubeUrl);
 
+  // NOTE: the arrows that call these only render with two or more photos.
   const handleNextSlide = () => {
-    if (galleryPhotos.length > 0) {
-      setCarouselIndex((prev) => (prev + 1) % galleryPhotos.length);
-    }
+    setCarouselIndex((prev) => (prev + 1) % galleryPhotos.length);
   };
 
   const handlePrevSlide = () => {
-    if (galleryPhotos.length > 0) {
-      setCarouselIndex((prev) => (prev - 1 + galleryPhotos.length) % galleryPhotos.length);
-    }
+    setCarouselIndex((prev) => (prev - 1 + galleryPhotos.length) % galleryPhotos.length);
   };
 
   return (
