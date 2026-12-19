@@ -63,7 +63,7 @@ type IssuedMockToken = {
 /** Emite token mock com expiração (padrão: 60 min). */
 export function issueMockResetToken(ttlMs = RESET_PASSWORD_TOKEN_TTL_MS): IssuedMockToken {
   const expiresAt = Date.now() + ttlMs;
-  const token = `mock.${expiresAt}.${Math.random().toString(36).slice(2, 10)}`;
+  const token = `mock.${expiresAt}.${crypto.randomUUID().slice(0, 8)}`;
   return { token, expiresAt };
 }
 

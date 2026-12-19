@@ -3,7 +3,8 @@ import { accessDecision, homePathForRole } from '@/lib/auth/rbac';
 
 export { homePathForRole };
 
-const URL_BASE = 'http://missionapp.local';
+/** Placeholder origin to resolve relative paths; never requested. */
+const URL_BASE = 'https://missionapp.local';
 
 /** Backslashes and control characters are normalised away by URL parsers ("/\t/evil.com" → "//evil.com"). */
 const UNSAFE_PATH_CHARS = /[\\\u0000-\u001f\u007f]/;

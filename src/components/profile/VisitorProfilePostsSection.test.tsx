@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import VisitorProfilePostsSection from './VisitorProfilePostsSection';
@@ -48,9 +48,30 @@ describe('VisitorProfilePostsSection Component', () => {
     await user.click(shareButtons[0]);
 
     expect(writeTextMock).toHaveBeenCalledWith(window.location.href);
-    expect(useFeedbackStore.getState().current).toMatchObject({
-      message: 'Link copiado para a área de transferência!',
-      severity: 'success',
+    await waitFor(() =>
+      expect(useFeedbackStore.getState().current).toMatchObject({
+        message: 'Link copiado para a área de transferência!',
+        severity: 'success',
+      })
+    );
+  });
+
+  it('says so when the browser refuses to copy the link', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+      writable: true,
     });
+
+    render(<VisitorProfilePostsSection posts={mockSavedPosts} />);
+    await user.click(screen.getAllByRole('button', { name: /compartilhar/i })[0]);
+
+    await waitFor(() =>
+      expect(useFeedbackStore.getState().current).toMatchObject({
+        message: 'Não foi possível copiar o link. Copie pela barra de endereço.',
+        severity: 'error',
+      })
+    );
   });
 });
