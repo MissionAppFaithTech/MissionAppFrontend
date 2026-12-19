@@ -63,7 +63,9 @@ describe('ResetPasswordForm', () => {
     render(<ResetPasswordForm token="expired-token" />);
 
     expect(screen.getByText('Link expirado')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/expirou \(validade máxima de 60 minutos\)/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /expirou \(validade máxima de 60 minutos\)/
+    );
     expect(screen.getByRole('link', { name: 'Solicitar novo link' })).toHaveAttribute(
       'href',
       '/forgot-password'
