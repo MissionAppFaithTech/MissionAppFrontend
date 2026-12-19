@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   A11Y_PRE_PAINT_SCRIPT,
   A11Y_STORAGE_KEY,
@@ -98,5 +98,67 @@ describe('a11yPreferencesStore', () => {
   it('pre-paint script survives corrupted storage', () => {
     localStorage.setItem(A11Y_STORAGE_KEY, '{not json');
     expect(() => new Function(A11Y_PRE_PAINT_SCRIPT)()).not.toThrow();
+  });
+
+  it('rehydrates a valid saved font scale', async () => {
+    localStorage.setItem(
+      A11Y_STORAGE_KEY,
+      JSON.stringify({ state: { fontScale: 115, underlineLinks: true }, version: 1 })
+    );
+
+    await useA11yPreferencesStore.persist.rehydrate();
+
+    expect(useA11yPreferencesStore.getState()).toMatchObject({
+      fontScale: 115,
+      underlineLinks: true,
+    });
+    expect(root.getAttribute('data-a11y-font-scale')).toBe('115');
+    expect(root.getAttribute('data-a11y-underline-links')).toBe('true');
+  });
+
+  it('keeps the defaults when nothing was saved', async () => {
+    await useA11yPreferencesStore.persist.rehydrate();
+
+    expect(useA11yPreferencesStore.getState()).toMatchObject(DEFAULT_A11Y_PREFERENCES);
+    expect(root.getAttribute('data-a11y-font-scale')).toBe('100');
+  });
+
+  it('keeps the current preferences and leaves <html> alone when the saved data is corrupted', async () => {
+    useA11yPreferencesStore.setState({ highContrast: true });
+    localStorage.setItem(A11Y_STORAGE_KEY, '{not json');
+
+    await useA11yPreferencesStore.persist.rehydrate();
+
+    expect(useA11yPreferencesStore.getState().highContrast).toBe(true);
+    expect(root.hasAttribute('data-a11y-contrast')).toBe(false);
+  });
+});
+
+describe('a11yPreferencesStore without a browser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('keeps preferences in memory only and touches no document', async () => {
+    localStorage.clear();
+    clearAttributes();
+    vi.resetModules();
+    vi.stubGlobal('window', undefined);
+    vi.stubGlobal('document', undefined);
+    const { useA11yPreferencesStore: serverStore } = await import('./a11yPreferencesStore');
+
+    serverStore.getState().setPreference('fontScale', 130);
+    expect(serverStore.getState().fontScale).toBe(130);
+
+    serverStore.getState().reset();
+    expect(serverStore.getState().fontScale).toBe(100);
+
+    await serverStore.persist.rehydrate();
+    expect(serverStore.getState().fontScale).toBe(100);
+
+    vi.unstubAllGlobals();
+    expect(localStorage.getItem(A11Y_STORAGE_KEY)).toBeNull();
+    expect(root.hasAttribute('data-a11y-font-scale')).toBe(false);
   });
 });
