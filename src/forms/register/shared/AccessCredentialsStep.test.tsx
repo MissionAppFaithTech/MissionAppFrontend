@@ -149,7 +149,15 @@ describe('AccessCredentialsStep component', () => {
     renderWithQuery(<AccessCredentialsStep onSubmit={vi.fn()} onBack={vi.fn()} />);
     await user.type(screen.getByLabelText(/nome de usuário/i), 'allanna_c');
 
-    expect(await screen.findByText(/nome de usuário disponível/i)).toBeInTheDocument();
+    // Shown under the field and announced by the always-mounted status region (WCAG 4.1.3).
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('status')
+          .some((el) => /nome de usuário disponível/i.test(el.textContent ?? ''))
+      ).toBe(true)
+    );
+    expect(screen.getAllByText(/nome de usuário disponível/i)).toHaveLength(2);
     expect(document.querySelector('[data-testid="CheckIcon"]')).toBeTruthy();
     expect(mockedCheck).toHaveBeenCalledWith('allanna_c');
   });
@@ -165,7 +173,9 @@ describe('AccessCredentialsStep component', () => {
     renderWithQuery(<AccessCredentialsStep onSubmit={vi.fn()} onBack={vi.fn()} />);
     await user.type(screen.getByLabelText(/nome de usuário/i), 'allanna');
 
-    expect(await screen.findByText(/este nome de usuário já está em uso/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByText(/este nome de usuário já está em uso/i)).toHaveLength(2)
+    );
     expect(document.querySelector('[data-testid="CloseIcon"]')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /usar nome de usuário allanna1/i })

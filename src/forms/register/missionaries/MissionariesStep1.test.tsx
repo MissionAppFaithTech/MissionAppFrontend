@@ -50,6 +50,18 @@ describe('MissionariesStep1 component', () => {
     expect(screen.getAllByText(/informe seu nome completo/i)).toHaveLength(2);
   });
 
+  it('describes a birth date error next to the field and lets the browser fill it', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    const birthDate = screen.getByRole('textbox', { name: /data de nascimento/i });
+    expect(birthDate).toHaveAttribute('autocomplete', 'bday');
+    expect(birthDate).toHaveAttribute('aria-invalid', 'true');
+    expect(birthDate).toHaveAccessibleDescription(/informe sua data de nascimento/i);
+  });
+
   it('a summary item takes the user to its field', async () => {
     const user = userEvent.setup();
     renderStep();

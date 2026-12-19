@@ -36,6 +36,14 @@ describe('CreateFaithCommunityModal', () => {
     expect(handleSave).not.toHaveBeenCalled();
   });
 
+  it("does not offer the user's own name or phone for the church and the pastor (WCAG 1.3.5)", () => {
+    render(<CreateFaithCommunityModal open onClose={vi.fn()} onSave={vi.fn()} />);
+
+    expect(screen.getByPlaceholderText(/pr\. ana souza/i)).toHaveAttribute('autocomplete', 'off');
+    expect(screen.getByLabelText(/telefone da igreja/i)).toHaveAttribute('autocomplete', 'off');
+    expect(screen.getByLabelText(/telefone do pastor/i)).toHaveAttribute('autocomplete', 'off');
+  });
+
   it('saves when required fields are valid', async () => {
     const user = userEvent.setup();
     const handleSave = vi.fn();

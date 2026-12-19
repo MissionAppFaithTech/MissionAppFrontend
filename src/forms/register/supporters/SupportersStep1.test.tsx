@@ -26,6 +26,18 @@ const setStepErrors = (stepErrors: Record<string, string>) =>
 describe('SupportersStep1 component', () => {
   afterEach(() => setStepErrors({}));
 
+  it('describes a birth date error next to the field and lets the browser fill it', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    const birthDate = screen.getByRole('textbox', { name: /data de nascimento/i });
+    expect(birthDate).toHaveAttribute('autocomplete', 'bday');
+    expect(birthDate).toHaveAttribute('aria-invalid', 'true');
+    expect(birthDate).toHaveAccessibleDescription(/informe sua data de nascimento/i);
+  });
+
   it('renders all personal fields including email and submit button', () => {
     renderWithQuery(
       <SupporterRegisterWizardProvider>

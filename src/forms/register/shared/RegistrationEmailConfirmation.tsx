@@ -10,6 +10,7 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import LoginIcon from '@mui/icons-material/Login';
 import HomeIcon from '@mui/icons-material/Home';
 import PillButton from '@/components/common/PillButton';
+import { REGISTER_STEP_HEADING_ID } from '@/forms/register/shared/RegisterStepForm';
 import { useMissionaryRegisterStore } from '@/stores/missionaryRegisterStore';
 import { useSupporterRegisterStore } from '@/stores/supporterRegisterStore';
 import { BUTTON_BORDER_RADIUS, FORM_ACTION_BUTTON_SX } from '@/theme/theme';
@@ -79,10 +80,13 @@ export default function RegistrationEmailConfirmation({
   return (
     <Stack spacing={2.5} sx={{ width: '100%' }}>
       <Stack spacing={0.75}>
+        {/* The wizard's step focus lands here after "Finalizar cadastro" (WCAG 2.4.3). */}
         <Typography
+          id={REGISTER_STEP_HEADING_ID}
           component="h2"
           variant="h6"
-          sx={{ fontWeight: 700, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}
+          tabIndex={-1}
+          sx={{ fontWeight: 700, fontSize: { xs: '1.125rem', sm: '1.25rem' }, outline: 'none' }}
         >
           Cadastro realizado!
         </Typography>

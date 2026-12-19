@@ -176,9 +176,15 @@ export default function CreateMissionaryAgencyModal({
         render={({ field }) => (
           <PhoneField
             id="create-agency-phone"
+            // Not the user's own number (WCAG 1.3.5).
+            autoComplete="off"
             label="Telefone"
             value={field.value}
             onChange={field.onChange}
+            // Lets the form focus this field on a validation error (WCAG 3.3.1).
+            inputRef={field.ref}
+            name={field.name}
+            onBlur={field.onBlur}
             error={Boolean(errors.phone)}
             helperText={errors.phone?.message}
             placeholder="(41) 98765-4321"

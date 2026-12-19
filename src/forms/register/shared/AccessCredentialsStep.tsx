@@ -19,6 +19,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import RegisterStepForm from '@/forms/register/shared/RegisterStepForm';
 import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator';
+import LiveStatus from '@/components/common/LiveStatus';
 import { validateOnLeave } from '@/lib/formValidation';
 import { signupFieldErrors } from '@/forms/register/shared/fieldErrors';
 import { yieldToMain } from '@/lib/scheduler';
@@ -40,6 +41,9 @@ type AccessCredentialsStepProps = {
 };
 
 const CREDENTIAL_FIELDS = ['username', 'password', 'confirmPassword'] as const;
+
+const PASSWORD_FIELD_ID = 'register-password';
+const PASSWORD_RULES_ID = 'register-password-rules';
 
 export default function AccessCredentialsStep({
   defaultValues,
@@ -196,6 +200,9 @@ export default function AccessCredentialsStep({
         )}
       />
 
+      {/* The availability arrives after typing; announce it (WCAG 4.1.3). */}
+      <LiveStatus message={usernameAvailabilityHelper(usernameStatus)} />
+
       {suggestions.length > 0 ? (
         <Stack spacing={1}>
           <Typography variant="caption" color="text.secondary">
@@ -211,6 +218,7 @@ export default function AccessCredentialsStep({
                 variant="outlined"
                 aria-label={`Usar nome de usuário ${suggestion}`}
                 onClick={() => applySuggestion(suggestion)}
+                sx={{ minHeight: 44 }}
               />
             ))}
           </Stack>
@@ -219,6 +227,7 @@ export default function AccessCredentialsStep({
 
       <TextField
         {...register('password')}
+        id={PASSWORD_FIELD_ID}
         label="Senha"
         type={showPassword ? 'text' : 'password'}
         required
@@ -228,6 +237,13 @@ export default function AccessCredentialsStep({
         helperText={errors.password?.message}
         slotProps={{
           htmlInput: {
+            // The rules list is read with the field (WCAG 1.3.1, 3.3.2).
+            'aria-describedby': [
+              errors.password ? `${PASSWORD_FIELD_ID}-helper-text` : null,
+              PASSWORD_RULES_ID,
+            ]
+              .filter(Boolean)
+              .join(' '),
             autoComplete: 'new-password',
             spellCheck: false,
             enterKeyHint: 'next',
@@ -251,7 +267,7 @@ export default function AccessCredentialsStep({
           },
         }}
       />
-      <PasswordStrengthIndicator password={password} />
+      <PasswordStrengthIndicator password={password} id={PASSWORD_RULES_ID} />
 
       <TextField
         {...register('confirmPassword')}
