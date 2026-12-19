@@ -100,7 +100,7 @@ test.describe('Aparelho no login', () => {
       await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
       await page.getByRole('textbox', { name: 'Senha' }).fill('Senha@123');
       await page.getByRole('button', { name: 'Entrar' }).click();
-      await expect(page).toHaveURL(/\/profile\/sobre$/);
+      await expect(page).toHaveURL(/\/profile\/about$/);
     };
 
     await login();

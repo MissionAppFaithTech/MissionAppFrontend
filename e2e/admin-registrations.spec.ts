@@ -37,7 +37,7 @@ test('filters registrations, reviews details and records local decisions', async
   await expect(page.getByText('Exibindo 9–12 de 12 missionários')).toBeVisible();
   await page.getByRole('textbox', { name: 'Buscar por nome ou e-mail' }).fill('Ana Carolina');
   await page.getByRole('link', { name: 'Ver cadastro de Ana Carolina Silva' }).click();
-  await expect(page).toHaveURL(/\/admin\/missionarios\/1$/);
+  await expect(page).toHaveURL(/\/admin\/missionaries\/1$/);
   await expect(page.getByRole('heading', { name: 'Dados ministeriais' })).toBeVisible();
   const reject = page.getByRole('button', { name: 'Reprovar cadastro', exact: true });
   await reject.click();

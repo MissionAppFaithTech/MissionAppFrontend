@@ -15,7 +15,7 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
     await expect(back).toHaveCount(2);
     await back.first().click();
 
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
   });
 
   test('"Cancelar" restores the ecclesiastical data without leaving the page', async ({ page }) => {
@@ -40,7 +40,7 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
 
     await expect(community).toHaveValue(saved);
     await expect(cancel).toBeDisabled();
-    await expect(page).toHaveURL(/\/profile\/configuracoes$/);
+    await expect(page).toHaveURL(/\/profile\/settings$/);
   });
 
   test('updates the login email with current password confirmation', async ({ page }) => {

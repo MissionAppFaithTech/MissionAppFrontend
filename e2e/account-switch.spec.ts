@@ -19,7 +19,7 @@ test.describe('Switching accounts in the same tab', () => {
       await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
       await page.getByRole('textbox', { name: 'Senha' }).fill('Senha@123');
       await page.getByRole('button', { name: 'Entrar' }).click();
-      await expect(page).toHaveURL(/\/profile\/sobre$/);
+      await expect(page).toHaveURL(/\/profile\/about$/);
       await page.waitForLoadState('networkidle');
     };
     const photo = (p: Page) => p.getByRole('img', { name: /^Foto de perfil de / }).filter(visible);
@@ -45,7 +45,7 @@ test.describe('Switching accounts in the same tab', () => {
     await bio.fill('Texto que a conta A não salvou');
     // Browser back: the edit page keeps its client state in Next.js.
     await page.goBack();
-    await expect(page).toHaveURL(/\/profile\/sobre$/);
+    await expect(page).toHaveURL(/\/profile\/about$/);
     await expect(photo(page)).toHaveAttribute('src', /\/storage\//);
 
     // Log out and in as account B, without reloading the tab.
