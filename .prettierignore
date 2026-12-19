@@ -10,3 +10,4 @@ coverage
 .agents/skills
 .claude/skills
 .scannerwork
+.claude/worktrees
