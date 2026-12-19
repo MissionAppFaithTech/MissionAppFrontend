@@ -5,7 +5,8 @@ import ResetPasswordForm from './ResetPasswordForm';
 import { resetPassword } from '@/services/auth.service';
 
 vi.mock('@/services/auth.service', () => ({
-  getResetTokenStatus: (token: string | null) => (token ? 'valid' : 'invalid'),
+  getResetTokenStatus: (token: string | null) =>
+    token === 'expired-token' ? 'expired' : token ? 'valid' : 'invalid',
   RESET_PASSWORD_TOKEN_TTL_MINUTES: 60,
   resetPassword: vi.fn(),
 }));
@@ -56,5 +57,38 @@ describe('ResetPasswordForm', () => {
     render(<ResetPasswordForm token={null} />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Link inválido' })).toBeInTheDocument();
+  });
+
+  it('offers a new link when the reset link expired', () => {
+    render(<ResetPasswordForm token="expired-token" />);
+
+    expect(screen.getByText('Link expirado')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/expirou \(validade máxima de 60 minutos\)/);
+    expect(screen.getByRole('link', { name: 'Solicitar novo link' })).toHaveAttribute(
+      'href',
+      '/forgot-password'
+    );
+    expect(screen.queryByLabelText(/^nova senha/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [new Error('Este link já foi utilizado'), 'Este link já foi utilizado'],
+    ['offline', 'Não foi possível redefinir a senha'],
+  ])('keeps the form with the reason when saving fails (%s)', async (failure, message) => {
+    const user = userEvent.setup();
+    vi.mocked(resetPassword).mockRejectedValueOnce(failure);
+    render(<ResetPasswordForm token="t" />);
+
+    await user.type(screen.getByLabelText(/^nova senha/i), STRONG);
+    await user.type(screen.getByLabelText(/^confirmar nova senha/i), STRONG);
+    await user.click(screen.getByRole('button', { name: /salvar|redefinir/i }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(resetPassword).toHaveBeenCalledWith({
+      token: 't',
+      password: STRONG,
+      passwordConfirmation: STRONG,
+    });
+    expect(screen.getByLabelText(/^nova senha/i)).toBeInTheDocument();
   });
 });

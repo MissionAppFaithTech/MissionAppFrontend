@@ -17,7 +17,7 @@ const setStepErrors = (stepErrors: Record<string, string>) =>
   useMissionaryRegisterStore.setState({ stepErrors });
 
 describe('MissionariesStep1 component', () => {
-  afterEach(() => setStepErrors({}));
+  afterEach(() => useMissionaryRegisterStore.getState().reset());
 
   it('renders all personal fields including email and submit button', () => {
     renderStep();
@@ -155,5 +155,32 @@ describe('MissionariesStep1 component', () => {
     const document = screen.getByRole('textbox', { name: /cpf ou passaporte/i });
     expect(document).toHaveAttribute('aria-invalid', 'true');
     expect(document).toHaveAccessibleDescription(/Este CPF já está cadastrado\./);
+  });
+
+  it('masks the birth date and document and moves on with valid personal data', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    await user.type(screen.getByRole('textbox', { name: /nome completo/i }), 'Ana Souza');
+    await user.type(screen.getByRole('textbox', { name: /e-mail/i }), 'ana@missao.org');
+    const birthDate = screen.getByRole('textbox', { name: /data de nascimento/i });
+    await user.type(birthDate, '15031990');
+    expect(birthDate).toHaveValue('15/03/1990');
+    await user.click(screen.getByRole('radio', { name: /feminino/i }));
+    const document = screen.getByRole('textbox', { name: /cpf ou passaporte/i });
+    await user.type(document, 'ab1234567');
+    expect(document).toHaveValue('AB1234567');
+    await user.type(screen.getByLabelText(/^telefone/i), '11987654321');
+
+    await user.click(screen.getByRole('button', { name: /continuar/i }));
+
+    await waitFor(() => expect(useMissionaryRegisterStore.getState().step).toBe(2));
+    expect(useMissionaryRegisterStore.getState().formData).toMatchObject({
+      fullName: 'Ana Souza',
+      email: 'ana@missao.org',
+      birthDate: '15/03/1990',
+      gender: 'feminino',
+      document: 'AB1234567',
+    });
   });
 });
