@@ -76,6 +76,10 @@ describe('post Server Actions', () => {
       ok: false,
       status: 422,
     });
+    expect(await updatePostAction(POST_ID, { content: 'ok', unknown: true })).toMatchObject({
+      ok: false,
+      status: 422,
+    });
     expect(await deletePostAction('invalid')).toMatchObject({ ok: false, status: 422 });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });

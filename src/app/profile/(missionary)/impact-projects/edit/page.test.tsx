@@ -185,6 +185,76 @@ describe('EditImpactProjectPage', () => {
   });
 });
 
+describe('EditImpactProjectPage without changes or extras', () => {
+  it('creates a project without a video', async () => {
+    vi.mocked(service.getMissionaryImpactProject).mockResolvedValue(null);
+    vi.mocked(service.uploadCoverImage).mockResolvedValue('asset-1');
+    vi.mocked(service.createImpactProject).mockResolvedValue(project);
+    const user = userEvent.setup();
+    renderPage(<EditImpactProjectPage />);
+
+    await user.type(await screen.findByLabelText(/título do projeto/i), ' Escola ');
+    await user.type(screen.getByLabelText(/descrição detalhada/i), 'Descrição');
+    await user.upload(
+      screen.getByLabelText(/upload de foto de capa/i),
+      new File(['x'], 'capa.jpg', { type: 'image/jpeg' })
+    );
+    await user.click(screen.getByRole('button', { name: /criar projeto/i }));
+
+    await waitFor(() =>
+      expect(service.createImpactProject).toHaveBeenCalledWith({
+        title: 'Escola',
+        description: 'Descrição',
+        coverImageAssetId: 'asset-1',
+      })
+    );
+  });
+
+  it('says there is nothing to save and goes back when the project did not change', async () => {
+    vi.mocked(service.getMissionaryImpactProject).mockResolvedValue(project);
+    const user = userEvent.setup();
+    renderPage(<EditImpactProjectPage />);
+
+    await user.click(await screen.findByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/profile/impact-projects'));
+    expect(service.updateImpactProject).not.toHaveBeenCalled();
+    expect(useFeedbackStore.getState().current).toMatchObject({
+      message: 'Nenhuma alteração para salvar.',
+      severity: 'info',
+    });
+  });
+
+  it('sends a new description, video and cover', async () => {
+    vi.mocked(service.getMissionaryImpactProject).mockResolvedValue(project);
+    vi.mocked(service.uploadCoverImage).mockResolvedValue('asset-9');
+    vi.mocked(service.updateImpactProject).mockResolvedValue(project);
+    const user = userEvent.setup();
+    renderPage(<EditImpactProjectPage />);
+
+    const description = await screen.findByLabelText(/descrição detalhada/i);
+    await user.clear(description);
+    await user.type(description, 'Nova descrição');
+    await user.type(screen.getByLabelText(/link do vídeo/i), 'https://youtu.be/dQw4w9WgXcQ');
+    await user.upload(
+      screen.getByLabelText(/upload de foto de capa/i),
+      new File(['x'], 'nova.jpg', { type: 'image/jpeg' })
+    );
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() =>
+      expect(service.updateImpactProject).toHaveBeenCalledWith('p-1', {
+        description: 'Nova descrição',
+        videoUrl: 'https://youtu.be/dQw4w9WgXcQ',
+        coverImageAssetId: 'asset-9',
+      })
+    );
+    expect(useFeedbackStore.getState().current).toMatchObject({
+      message: 'Projeto de impacto atualizado com sucesso!',
+    });
+  });
+});
+
 describe('buildUpdate', () => {
   const values = {
     title: 'Escola na Comunidade',
