@@ -17,14 +17,24 @@ const strengthColor = {
 
 type PasswordStrengthIndicatorProps = {
   password: string;
+  /** Lets the password input point at the requirements (`aria-describedby`). */
+  id?: string;
 };
 
-export default function PasswordStrengthIndicator({ password }: PasswordStrengthIndicatorProps) {
+export default function PasswordStrengthIndicator({
+  password,
+  id,
+}: PasswordStrengthIndicatorProps) {
   const strength = getPasswordStrength(password);
   const showMeter = strength.level !== 'empty';
 
   return (
-    <Box component="section" aria-label="Requisitos da senha" sx={{ mt: -0.5, minWidth: 0 }}>
+    <Box
+      component="section"
+      id={id}
+      aria-label="Requisitos da senha"
+      sx={{ mt: -0.5, minWidth: 0 }}
+    >
       {showMeter ? (
         <>
           <LinearProgress
