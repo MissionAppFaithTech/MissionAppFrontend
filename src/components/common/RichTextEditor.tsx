@@ -304,8 +304,7 @@ export default function RichTextEditor({
             <RestoreIcon
               sx={{
                 fontSize: 22,
-                color: (theme) =>
-                  theme.palette.mode === 'dark' ? 'connection.main' : 'connection.main',
+                color: 'connection.main',
                 mt: { xs: 0.25, sm: 0 },
                 flexShrink: 0,
               }}
@@ -329,14 +328,12 @@ export default function RichTextEditor({
               onClick={handleDismissDraft}
               sx={{
                 display: { xs: 'inline-flex', sm: 'none' },
-                color: (theme) =>
-                  theme.palette.mode === 'dark' ? 'text.secondary' : 'text.secondary',
+                color: 'text.secondary',
                 minWidth: 44,
                 minHeight: 44,
                 m: -1,
                 '&:hover': {
-                  color: (theme) =>
-                    theme.palette.mode === 'dark' ? 'text.primary' : 'text.primary',
+                  color: 'text.primary',
                 },
               }}
             >
@@ -387,13 +384,11 @@ export default function RichTextEditor({
               onClick={handleDismissDraft}
               sx={{
                 display: { xs: 'none', sm: 'inline-flex' },
-                color: (theme) =>
-                  theme.palette.mode === 'dark' ? 'text.secondary' : 'text.secondary',
+                color: 'text.secondary',
                 minWidth: 44,
                 minHeight: 44,
                 '&:hover': {
-                  color: (theme) =>
-                    theme.palette.mode === 'dark' ? 'text.primary' : 'text.primary',
+                  color: 'text.primary',
                 },
               }}
             >

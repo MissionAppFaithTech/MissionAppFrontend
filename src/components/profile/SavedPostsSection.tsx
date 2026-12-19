@@ -130,10 +130,7 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                       label="ORAÇÃO"
                       size="small"
                       sx={{
-                        bgcolor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'var(--app-chip-info-bg)'
-                            : 'var(--app-chip-info-bg)',
+                        bgcolor: 'var(--app-chip-info-bg)',
                         color: 'var(--app-chip-info-fg)',
                         border: '1px solid',
                         borderColor: 'var(--app-chip-info-border)',
@@ -149,10 +146,7 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                       label="NOVA CAMPANHA"
                       size="small"
                       sx={{
-                        bgcolor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'var(--app-chip-warn-bg)'
-                            : 'var(--app-chip-warn-bg)',
+                        bgcolor: 'var(--app-chip-warn-bg)',
                         color: 'var(--app-chip-warn-fg)',
                         border: '1px solid',
                         borderColor: 'var(--app-chip-warn-border)',
@@ -168,10 +162,7 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                       label="ATUALIZAÇÃO"
                       size="small"
                       sx={{
-                        bgcolor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'var(--app-chip-info-bg)'
-                            : 'var(--app-chip-info-bg)',
+                        bgcolor: 'var(--app-chip-info-bg)',
                         color: 'var(--app-chip-info-fg)',
                         border: '1px solid',
                         borderColor: 'var(--app-chip-info-border)',

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createFaithCommunitySchema, createMissionaryAgencySchema } from './catalog-create.schema';
+import {
+  createFaithCommunitySchema,
+  createMissionaryAgencySchema,
+  looksLikeWebsite,
+} from './catalog-create.schema';
 
 const validAgency = {
   name: 'JOCUM',
@@ -76,5 +80,21 @@ describe('createFaithCommunitySchema', () => {
       const paths = result.error.issues.map((issue) => issue.path[0]);
       expect(paths).toEqual(expect.arrayContaining(['name', 'city', 'pastorName', 'churchPhone']));
     }
+  });
+});
+
+describe('looksLikeWebsite', () => {
+  it.each([
+    ['https://igreja.org', true],
+    ['http://a.b', true],
+    ['igreja.com.br', true],
+    ['www.missao.org', true],
+    ['https://localhost', false],
+    ['https://.x', false],
+    ['site', false],
+    ['.org', false],
+    ['abc.x', false],
+  ])('%s → %s', (value, expected) => {
+    expect(looksLikeWebsite(value)).toBe(expected);
   });
 });

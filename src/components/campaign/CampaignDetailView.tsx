@@ -524,8 +524,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
                         <EventAvailableIcon
                           sx={{
-                            color: (theme) =>
-                              theme.palette.mode === 'dark' ? 'connection.main' : 'connection.main',
+                            color: 'connection.main',
                             fontSize: 20,
                             mt: 0.2,
                           }}

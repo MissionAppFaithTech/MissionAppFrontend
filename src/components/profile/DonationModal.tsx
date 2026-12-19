@@ -130,7 +130,7 @@ Conta: ${bankData.conta} (${bankData.tipo})
 Titular: ${bankData.titular}
 CPF/CNPJ: ${bankData.documento}`;
 
-    handleCopy(fullText, 'Dados bancários completos');
+    void handleCopy(fullText, 'Dados bancários completos');
   };
 
   return (
