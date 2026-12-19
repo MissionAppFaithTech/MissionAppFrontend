@@ -23,6 +23,7 @@
     "test:a11y": "playwright test e2e/a11y.spec.ts",
     "test:e2e:real": "playwright test -c playwright.real.config.ts",
     "test:mutation": "stryker run",
+    "sonar": "node scripts/sonar/analyze.mjs",
     "test:responsive": "node scripts/responsive-test.cjs",
     "ci:local": "node scripts/ci-local.mjs",
     "prepare": "husky"

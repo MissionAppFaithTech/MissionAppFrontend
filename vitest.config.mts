@@ -13,9 +13,17 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html'],
+      // `lcov` feeds SonarQube (sonar.javascript.lcov.reportPaths).
+      reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/mocks/**', 'src/types/**'],
+      // Same exclusions as `sonar.coverage.exclusions`: tests and test support only.
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/**/*.d.ts',
+        'src/mocks/**',
+        'src/test/**',
+        'src/types/**',
+      ],
     },
   },
   resolve: {

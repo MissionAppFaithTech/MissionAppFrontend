@@ -18,6 +18,7 @@ yarn.lock
 
 # testing & local CI
 /coverage
+/.scannerwork
 /.ci-local/
 /.stryker-tmp/
 /reports/
