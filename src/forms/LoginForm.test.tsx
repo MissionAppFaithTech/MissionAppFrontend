@@ -167,4 +167,136 @@ describe('LoginForm component', () => {
     );
     expect(screen.queryByText('Invalid user credentials')).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['Invalid credentials', 'E-mail ou senha incorretos. Verifique os dados e tente novamente.'],
+    ['Credenciais inválidas', 'E-mail ou senha incorretos. Verifique os dados e tente novamente.'],
+    ['E_INVALID_CREDENTIALS', 'E-mail ou senha incorretos. Verifique os dados e tente novamente.'],
+    ['Senha incorreta', 'E-mail ou senha incorretos. Verifique os dados e tente novamente.'],
+    [
+      'Account locked',
+      'Conta temporariamente bloqueada. Aguarde alguns instantes ou redefina sua senha.',
+    ],
+    [
+      'Conta bloqueada',
+      'Conta temporariamente bloqueada. Aguarde alguns instantes ou redefina sua senha.',
+    ],
+    ['User not found', 'Não encontramos uma conta com esse e-mail.'],
+    ['Usuário não encontrado', 'Não encontramos uma conta com esse e-mail.'],
+    ['Falha de conexão', 'Não foi possível comunicar com o servidor. Tente novamente.'],
+    ['Erro no servidor', 'Não foi possível comunicar com o servidor. Tente novamente.'],
+    ['Network error', 'Não foi possível comunicar com o servidor. Tente novamente.'],
+    ['Failed to fetch', 'Não foi possível comunicar com o servidor. Tente novamente.'],
+    ['Limite de tentativas atingido', 'Limite de tentativas atingido'],
+    ['', 'Não foi possível entrar. Verifique seus dados e tente novamente.'],
+  ])('translates the login error "%s" into a friendly message', async (message, expected) => {
+    const { login } = await import('@/services/auth.service');
+    vi.mocked(login).mockRejectedValueOnce(new Error(message));
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByPlaceholderText('seu@email.com'), 'teste@missionapp.com');
+    await user.type(screen.getByPlaceholderText('Sua senha'), 'SenhaForte123!');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('shows the generic failure when the login rejects with a non-Error value', async () => {
+    const { login } = await import('@/services/auth.service');
+    vi.mocked(login).mockRejectedValueOnce('boom');
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByPlaceholderText('seu@email.com'), 'teste@missionapp.com');
+    await user.type(screen.getByPlaceholderText('Sua senha'), 'SenhaForte123!');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falha ao autenticar');
+  });
+
+  it('replaces the expired-session notice with the error once a login fails', async () => {
+    mockSearchParams = new URLSearchParams('reason=expired');
+    const { login } = await import('@/services/auth.service');
+    vi.mocked(login).mockRejectedValueOnce(new Error('Invalid credentials'));
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByPlaceholderText('seu@email.com'), 'teste@missionapp.com');
+    await user.type(screen.getByPlaceholderText('Sua senha'), 'SenhaForte123!');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText(/sua sessão expirou/i)).not.toBeInTheDocument();
+  });
+
+  it('shows a busy submit button while the login request is pending', async () => {
+    const { login } = await import('@/services/auth.service');
+    let resolveLogin: (value: Awaited<ReturnType<typeof login>>) => void = () => {};
+    vi.mocked(login).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveLogin = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByPlaceholderText('seu@email.com'), 'teste@missionapp.com');
+    await user.type(screen.getByPlaceholderText('Sua senha'), 'SenhaForte123!');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByRole('button', { name: /entrando/i })).toBeDisabled();
+    expect(screen.getByPlaceholderText('Sua senha')).toBeDisabled();
+
+    resolveLogin({
+      user: { id: '1', fullName: 'Teste', email: 'teste@missionapp.com', role: 'MISSIONARY' },
+    } as Awaited<ReturnType<typeof login>>);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/profile'));
+  });
+
+  it('keeps the caret in the password field when toggling its visibility', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    const password = screen.getByPlaceholderText<HTMLInputElement>('Sua senha');
+    await user.type(password, 'Senha123');
+    password.setSelectionRange(2, 4);
+
+    await user.click(screen.getByRole('button', { name: /mostrar senha/i }));
+    password.blur();
+    password.setSelectionRange(0, 0);
+    frames.forEach((frame) => frame(0));
+
+    expect(password).toHaveFocus();
+    expect(password.selectionStart).toBe(2);
+    expect(password.selectionEnd).toBe(4);
+    raf.mockRestore();
+  });
+
+  it('does not try to focus the password field after the form unmounts', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+    const user = userEvent.setup();
+    const { unmount } = render(<LoginForm />);
+
+    await user.click(screen.getByRole('button', { name: /mostrar senha/i }));
+    unmount();
+
+    expect(frames).toHaveLength(1);
+    expect(() => frames[0](0)).not.toThrow();
+    raf.mockRestore();
+  });
 });
