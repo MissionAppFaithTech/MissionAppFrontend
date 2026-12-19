@@ -68,13 +68,11 @@ export default function SupporterAboutEditSection({
   });
 
   const onSubmit = (formData: SupporterAboutFormData) => {
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('draft_supporter_about_intro');
-        localStorage.removeItem('draft_supporter_about_life_verse');
-      } catch {
-        // Ignore
-      }
+    try {
+      localStorage.removeItem('draft_supporter_about_intro');
+      localStorage.removeItem('draft_supporter_about_life_verse');
+    } catch {
+      // Ignore
     }
     onSave?.(formData);
     onBack();

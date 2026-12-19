@@ -44,7 +44,6 @@ export default function ContactModal({
   const [copyStatus, setCopyStatus] = useState('');
 
   const handleCopy = async (text: string, label: string) => {
-    if (typeof window === 'undefined') return;
     try {
       await navigator.clipboard.writeText(text);
       const message = `${label} copiado para a área de transferência!`;

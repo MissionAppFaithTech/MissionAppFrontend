@@ -74,4 +74,23 @@ describe('VisitorProfilePostsSection Component', () => {
       })
     );
   });
+  it('shows zero likes and prayers for a post without counts', () => {
+    render(
+      <VisitorProfilePostsSection
+        posts={[
+          {
+            id: 'p1',
+            authorName: 'Ana',
+            authorUsername: 'ana',
+            createdAt: 'Hoje',
+            type: 'post',
+            content: 'Primeira atualização',
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Orar · 0')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
 });

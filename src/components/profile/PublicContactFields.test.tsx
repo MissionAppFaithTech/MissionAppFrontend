@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { describe, it, expect } from 'vitest';
 import PublicContactFields, { type PublicContactFormValues } from './PublicContactFields';
@@ -15,13 +16,18 @@ const defaults: PublicContactFormValues = {
 function Harness({
   initial = defaults,
   missionary = false,
+  phoneError,
 }: {
-  initial?: PublicContactFormValues;
+  initial?: Partial<PublicContactFormValues>;
   missionary?: boolean;
+  phoneError?: string;
 }) {
-  const { control, formState } = useForm<PublicContactFormValues>({
+  const { control, formState, setError } = useForm<PublicContactFormValues>({
     defaultValues: initial,
   });
+  useEffect(() => {
+    if (phoneError) setError('publicPhone', { type: 'server', message: phoneError });
+  }, [phoneError, setError]);
 
   return (
     <PublicContactFields
@@ -87,5 +93,19 @@ describe('PublicContactFields', () => {
     render(<Harness missionary initial={{ ...defaults, publicPhone: '+55' }} />);
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+  it('shows a phone error on the phone field', async () => {
+    render(<Harness phoneError="Telefone inválido." />);
+
+    const phone = screen.getByLabelText(/^telefone:$/i);
+    expect(await screen.findByText('Telefone inválido.')).toBeInTheDocument();
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('starts with an empty phone when the form has no phone yet', () => {
+    render(<Harness initial={{ publicEmail: '' }} />);
+
+    // Only the country code of the default country, no number.
+    expect(screen.getByLabelText(/^telefone:$/i)).toHaveValue('+55 ');
   });
 });
