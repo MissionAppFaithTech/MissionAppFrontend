@@ -148,4 +148,36 @@ describe('ContactModal Component', () => {
 
     expect(screen.getByText('Telefone e WhatsApp')).toBeInTheDocument();
   });
+  it('offers WhatsApp for a WhatsApp-only number without a public phone to copy', () => {
+    render(
+      <ContactModal
+        open
+        onClose={vi.fn()}
+        contact={{
+          publicEmail: '',
+          publicPhone: '',
+          whatsappNumber: '+5521987654321',
+          allowWhatsappContact: true,
+        }}
+      />
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Conversar no WhatsApp (abre em nova aba)' })
+    ).toHaveAttribute('href', 'https://wa.me/5521987654321');
+    expect(screen.queryByRole('button', { name: 'Copiar telefone' })).not.toBeInTheDocument();
+  });
+
+  it('shows only the e-mail, without a separator, when there is no phone', () => {
+    render(
+      <ContactModal
+        open
+        onClose={vi.fn()}
+        contact={{ publicEmail: 'ana@missao.org', publicPhone: '' }}
+      />
+    );
+
+    expect(screen.getByText('ana@missao.org')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).queryByRole('separator')).not.toBeInTheDocument();
+  });
 });

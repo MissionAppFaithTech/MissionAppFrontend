@@ -51,4 +51,26 @@ describe('SupporterAboutEditSection', () => {
       expect(localStorage.getItem('draft_supporter_about_intro')).toBeNull();
     });
   });
+  it('starts with empty fields when the supporter has no "Sobre" yet', () => {
+    render(
+      <SupporterAboutEditSection
+        data={{
+          introduction: '',
+          originLocation: '',
+          currentLocation: '',
+          faithCommunity: '',
+          lifeVerse: '',
+        }}
+        onBack={vi.fn()}
+      />
+    );
+
+    // The two location selects show no choice (MUI keeps a zero-width space in an empty one).
+    const selects = screen.getAllByRole('combobox');
+    expect(selects).toHaveLength(2);
+    selects.forEach((select) => expect(select.textContent?.replace('\u200b', '')).toBe(''));
+    expect(screen.getByLabelText(/^comunidade de fé/i)).toHaveValue('');
+    expect(screen.getByLabelText(/bio \/ apresentação/i)).toHaveValue('');
+    expect(screen.getByLabelText(/versículo para a vida/i)).toHaveValue('');
+  });
 });

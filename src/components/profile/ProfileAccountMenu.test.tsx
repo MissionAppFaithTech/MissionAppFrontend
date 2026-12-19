@@ -153,4 +153,21 @@ describe('ProfileAccountMenu', () => {
 
     expect(screen.queryByRole('img', { name: /foto de perfil/i })).not.toBeInTheDocument();
   });
+  it('closes on Escape and when a link is followed', async () => {
+    const user = userEvent.setup();
+    render(<ProfileAccountMenu profile={profile} />);
+    // The page behind the open panel is hidden from assistive tech: find it first.
+    const button = screen.getByRole('button', { name: /abrir menu do perfil/i });
+    await user.click(button);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(button);
+    const edit = screen.getByRole('link', { name: /editar perfil/i });
+    edit.addEventListener('click', (event) => event.preventDefault());
+    await user.click(edit);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
 });
