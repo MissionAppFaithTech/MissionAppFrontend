@@ -24,6 +24,7 @@ import {
   type CatalogItem,
 } from '@/services/catalog.service';
 import type { FaithCommunityData } from '@/types/account';
+import { SECTION_CARD_SX, SECTION_CONTENT_SX, sectionHeaderSlots } from './settingsStyles';
 
 /** `PATCH /me/about` field that holds each link. */
 const LINK_API_FIELD: Record<CatalogKind, string> = {
@@ -169,22 +170,28 @@ export default function CatalogLinkSection({
   };
 
   return (
-    <Card id={id} variant="outlined" sx={{ borderRadius: 3, scrollMarginTop: 80 }}>
+    <Card
+      id={id}
+      component="section"
+      aria-labelledby={`${id}-title`}
+      variant="outlined"
+      sx={SECTION_CARD_SX}
+    >
       <CardHeader
         avatar={icon}
         title={title}
         subheader={subheader}
-        slotProps={{
-          title: {
-            component: 'h2',
-            sx: { fontWeight: 700, fontSize: { xs: '1.125rem', sm: '1.25rem' } },
-          },
-          subheader: { sx: { fontSize: '0.875rem' } },
-        }}
+        slotProps={sectionHeaderSlots(`${id}-title`)}
       />
       <Divider />
-      <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>
-        <Box component="form" onSubmit={handleSubmit} noValidate aria-busy={saving || undefined}>
+      <CardContent sx={SECTION_CONTENT_SX}>
+        <Box
+          component="form"
+          aria-labelledby={`${id}-title`}
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={saving || undefined}
+        >
           <Stack spacing={3}>
             {hint ? (
               <Typography variant="body2" color="text.secondary">
