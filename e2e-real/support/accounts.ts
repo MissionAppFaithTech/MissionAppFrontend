@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { BACKEND_PORT } from './stack.mjs';
+import { BACKEND_PORT, E2E_DATABASE, psql } from './stack.mjs';
 
 /**
  * Throwaway accounts for specs that change credentials or close the account,
@@ -40,7 +40,7 @@ function accountFields(prefix: string): TestAccount & Record<string, string> {
 export async function createSupporter(request: APIRequestContext): Promise<TestAccount> {
   const fields = accountFields('sup');
   const response = await request.post(`${API}/accounts`, { data: fields });
-  expect(response.status(), await response.text()).toBe(201);
+  expect(response.ok(), await response.text()).toBe(true);
   return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
 }
 
@@ -64,11 +64,26 @@ export async function createMissionary(request: APIRequestContext): Promise<Test
         state: 'RJ',
         city: 'Niterói',
         pastorName: 'Pr. Original',
+        pastorPhone: phone(),
       },
     },
   });
-  expect(response.status(), await response.text()).toBe(201);
+  expect(response.ok(), await response.text()).toBe(true);
   return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
+}
+
+/**
+ * There is no approval endpoint yet: approve the new missionary in the suite's
+ * own database, so its public profile is served like a reviewed account's.
+ */
+export function approveMissionary(username: string) {
+  if (!/^[a-z0-9_]+$/.test(username)) throw new Error(`Unexpected username: ${username}`);
+  psql(
+    `UPDATE users SET membership_status = 'ACTIVE' WHERE username = '${username}';
+     UPDATE missionaries SET status = 'APPROVED'
+       WHERE user_id = (SELECT id FROM users WHERE username = '${username}')`,
+    E2E_DATABASE
+  );
 }
 
 /** Logs in through the real login form and waits for the profile. */

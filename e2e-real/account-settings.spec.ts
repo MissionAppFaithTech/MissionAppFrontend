@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   ACCOUNT_PASSWORD,
   createMissionary,
+  approveMissionary,
   createSupporter,
   login,
   loginRefused,
@@ -101,7 +102,7 @@ test.describe('Configurações de Conta (backend real)', () => {
     await current.fill(account.password);
     await form.getByRole('button', { name: /^Alterar Senha$/i }).click();
     await expect(page).toHaveURL(/\/login/);
-    await expect(toast(page, /^Senha alterada/)).toBeVisible();
+    await expect(toast(page, /Senha alterada\. Enviamos um aviso de segurança/)).toBeVisible();
 
     // Every session ended: the old cookies no longer open the profile.
     await page.goto(settingsPath('supporter'));
@@ -151,6 +152,7 @@ test.describe('Configurações de Conta (backend real)', () => {
     request,
   }) => {
     const account = await createMissionary(request);
+    approveMissionary(account.username);
     await page.goto(`/user/${account.username}`);
     await expect(page.getByRole('heading', { name: /E2E mis/ }).first()).toBeVisible();
 
@@ -173,8 +175,12 @@ test.describe('Configurações de Conta (backend real)', () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(toast(page, /conta de missionário foi desativada/)).toBeVisible();
 
-    const notFound = await page.goto(`/user/${account.username}`);
-    expect(notFound?.status()).toBe(404);
+    // Streamed pages answer 200; the not-found page is what the visitor gets.
+    await page.goto(`/user/${account.username}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Página não encontrada' }).filter(visible)
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /E2E mis/ })).toHaveCount(0);
 
     await expect(await loginRefused(page, account.email, account.password)).toHaveText(
       /Conta desativada\. Fale com o suporte para reativá-la\./
