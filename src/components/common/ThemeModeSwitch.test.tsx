@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeModeSwitch from './ThemeModeSwitch';
@@ -60,5 +61,23 @@ describe('ThemeModeSwitch', () => {
     await user.click(screen.getByRole('button', { name: 'Claro' }));
 
     expect(setTheme).not.toHaveBeenCalled();
+  });
+});
+
+describe('ThemeModeSwitch – server render', () => {
+  it('marks no option as pressed before the theme is known on the client', () => {
+    resolvedTheme = 'dark';
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(
+      <>
+        <span id="appearance-label">Aparência</span>
+        <ThemeModeSwitch labelledBy="appearance-label" />
+      </>
+    );
+
+    const pressed = within(container)
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-pressed'));
+    expect(pressed).toEqual(['false', 'false']);
   });
 });

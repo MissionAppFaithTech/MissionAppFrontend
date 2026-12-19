@@ -22,3 +22,29 @@ describe('SectionHeader', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('SectionHeader – alignment', () => {
+  it('aligns the eyebrow, title and subtitle to the left without centering the block', () => {
+    render(
+      <SectionHeader
+        eyebrow="Como funciona"
+        title="Três passos simples"
+        subtitle="Cadastre-se, conecte-se e apoie."
+        align="left"
+      />
+    );
+
+    const stack = screen.getByRole('heading', { level: 2 }).parentElement!;
+    expect(stack).toHaveStyle({ textAlign: 'left' });
+    expect(stack.style.maxWidth).toBe('');
+    expect(screen.getByText('Cadastre-se, conecte-se e apoie.')).toBeInTheDocument();
+  });
+
+  it('centers the block within its max width and omits the subtitle when not given', () => {
+    render(<SectionHeader eyebrow="Perguntas" title="Dúvidas" maxWidth={600} />);
+
+    const stack = screen.getByRole('heading', { level: 2, name: 'Dúvidas' }).parentElement!;
+    expect(stack).toHaveStyle({ textAlign: 'center', maxWidth: '600px' });
+    expect(stack.children).toHaveLength(2);
+  });
+});

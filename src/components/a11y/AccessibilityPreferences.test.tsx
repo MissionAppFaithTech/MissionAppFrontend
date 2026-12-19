@@ -85,4 +85,17 @@ describe('AccessibilityPreferences', () => {
     const trigger = screen.getByRole('button', { name: /preferências de acessibilidade/i });
     expect(trigger).toHaveStyle({ marginLeft: '8px', marginRight: '16px' });
   });
+
+  it('keeps the current text size when its option is tapped again', async () => {
+    const user = userEvent.setup();
+    render(<AccessibilityPreferencesButton />);
+    await user.click(screen.getByRole('button', { name: /preferências de acessibilidade/i }));
+
+    const larger = screen.getByRole('button', { name: /maior \(130%\)/i });
+    await user.click(larger);
+    await user.click(larger);
+
+    expect(useA11yPreferencesStore.getState().fontScale).toBe(130);
+    expect(larger).toHaveAttribute('aria-pressed', 'true');
+  });
 });

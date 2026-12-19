@@ -57,3 +57,30 @@ describe('AuthCard', () => {
     expect(getComputedStyle(label as HTMLElement).backgroundColor).not.toBe('rgb(255, 255, 255)');
   });
 });
+
+describe('AuthCard – variants and caller styles', () => {
+  const card = () => document.querySelector('[data-auth-card]') as HTMLElement;
+
+  it('uses a lighter shadow for the muted footer card', () => {
+    const { unmount } = render(<AuthCard>principal</AuthCard>);
+    const mainShadow = getComputedStyle(card()).boxShadow;
+    unmount();
+
+    render(<AuthCard muted>rodapé</AuthCard>);
+
+    expect(getComputedStyle(card()).boxShadow).not.toBe(mainShadow);
+    expect(getComputedStyle(card()).boxShadow).toContain('8px');
+  });
+
+  it('applies a single sx object from the caller', () => {
+    render(<AuthCard sx={{ mt: 2 }}>conteúdo</AuthCard>);
+
+    expect(card()).toHaveStyle({ marginTop: '16px' });
+  });
+
+  it('applies every entry of an sx array from the caller', () => {
+    render(<AuthCard sx={[{ mt: 2 }, { mb: 1 }]}>conteúdo</AuthCard>);
+
+    expect(card()).toHaveStyle({ marginTop: '16px', marginBottom: '8px' });
+  });
+});

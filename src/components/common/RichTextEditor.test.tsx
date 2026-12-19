@@ -350,18 +350,24 @@ describe('RichTextEditor component', () => {
       expect(editor).toHaveValue('Texto vindo do servidor');
     });
 
-    it('does not duplicate a step when the parent sets the text it already holds', () => {
+    it('does not duplicate a step when the parent brings back text that was undone', () => {
       render(<ControlledEditor />);
 
       const editor = screen.getByRole('textbox', { name: /mensagem/i });
+      const undo = screen.getByRole('button', { name: /desfazer alteração/i });
+      const redo = screen.getByRole('button', { name: /refazer alteração/i });
       fireEvent.change(editor, { target: { value: 'Texto vindo do servidor' } });
-      fireEvent.click(screen.getByRole('button', { name: /limpar/i }));
-      fireEvent.click(screen.getByRole('button', { name: /desfazer alteração/i }));
-      expect(editor).toHaveValue('Texto vindo do servidor');
+      fireEvent.click(undo);
+      expect(editor).toHaveValue('');
 
-      // the server sends back the very text that is on screen
+      // the server sends back the very text that was just undone
       fireEvent.click(screen.getByRole('button', { name: /carregar do servidor/i }));
       expect(editor).toHaveValue('Texto vindo do servidor');
+      expect(redo).toBeDisabled();
+
+      fireEvent.click(undo);
+      expect(editor).toHaveValue('');
+      expect(undo).toBeDisabled();
     });
 
     it('treats a missing value from the parent as an empty text', () => {
