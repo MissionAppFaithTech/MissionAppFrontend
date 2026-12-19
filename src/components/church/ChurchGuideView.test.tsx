@@ -9,6 +9,7 @@ import {
   REFERENCE_INSTITUTIONS,
 } from './churchGuideData';
 import { useChurchChecklistStore } from '@/stores/churchChecklistStore';
+import { renderInColorScheme } from '@/test/colorScheme';
 
 describe('ChurchGuideView Component', () => {
   beforeEach(() => {
@@ -64,6 +65,49 @@ describe('ChurchGuideView Component', () => {
 
     expect(templates).toHaveAttribute('aria-current', 'location');
     expect(document.getElementById('templates')).toHaveFocus();
+  });
+
+  it.each([
+    ['Começar Checklist', 'checklist', /passo a passo/i],
+    ['Assistir Curso em Vídeo', 'curso-video', /curso em vídeo/i],
+    ['Ver Modelos de Documentos', 'templates', /modelos copiáveis/i],
+  ])('hero "%s" jumps to #%s and marks it in the quick nav', async (label, id, navName) => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    render(<ChurchGuideView />);
+
+    await user.click(screen.getByRole('link', { name: label }));
+
+    expect(document.getElementById(id)).toHaveFocus();
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', `#${id}`);
+    const quickNav = screen.getByRole('navigation', { name: /navegação rápida entre as seções/i });
+    expect(within(quickNav).getByRole('link', { name: navName })).toHaveAttribute(
+      'aria-current',
+      'location'
+    );
+  });
+
+  it('renders the whole guide in dark mode, closing with the call to connect the church', () => {
+    renderInColorScheme(<ChurchGuideView />, 'dark');
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Guia Prático do Conselho Missionário & Mobilização da Igreja',
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'Pronto para Conectar Sua Igreja à Missão Global?',
+      })
+    ).toBeInTheDocument();
+    const quickNav = screen.getByRole('navigation', { name: /navegação rápida entre as seções/i });
+    expect(within(quickNav).getByRole('link', { name: /passo a passo/i })).toHaveAttribute(
+      'aria-current',
+      'location'
+    );
   });
 
   describe('Section 1: Interactive Checklist', () => {

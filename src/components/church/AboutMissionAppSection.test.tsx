@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { renderInColorScheme } from '@/test/colorScheme';
 import AboutMissionAppSection from './AboutMissionAppSection';
 
 describe('AboutMissionAppSection', () => {
@@ -36,5 +37,18 @@ describe('AboutMissionAppSection', () => {
     expect(
       screen.getByRole('link', { name: 'Aprender a fundar o conselho missionário' })
     ).toHaveAttribute('href', '/missionary-council#checklist');
+  });
+
+  it('keeps the same content in dark mode', () => {
+    renderInColorScheme(<AboutMissionAppSection />, 'dark');
+
+    const region = screen.getByRole('region', { name: 'O que é o Mission App' });
+    for (const pillar of ['Visão', 'Propósito', 'Ferramentas de mobilização']) {
+      expect(within(region).getByRole('heading', { level: 3, name: pillar })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole('heading', { name: 'Como levar o Mission App para sua igreja' })
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
   });
 });

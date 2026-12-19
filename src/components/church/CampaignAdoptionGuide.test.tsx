@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { mockCampaign } from '@/mocks/campaign';
+import { renderInColorScheme } from '@/test/colorScheme';
 import CampaignAdoptionGuide, { MEDIA_KIT_ITEMS } from './CampaignAdoptionGuide';
 
 const STEP_TITLES = [
@@ -52,5 +53,24 @@ describe('CampaignAdoptionGuide', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Leve o Mission App para sua igreja' })).toBeNull();
     vi.restoreAllMocks();
+  });
+
+  it('full: offers "Baixar" once a kit file is published, and renders in dark mode', () => {
+    const [first] = MEDIA_KIT_ITEMS;
+    first.href = '/kit/cartaz.pdf';
+    try {
+      renderInColorScheme(
+        <CampaignAdoptionGuide campaign={mockCampaign} variant="full" headingId="h" />,
+        'dark'
+      );
+
+      expect(screen.getByRole('link', { name: `Baixar ${first.title}` })).toHaveAttribute(
+        'href',
+        '/kit/cartaz.pdf'
+      );
+      expect(screen.getAllByText('Em breve')).toHaveLength(MEDIA_KIT_ITEMS.length - 1);
+    } finally {
+      first.href = undefined;
+    }
   });
 });
