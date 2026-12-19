@@ -54,12 +54,13 @@ describe('SupporterSettingsPage (/profile/supporter/settings)', () => {
     ).toHaveValue('Igreja do Apoiador');
   });
 
-  it('falls back to default supporter view when unauthenticated or profile fails to load', async () => {
+  it("falls back to the supporter view without anyone else's e-mail when the profile fails to load", async () => {
     vi.mocked(loadMyProfile).mockResolvedValue({ kind: 'anonymous' });
 
     renderWithQuery(await SupporterAccountSettings());
 
-    expect(screen.getAllByText('soraia.santos@email.com').length).toBeGreaterThan(0);
+    expect(screen.queryByText('soraia.santos@email.com')).not.toBeInTheDocument();
+    expect(screen.getByText(/não foi possível carregar o e-mail atual/i)).toBeInTheDocument();
   });
 
   it('wraps SupporterAccountSettings in a Suspense boundary with a supporter fallback', () => {
