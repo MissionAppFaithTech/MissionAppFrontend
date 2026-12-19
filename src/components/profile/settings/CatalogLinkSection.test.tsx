@@ -207,4 +207,13 @@ describe('CatalogLinkSection', () => {
     expect(screen.getByRole('combobox')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Cancelar alteração do vínculo' })).toBeDisabled();
   });
+  it('drops the shown name when the server sends the same link without one', () => {
+    const { rerender } = renderWithQuery(
+      section({ savedId: 'fc-1', savedName: 'Igreja Batista Central' })
+    );
+
+    rerender(section({ savedId: 'fc-1' }));
+
+    expect(screen.getByRole('combobox')).toHaveValue('');
+  });
 });

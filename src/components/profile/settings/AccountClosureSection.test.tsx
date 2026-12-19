@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountClosureSection from './AccountClosureSection';
@@ -127,6 +127,26 @@ describe('AccountClosureSection — missionary (soft delete)', () => {
     expect(password()).toHaveValue('');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+  it('keeps the dialog open on Escape while the account is being closed', async () => {
+    let finish: (value: 'DEACTIVATED') => void = () => undefined;
+    vi.mocked(closeAccount).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    await open(user);
+
+    await user.type(password(), 'Senha@123');
+    await user.click(within(dialog()).getByRole('button', { name: 'Desativar conta' }));
+    fireEvent.keyDown(dialog(), { key: 'Escape' });
+
+    expect(dialog()).toBeInTheDocument();
+    expect(password()).toHaveValue('Senha@123');
+
+    finish('DEACTIVATED');
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
   });
 });
 

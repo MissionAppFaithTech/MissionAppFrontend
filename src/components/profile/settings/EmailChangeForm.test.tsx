@@ -149,4 +149,19 @@ describe('EmailChangeForm', () => {
     await user.click(submit());
     await waitFor(() => expect(changeAccountEmail).toHaveBeenCalled());
   });
+  it('reports the typed e-mail when the API answers without one', async () => {
+    vi.mocked(changeAccountEmail).mockResolvedValue(undefined as never);
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(<EmailChangeForm currentEmail="atual@missao.org" onChanged={onChanged} />);
+
+    await user.type(newEmail(), 'novo@missao.org');
+    await user.type(password(), 'Senha@123');
+    await user.click(submit());
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('novo@missao.org'));
+    expect(useFeedbackStore.getState().current?.message).toMatch(
+      /^E-mail de login alterado para novo@missao\.org\./
+    );
+  });
 });

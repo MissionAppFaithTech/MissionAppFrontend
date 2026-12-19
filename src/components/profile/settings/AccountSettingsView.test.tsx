@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
 import { renderWithQuery } from '@/test/query';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import AccountSettingsView from './AccountSettingsView';
 import { OwnerProfileProvider } from '@/components/profile/OwnerProfileProvider';
 import { ApiError } from '@/lib/api/client';
@@ -19,6 +20,7 @@ import {
   updateHeader,
 } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { createAppTheme } from '@/theme/theme';
 
 const mockReplace = vi.fn();
 const mockRefresh = vi.fn();
@@ -235,6 +237,92 @@ describe('AccountSettingsView Component', () => {
     await user.click(screen.getByRole('link', { name: 'Zona de Perigo' }));
 
     expect(screen.getByRole('heading', { level: 2, name: 'Zona de Perigo' })).toHaveFocus();
+  });
+
+  describe('quick navigation', () => {
+    const scrollIntoView = vi.fn();
+    beforeEach(() => {
+      // jsdom does not scroll; the browser API is stubbed to see how it is asked to.
+      Element.prototype.scrollIntoView = scrollIntoView;
+      scrollIntoView.mockClear();
+    });
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    it('scrolls smoothly to the section, or instantly when the user reduces motion', async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<AccountSettingsView role="missionary" />);
+
+      await user.click(screen.getByRole('link', { name: 'Sessões' }));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'start' });
+      expect(window.location.hash).toBe('#sessions-section');
+
+      vi.mocked(window.matchMedia).mockReturnValueOnce({
+        matches: true,
+      } as MediaQueryList);
+      await user.click(screen.getByRole('link', { name: 'Sessões' }));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' });
+      expect(screen.getByRole('heading', { level: 2, name: 'Sessões ativas' })).toHaveFocus();
+    });
+
+    it('leaves the link to the browser when its section is not on the page', () => {
+      renderWithQuery(<AccountSettingsView role="missionary" />);
+      const section = document.getElementById('danger-section')!;
+      section.id = 'renamed-section';
+
+      const handled = !fireEvent.click(screen.getByRole('link', { name: 'Zona de Perigo' }));
+
+      section.id = 'danger-section';
+      expect(handled).toBe(false);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['light', 'var(--mui-palette-grey-50)'],
+      ['dark', 'var(--mui-palette-background-paper)'],
+    ] as const)('uses the %s scheme surface behind the links', (mode, background) => {
+      renderWithQuery(
+        <ThemeProvider
+          theme={createAppTheme()}
+          defaultMode={mode}
+          storageManager={null}
+          colorSchemeNode={null}
+          forceThemeRerender
+        >
+          <AccountSettingsView role="missionary" />
+        </ThemeProvider>
+      );
+
+      expect(
+        getComputedStyle(screen.getByRole('navigation', { name: 'Navegação rápida' }))
+          .backgroundColor
+      ).toBe(background);
+    });
+  });
+
+  it('unlinks the supporter faith community with null', async () => {
+    renderWithQuery(
+      <OwnerProfileProvider
+        profile={{
+          ...emptyProfile,
+          about: {
+            ...emptyProfile.about,
+            faithCommunity: 'Igreja Batista Central',
+            faithCommunityId: 'fc-1',
+          },
+        }}
+      >
+        <AccountSettingsView role="supporter" />
+      </OwnerProfileProvider>
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('combobox', { name: /comunidade de fé/i }));
+    await user.click(screen.getByRole('button', { name: 'Limpar' }));
+    await user.click(screen.getByRole('button', { name: /salvar dados eclesiásticos/i }));
+
+    await waitFor(() => expect(updateHeader).toHaveBeenCalledWith({ faithCommunityId: null }));
   });
 
   it('uses the new e-mail for the reset link right after changing it', async () => {
