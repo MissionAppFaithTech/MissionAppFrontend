@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mockMissionarySession } from './support/session';
+import { mockMissionarySession, mockSession, type E2eSessionRole } from './support/session';
 
 /**
  * next-themes is configured `defaultTheme="light"` with `attribute="class"`, so it
@@ -14,21 +14,27 @@ async function expectNoViolations(page: Page, label: string, include?: string) {
   let builder = new AxeBuilder({ page }).exclude('iframe').withTags(WCAG_TAGS);
   if (include) builder = builder.include(include);
   const results = await builder.analyze();
-  if (results.violations.length > 0) {
-    console.error(
-      `[A11Y VIOLATIONS] ${label}:\n`,
-      JSON.stringify(
-        results.violations.map((v) => ({
-          id: v.id,
-          impact: v.impact,
-          nodes: v.nodes.map((n) => ({ html: n.html, summary: n.failureSummary })),
-        })),
-        null,
-        2
-      )
-    );
-  }
+  report(results.violations, label);
   expect(results.violations).toEqual([]);
+}
+
+type AxeViolations = Awaited<ReturnType<AxeBuilder['analyze']>>['violations'];
+
+function report(violations: AxeViolations, label: string) {
+  if (violations.length === 0) return;
+  console.error(
+    `[A11Y VIOLATIONS] ${label}:\n`,
+    JSON.stringify(
+      violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        description: v.description,
+        nodes: v.nodes.map((n) => ({ target: n.target, html: n.html, summary: n.failureSummary })),
+      })),
+      null,
+      2
+    )
+  );
 }
 
 /**
@@ -72,83 +78,168 @@ async function settleForScan(page: Page) {
   );
 }
 
-test.describe('Automated Accessibility (a11y) Verification - WCAG 2.2 AA', () => {
-  const publicRoutes = [
-    { name: 'Landing Page', path: '/' },
-    { name: 'Bring the Mission App to your church', path: '/bring-mission-app-to-your-church' },
-    { name: 'Church Guide (Para Igrejas)', path: '/missionary-council' },
-    { name: 'Login Page', path: '/login' },
-    { name: 'Forgot Password Page', path: '/forgot-password' },
-    { name: 'Role Selection Page', path: '/select-role' },
-    { name: 'Supporters Registration Page', path: '/register/supporters' },
-    { name: 'Missionaries Registration Page', path: '/register/missionaries' },
-    { name: 'Missionary Profile (Sobre)', path: '/profile/about' },
-    { name: 'Missionary Profile (Edit header)', path: '/profile/edit-profile' },
-    { name: 'Missionary Profile (Edit Sobre)', path: '/profile/about/edit' },
-    { name: 'Missionary Profile (Postagens)', path: '/profile/posts' },
-    { name: 'Missionary Profile (Campanha)', path: '/profile/campaign' },
-    { name: 'Missionary Profile (Projetos de Impacto)', path: '/profile/impact-projects' },
-    {
-      name: 'Missionary Profile (Projeto de Impacto - criar/editar)',
-      path: '/profile/impact-projects/edit',
+type ScanRoute = {
+  name: string;
+  path: string;
+  /** Who is signed in; `null` scans the page as a visitor. */
+  session: E2eSessionRole | null;
+};
+
+/** Every route of the app, each with the role that can open it (see `src/lib/auth/rbac.ts`). */
+const ROUTES: ScanRoute[] = [
+  { name: 'Landing Page', path: '/', session: null },
+  {
+    name: 'Bring the Mission App to your church',
+    path: '/bring-mission-app-to-your-church',
+    session: null,
+  },
+  { name: 'Church Guide (Para Igrejas)', path: '/missionary-council', session: null },
+  { name: 'Explore', path: '/explore', session: null },
+  {
+    name: 'Campaign page',
+    path: '/campaign/campanha-educacao-esperanca',
+    session: null,
+  },
+  { name: 'Public missionary profile (visitor)', path: '/user/samuel_missionary', session: null },
+  {
+    name: 'Public missionary profile (supporter)',
+    path: '/profile/missionary/samuel_missionary',
+    session: 'SUPPORTER',
+  },
+  { name: 'Login Page', path: '/login', session: null },
+  { name: 'Forgot Password Page', path: '/forgot-password', session: null },
+  { name: 'Reset Password Page', path: '/reset-password?token=e2e-reset-token', session: null },
+  { name: 'Role Selection Page', path: '/select-role', session: null },
+  { name: 'Supporters Registration Page', path: '/register/supporters', session: null },
+  { name: 'Missionaries Registration Page', path: '/register/missionaries', session: null },
+  { name: 'Missionary Profile (Sobre)', path: '/profile/about', session: 'MISSIONARY' },
+  {
+    name: 'Missionary Profile (Edit header)',
+    path: '/profile/edit-profile',
+    session: 'MISSIONARY',
+  },
+  {
+    name: 'Missionary Profile (Edit Sobre)',
+    path: '/profile/about/edit',
+    session: 'MISSIONARY',
+  },
+  { name: 'Missionary Profile (Postagens)', path: '/profile/posts', session: 'MISSIONARY' },
+  { name: 'Missionary Profile (Campanha)', path: '/profile/campaign', session: 'MISSIONARY' },
+  {
+    name: 'Missionary Profile (Projetos de Impacto)',
+    path: '/profile/impact-projects',
+    session: 'MISSIONARY',
+  },
+  {
+    name: 'Missionary Profile (Projeto de Impacto - criar/editar)',
+    path: '/profile/impact-projects/edit',
+    session: 'MISSIONARY',
+  },
+  {
+    name: 'Missionary Profile (Financial Settings)',
+    path: '/profile/financial-settings',
+    session: 'MISSIONARY',
+  },
+  { name: 'Account Settings (missionary)', path: '/profile/settings', session: 'MISSIONARY' },
+  {
+    name: 'Supporter Profile (Following)',
+    path: '/profile/supporter/missionaries',
+    session: 'SUPPORTER',
+  },
+  {
+    name: 'Supporter Profile (Saved Posts)',
+    path: '/profile/supporter/saved-posts',
+    session: 'SUPPORTER',
+  },
+  {
+    name: 'Supporter Profile (Edit profile)',
+    path: '/profile/supporter/edit-profile',
+    session: 'SUPPORTER',
+  },
+  {
+    name: 'Supporter Profile (Account settings)',
+    path: '/profile/supporter/settings',
+    session: 'SUPPORTER',
+  },
+  { name: 'Admin (registrations)', path: '/admin', session: 'ADMIN' },
+  { name: 'Admin (registration review)', path: '/admin/missionaries/1', session: 'ADMIN' },
+];
+
+/**
+ * Opens a route in a color scheme and waits until it is ready to scan. Fails when
+ * the proxy redirected, so a scan never passes on a page other than the one named.
+ */
+async function openForScan(page: Page, route: ScanRoute, scheme: (typeof COLOR_SCHEMES)[number]) {
+  if (route.session) await mockSession(page, route.session);
+  await page.route('**/api/impact-projects?*', (request) =>
+    request.fulfill({ json: { data: [], meta: { nextCursor: null, hasMore: false } } })
+  );
+  await page.addInitScript(`localStorage.setItem('theme', '${scheme}')`);
+  await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+  expect(new URL(page.url()).pathname).toBe(route.path.split('?')[0]);
+  // next-themes applies `.dark` from storage; wait so axe does not scan the wrong scheme.
+  await page.waitForFunction(
+    (expected) => {
+      const isDark = document.documentElement.classList.contains('dark');
+      return expected === 'dark' ? isDark : !isDark;
     },
-    { name: 'Missionary Profile (Financial Settings)', path: '/profile/financial-settings' },
-    { name: 'Account Settings (Sessões ativas)', path: '/profile/settings' },
-    { name: 'Supporter Profile (Following)', path: '/profile/supporter/missionaries' },
-    { name: 'Supporter Profile (Saved Posts)', path: '/profile/supporter/saved-posts' },
-  ];
+    scheme,
+    { timeout: 10000 }
+  );
+  await settleForScan(page);
+}
 
-  // Owner pages need a session since src/proxy.ts; the BFF is mocked with fixtures.
-  test.beforeEach(async ({ page }) => {
-    await mockMissionarySession(page);
-    await page.route('**/api/impact-projects?*', (route) =>
-      route.fulfill({ json: { data: [], meta: { nextCursor: null, hasMore: false } } })
-    );
-  });
-
+test.describe('Automated Accessibility (a11y) Verification - WCAG 2.2 AA', () => {
   for (const scheme of COLOR_SCHEMES) {
-    for (const route of publicRoutes) {
+    for (const route of ROUTES) {
       test(`route ${route.name} (${route.path}) satisfies WCAG 2.2 AA accessibility standards in ${scheme} mode`, async ({
         page,
       }) => {
-        await page.addInitScript(`localStorage.setItem('theme', '${scheme}')`);
-        await page.goto(route.path, { waitUntil: 'domcontentloaded' });
-        // next-themes applies `.dark` from storage; wait so axe does not scan the wrong scheme.
-        await page.waitForFunction(
-          (expected) => {
-            const isDark = document.documentElement.classList.contains('dark');
-            return expected === 'dark' ? isDark : !isDark;
-          },
-          scheme,
-          { timeout: 10000 }
-        );
-        await settleForScan(page);
-
-        const accessibilityScanResults = await new AxeBuilder({ page })
-          .exclude('iframe')
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-          .analyze();
-
-        if (accessibilityScanResults.violations.length > 0) {
-          const simplified = accessibilityScanResults.violations.map((v) => ({
-            id: v.id,
-            impact: v.impact,
-            description: v.description,
-            nodes: v.nodes.map((n) => ({
-              html: n.html,
-              summary: n.failureSummary,
-            })),
-          }));
-          console.error(
-            `[A11Y VIOLATIONS] ${route.name} (${route.path}) [${scheme}]:\n`,
-            JSON.stringify(simplified, null, 2)
-          );
-        }
-
-        expect(accessibilityScanResults.violations).toEqual([]);
+        await openForScan(page, route, scheme);
+        await expectNoViolations(page, `${route.name} (${route.path}) [${scheme}]`);
       });
     }
   }
+});
+
+/**
+ * AAA and best-practice pass (WCAG 2.2 AAA where feasible, decided by the product
+ * owner). It gates every AAA/best-practice rule except the ones listed here, which
+ * the product cannot meet without changing what it is:
+ *
+ * - `color-contrast-enhanced` (1.4.6, 7:1): the brand buttons and accents designed by
+ *   Allana (orange `mission` fills, navy/light-blue CTAs, role chips) sit between
+ *   4.5:1 and 7:1. They keep AA (4.5:1); body text was raised to 7:1 in the theme
+ *   where it did not touch those colors. Users who need more turn on "Alto contraste"
+ *   in the accessibility preferences, which the high-contrast tests below scan.
+ */
+const AAA_TAGS = ['wcag2aaa', 'best-practice'];
+const AAA_KNOWN_EXCEPTIONS = ['color-contrast-enhanced'];
+
+test.describe('Accessibility AAA and best practices', () => {
+  for (const scheme of COLOR_SCHEMES) {
+    for (const route of ROUTES) {
+      test(`route ${route.name} (${route.path}) passes the AAA and best-practice rules in ${scheme} mode`, async ({
+        page,
+      }) => {
+        await openForScan(page, route, scheme);
+        const results = await new AxeBuilder({ page })
+          .exclude('iframe')
+          .withTags(AAA_TAGS)
+          .disableRules(AAA_KNOWN_EXCEPTIONS)
+          .analyze();
+        report(results.violations, `[AAA] ${route.name} (${route.path}) [${scheme}]`);
+        expect(results.violations).toEqual([]);
+      });
+    }
+  }
+});
+
+test.describe('Dialogs and preferences - WCAG 2.2 AA', () => {
+  // Owner pages need a session since src/proxy.ts; the BFF is mocked with fixtures.
+  test.beforeEach(async ({ page }) => {
+    await mockMissionarySession(page);
+  });
 
   test('DonationModal open dialog satisfies WCAG 2.2 AA accessibility standards', async ({
     page,
