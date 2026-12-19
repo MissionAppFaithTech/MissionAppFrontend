@@ -21,7 +21,6 @@ import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
 import MissionaryCampaignSection from '@/components/campaign/MissionaryCampaignSection';
-import DonationModal from '@/components/profile/DonationModal';
 import ImpactProjectCard from '@/components/profile/ImpactProjectCard';
 import ProfileSummaryCard from '@/components/profile/ProfileSummaryCard';
 import { getMockCampaignForMissionary } from '@/mocks/campaign';
@@ -177,7 +176,6 @@ export default function SupporterMissionaryProfileView({
   campaign,
 }: SupporterMissionaryProfileViewProps) {
   const [activeTab, setActiveTab] = useState<SupporterTabKey>('sobre');
-  const [donationModalOpen, setDonationModalOpen] = useState(false);
   const notify = useFeedbackStore((s) => s.notify);
 
   const missionaryCampaign =
@@ -230,7 +228,6 @@ export default function SupporterMissionaryProfileView({
   };
 
   const handleShare = async () => {
-    if (typeof window === 'undefined') return;
     // Only confirms a copy that happened; a failure is announced too (WCAG 3.3.1, 4.1.3).
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -574,14 +571,6 @@ export default function SupporterMissionaryProfileView({
           isOwnProfile={false}
         />
       )}
-
-      {/* Modal de Oferta */}
-      <DonationModal
-        open={donationModalOpen}
-        onClose={() => setDonationModalOpen(false)}
-        missionaryName={profile.displayName}
-        isOwnProfile={false}
-      />
     </Stack>
   );
 }
