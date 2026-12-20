@@ -306,8 +306,8 @@ Antes de abrir PR: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm tes
 | `/reset-password`                | Definir nova senha (link do e-mail)                                      |
 | `/profile/about`                 | Área do missionário (perfil, "Sobre", projetos, campanha, configurações) |
 | `/profile/supporter`             | Área do apoiador                                                         |
-| `/user/[username]`               | Perfil público do missionário (dados da API; 404 se não aprovado/ativo)  |
-| `/profile/missionary/[username]` | Perfil do missionário visto pelo apoiador                                |
+| `/user/[username]`               | Perfil público do missionário, para visitante e membro (dados da API)    |
+| `/profile/missionary/[username]` | Redireciona (308) para `/user/[username]`                                |
 | `/campaign/[id]`                 | Página de campanha (dados de exemplo)                                    |
 | `/missionary-council`            | Guia do conselho missionário                                             |
 
