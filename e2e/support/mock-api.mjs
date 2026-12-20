@@ -877,6 +877,21 @@ async function postTestControl(request, response, sub) {
 }
 
 const PUBLIC_PROFILE = /^\/api\/v1\/public\/missionaries\/([^/]+)$/;
+
+/** The fixture missionary's impact project, as the public listing returns it. */
+const PUBLIC_IMPACT_PROJECT = {
+  id: '018f0000-0000-7000-8000-0000000000aa',
+  missionaryId: 'e2e-missionary',
+  title: 'Escola Esperança na Comunidade',
+  description: 'Construção de uma escola cristã para as crianças da comunidade.',
+  videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+  coverImageAssetId: '018f0000-0000-7000-8000-0000000000ab',
+  coverImage: {
+    id: '018f0000-0000-7000-8000-0000000000ab',
+    status: 'READY',
+    url: '/images/projects/projeto-impacto.jpg',
+  },
+};
 const SESSION = /^\/api\/v1\/auth\/sessions\/([^/]+)$/;
 const STORAGE = /^\/storage\/([^/]+)$/;
 const MEDIA_ASSET = /^\/api\/v1\/media-assets\/([^/]+)$/;
@@ -907,6 +922,20 @@ const server = createServer((request, response) => {
           message: 'Missionary profile not found',
           code: 'E_MISSIONARY_PROFILE_NOT_FOUND',
         });
+  }
+
+  // RF 9.3: the public project listing, read anonymously by the profile pages.
+  if (request.method === 'GET' && path === '/api/v1/impact-projects') {
+    const params = new URL(request.url ?? '/', 'http://localhost').searchParams;
+    const username = params.get('username')?.toLowerCase();
+    if (username && !request.headers.authorization) {
+      const projects =
+        username === missionaryProfile.user.username.toLowerCase() ? [PUBLIC_IMPACT_PROJECT] : [];
+      return send(response, 200, {
+        data: { impactProjects: projects },
+        meta: { nextCursor: null, hasMore: false },
+      });
+    }
   }
 
   const storageMatch = STORAGE.exec(path);
