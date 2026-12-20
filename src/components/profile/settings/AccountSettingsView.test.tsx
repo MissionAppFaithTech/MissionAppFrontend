@@ -21,6 +21,7 @@ import {
 } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { createAppTheme } from '@/theme/theme';
+import { resolvedStyle } from '@/test/resolvedStyle';
 
 const mockReplace = vi.fn();
 const mockRefresh = vi.fn();
@@ -294,10 +295,10 @@ describe('AccountSettingsView Component', () => {
         </ThemeProvider>
       );
 
-      expect(
-        getComputedStyle(screen.getByRole('navigation', { name: 'Navegação rápida' }))
-          .backgroundColor
-      ).toBe(background);
+      const quickNav = screen.getByRole('navigation', { name: 'Navegação rápida' });
+      expect(getComputedStyle(quickNav).backgroundColor).toBe(
+        resolvedStyle('backgroundColor', background, quickNav)
+      );
     });
   });
 

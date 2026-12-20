@@ -3,6 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import VisitorBottomNav from './VisitorBottomNav';
 import MobileNavigationBar from './MobileNavigationBar';
 
+// The bar is mobile-only (`display: { md: 'none' }`) and jsdom applies media queries to its
+// fixed 1024px-wide screen, so the bar is `display: none` there: its links are found with
+// `hidden: true`, and the bar itself by its label (a hidden element has no accessible name).
+
 let mockCurrentPathname = '/';
 
 vi.mock('next/navigation', () => ({
@@ -23,20 +27,38 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
     it('renders 3 minimalist navigation links: Explorar, Navegar e Entrar', () => {
       render(<MobileNavigationBar isLoggedIn={false} searchHref="/explore" />);
 
-      const links = screen.getAllByRole('link');
+      const links = screen.getAllByRole('link', { hidden: true });
       expect(links).toHaveLength(3);
 
-      expect(screen.getByRole('link', { name: /explorar/i })).toHaveAttribute('href', '/');
-      expect(screen.getByRole('link', { name: /navegar/i })).toHaveAttribute('href', '/explore');
-      expect(screen.getByRole('link', { name: /entrar/i })).toHaveAttribute('href', '/login');
+      expect(screen.getByRole('link', { hidden: true, name: /explorar/i })).toHaveAttribute(
+        'href',
+        '/'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /navegar/i })).toHaveAttribute(
+        'href',
+        '/explore'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /entrar/i })).toHaveAttribute(
+        'href',
+        '/login'
+      );
     });
 
     it('renders visitor navigation links through VisitorBottomNav component', () => {
       render(<VisitorBottomNav />);
 
-      expect(screen.getByRole('link', { name: /explorar/i })).toHaveAttribute('href', '/');
-      expect(screen.getByRole('link', { name: /pesquisar/i })).toHaveAttribute('href', '/explore');
-      expect(screen.getByRole('link', { name: /entrar/i })).toHaveAttribute('href', '/login');
+      expect(screen.getByRole('link', { hidden: true, name: /explorar/i })).toHaveAttribute(
+        'href',
+        '/'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /pesquisar/i })).toHaveAttribute(
+        'href',
+        '/explore'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /entrar/i })).toHaveAttribute(
+        'href',
+        '/login'
+      );
     });
   });
 
@@ -44,17 +66,28 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
     it('renders 4 missionary navigation items with Projeto button and without Explorar', () => {
       render(<MobileNavigationBar isLoggedIn={true} role="missionary" searchHref="/explore" />);
 
-      const links = screen.getAllByRole('link');
+      const links = screen.getAllByRole('link', { hidden: true });
       expect(links).toHaveLength(4);
 
-      expect(screen.getByRole('link', { name: /^perfil$/i })).toHaveAttribute('href', '/profile');
-      expect(screen.getByRole('link', { name: /navegar/i })).toHaveAttribute('href', '/explore');
-      expect(screen.getByRole('link', { name: /^projeto$/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { hidden: true, name: /^perfil$/i })).toHaveAttribute(
+        'href',
+        '/profile'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /navegar/i })).toHaveAttribute(
+        'href',
+        '/explore'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /^projeto$/i })).toHaveAttribute(
         'href',
         '/profile/impact-projects'
       );
-      expect(screen.getByRole('link', { name: /feed/i })).toHaveAttribute('href', '/profile/posts');
-      expect(screen.queryByRole('link', { name: /explorar/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { hidden: true, name: /feed/i })).toHaveAttribute(
+        'href',
+        '/profile/posts'
+      );
+      expect(
+        screen.queryByRole('link', { hidden: true, name: /explorar/i })
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -62,23 +95,28 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
     it('renders 4 supporter navigation items with Campanha button and without Explorar', () => {
       render(<MobileNavigationBar isLoggedIn={true} role="supporter" searchHref="/explore" />);
 
-      const links = screen.getAllByRole('link');
+      const links = screen.getAllByRole('link', { hidden: true });
       expect(links).toHaveLength(4);
 
-      expect(screen.getByRole('link', { name: /feed/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { hidden: true, name: /feed/i })).toHaveAttribute(
         'href',
         '/profile/supporter'
       );
-      expect(screen.getByRole('link', { name: /navegar/i })).toHaveAttribute('href', '/explore');
-      expect(screen.getByRole('link', { name: /campanha/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { hidden: true, name: /navegar/i })).toHaveAttribute(
+        'href',
+        '/explore'
+      );
+      expect(screen.getByRole('link', { hidden: true, name: /campanha/i })).toHaveAttribute(
         'href',
         '/campaign/campanha-educacao-esperanca'
       );
-      expect(screen.getByRole('link', { name: /meu perfil/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { hidden: true, name: /meu perfil/i })).toHaveAttribute(
         'href',
         '/profile/supporter/edit-profile'
       );
-      expect(screen.queryByRole('link', { name: /explorar/i })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', { hidden: true, name: /explorar/i })
+      ).not.toBeInTheDocument();
     });
 
     it('allows custom campaignHref to lead to selected campaign', () => {
@@ -88,7 +126,7 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
           campaignHref="/campaign/campanha-esperanca-mocambique"
         />
       );
-      expect(screen.getByRole('link', { name: /campanha/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { hidden: true, name: /campanha/i })).toHaveAttribute(
         'href',
         '/campaign/campanha-esperanca-mocambique'
       );
@@ -124,7 +162,7 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
       mockCurrentPathname = '/profile/edit-profile';
       render(<MobileNavigationBar viewMode="missionary" forceShow={true} />);
       expect(
-        screen.getByRole('navigation', { name: /navegação móvel do missionário/i })
+        screen.getByLabelText(/navegação móvel do missionário/i, { selector: 'nav' })
       ).toBeInTheDocument();
     });
   });
@@ -132,17 +170,17 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
   describe('Direct viewMode override prop', () => {
     it('allows explicitly setting viewMode to visitor, missionary or supporter', () => {
       const { rerender } = render(<MobileNavigationBar viewMode="visitor" />);
-      expect(screen.getAllByRole('link')).toHaveLength(3);
+      expect(screen.getAllByRole('link', { hidden: true })).toHaveLength(3);
 
       rerender(<MobileNavigationBar viewMode="missionary" />);
-      expect(screen.getAllByRole('link')).toHaveLength(4);
-      expect(screen.getByRole('link', { name: /^perfil$/i })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /^projeto$/i })).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { hidden: true })).toHaveLength(4);
+      expect(screen.getByRole('link', { hidden: true, name: /^perfil$/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { hidden: true, name: /^projeto$/i })).toBeInTheDocument();
 
       rerender(<MobileNavigationBar viewMode="supporter" />);
-      expect(screen.getAllByRole('link')).toHaveLength(4);
-      expect(screen.getByRole('link', { name: /campanha/i })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /meu perfil/i })).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { hidden: true })).toHaveLength(4);
+      expect(screen.getByRole('link', { hidden: true, name: /campanha/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { hidden: true, name: /meu perfil/i })).toBeInTheDocument();
     });
   });
 });

@@ -5,6 +5,10 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { renderInColorScheme } from '@/test/colorScheme';
 import SiteHeader from './SiteHeader';
 
+// The menu toggle and drawer are mobile-only (`md: 'none'`), so `display: none` at jsdom's fixed
+// 1024px-wide screen: the toggle is found by its label (a hidden element has no accessible
+// name) and the drawer content with `hidden: true`.
+
 type ObserverCallback = (entries: Partial<IntersectionObserverEntry>[]) => void;
 
 /**
@@ -52,7 +56,7 @@ describe('SiteHeader', () => {
     expect(screen.getByRole('navigation', { name: /navegação principal/i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /^entrar$/i })[0]).toHaveAttribute('href', '/login');
     expect(document.querySelector('a[href="/select-role"]')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /abrir menu/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/abrir menu/i, { selector: 'button' })).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /preferências de acessibilidade/i })
     ).not.toBeInTheDocument();
@@ -138,15 +142,16 @@ describe('SiteHeader', () => {
     const user = userEvent.setup();
     render(<SiteHeader />);
 
-    const toggle = screen.getByRole('button', { name: 'Abrir menu' });
+    const toggle = screen.getByLabelText('Abrir menu', { selector: 'button' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeNull();
 
     await user.click(toggle);
 
-    // Same element; its name changes to "Fechar menu" while the drawer is open.
+    // Same element; its name (aria-label: the toggle is hidden in jsdom, so it has no computed
+    // accessible name) changes to "Fechar menu" while the drawer is open.
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveAccessibleName('Fechar menu');
+    expect(toggle).toHaveAttribute('aria-label', 'Fechar menu');
   });
 
   it('moves focus to the section an in-page link points to', async () => {
@@ -199,10 +204,10 @@ describe('SiteHeader', () => {
     const pushState = vi.spyOn(window.history, 'pushState');
     render(<SiteHeader />);
 
-    const toggle = screen.getByRole('button', { name: 'Abrir menu' });
+    const toggle = screen.getByLabelText('Abrir menu', { selector: 'button' });
     await user.click(toggle);
-    const mobileNav = screen.getByRole('navigation', { name: 'Navegação mobile' });
-    await user.click(within(mobileNav).getByRole('link', { name: 'Início' }));
+    const mobileNav = screen.getByRole('navigation', { hidden: true, name: 'Navegação mobile' });
+    await user.click(within(mobileNav).getByRole('link', { hidden: true, name: 'Início' }));
 
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
     expect(pushState).toHaveBeenLastCalledWith(null, '', '/');

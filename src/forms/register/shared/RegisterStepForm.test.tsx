@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
+import { renderInColorScheme } from '@/test/colorScheme';
 import RegisterStepForm from './RegisterStepForm';
 
 describe('RegisterStepForm', () => {
@@ -49,7 +50,8 @@ describe('RegisterStepForm', () => {
   });
 
   it('keeps the submit action as a loading CTA instead of a blank disabled button', () => {
-    render(
+    // Under the app theme, which defines the palette CSS variables the fill resolves from.
+    renderInColorScheme(
       <RegisterStepForm
         onSubmit={(event) => event.preventDefault()}
         onBack={() => undefined}
@@ -58,7 +60,8 @@ describe('RegisterStepForm', () => {
         isSubmitting
       >
         <input aria-label="Campo de teste" />
-      </RegisterStepForm>
+      </RegisterStepForm>,
+      'light'
     );
 
     const submit = screen.getByRole('button', { name: /finalizando/i });

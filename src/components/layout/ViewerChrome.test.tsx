@@ -8,6 +8,9 @@ import { mockProfile } from '@/mocks/profile';
 import { authenticatedSession } from '@/test/session';
 import { SessionBottomNav, SessionNavbar, ViewerBottomNav, ViewerNavbar } from './ViewerChrome';
 
+// The mobile bottom bar is `display: none` at jsdom's fixed 1024px-wide screen (`md` up): it is
+// found by its label (a hidden element has no accessible name) and its links with `hidden: true`.
+
 vi.mock('@/lib/server/session', () => ({ getCurrentUser: vi.fn() }));
 vi.mock('@/lib/server/profile', () => ({ loadMyProfile: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -66,7 +69,7 @@ describe('SessionBottomNav', () => {
     vi.mocked(getCurrentUser).mockResolvedValue(ANONYMOUS_SESSION);
     render(await SessionBottomNav());
     expect(
-      screen.getByRole('navigation', { name: /navegação móvel do visitante/i })
+      screen.getByLabelText(/navegação móvel do visitante/i, { selector: 'nav' })
     ).toBeInTheDocument();
   });
 
@@ -77,7 +80,7 @@ describe('SessionBottomNav', () => {
     vi.mocked(getCurrentUser).mockResolvedValue(authenticatedSession(role));
     render(await SessionBottomNav());
     expect(
-      screen.getByRole('navigation', { name: `Navegação móvel do ${label}` })
+      screen.getByLabelText(`Navegação móvel do ${label}`, { selector: 'nav' })
     ).toBeInTheDocument();
   });
 

@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ProfileLayoutShell from './ProfileLayoutShell';
 import { mockProfile, mockSupporterProfile } from '@/mocks/profile';
 
+// The mobile bottom bar is `display: none` at jsdom's fixed 1024px-wide screen (`md` up): it is
+// found by its label (a hidden element has no accessible name) and its links with `hidden: true`.
+
 let mockPathname = '/profile';
 
 vi.mock('next/navigation', () => ({
@@ -40,7 +43,7 @@ describe('ProfileLayoutShell component', () => {
       expect(screen.getByText(mockProfile.displayName)).toBeInTheDocument();
       expect(screen.getByText('Profile Tab Content')).toBeInTheDocument();
       expect(
-        screen.getByRole('navigation', { name: /navegação móvel do missionário/i })
+        screen.getByLabelText(/navegação móvel do missionário/i, { selector: 'nav' })
       ).toBeInTheDocument();
     });
   });
@@ -56,7 +59,7 @@ describe('ProfileLayoutShell component', () => {
 
       expectStandardNavbar();
       expect(
-        screen.queryByRole('navigation', { name: /navegação móvel/i })
+        screen.queryByLabelText(/navegação móvel/i, { selector: 'nav' })
       ).not.toBeInTheDocument();
       expect(screen.queryByText(mockProfile.roleDescription!)).not.toBeInTheDocument();
       expect(screen.getByText('Formulário de Edição de Perfil')).toBeInTheDocument();
@@ -72,7 +75,7 @@ describe('ProfileLayoutShell component', () => {
 
       expectStandardNavbar();
       expect(
-        screen.queryByRole('navigation', { name: /navegação móvel/i })
+        screen.queryByLabelText(/navegação móvel/i, { selector: 'nav' })
       ).not.toBeInTheDocument();
       expect(screen.getByText('Formulário de Edição de Projeto')).toBeInTheDocument();
     });
@@ -87,7 +90,7 @@ describe('ProfileLayoutShell component', () => {
 
       expectStandardNavbar();
       expect(
-        screen.queryByRole('navigation', { name: /navegação móvel/i })
+        screen.queryByLabelText(/navegação móvel/i, { selector: 'nav' })
       ).not.toBeInTheDocument();
       expect(screen.getByText('Formulário de Edição do Apoiador')).toBeInTheDocument();
     });
@@ -102,7 +105,7 @@ describe('ProfileLayoutShell component', () => {
 
       expectStandardNavbar();
       expect(
-        screen.queryByRole('navigation', { name: /navegação móvel/i })
+        screen.queryByLabelText(/navegação móvel/i, { selector: 'nav' })
       ).not.toBeInTheDocument();
       expect(screen.queryByText(mockProfile.roleDescription!)).not.toBeInTheDocument();
       expect(screen.getByText('Formulário de Configurações Financeiras')).toBeInTheDocument();
