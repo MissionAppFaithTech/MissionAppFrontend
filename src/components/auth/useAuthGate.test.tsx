@@ -109,7 +109,7 @@ describe('useAuthGate', () => {
     expect(onFollow).not.toHaveBeenCalled();
   });
 
-  it("adopts the server session React hands the browser, whose then() returns nothing", async () => {
+  it('adopts the server session React hands the browser, whose then() returns nothing', async () => {
     // Like React's RSC chunk: calls back, but returns undefined instead of a promise.
     const thenable = {
       then(onFulfilled: (session: SessionSnapshot) => void) {

@@ -93,4 +93,3 @@ A leitura de headers tornaria a rota dinâmica, e `use cache` nem permite essa c
 
 - `/profile/missionary/[username]` redireciona (308) para `/user/[username]`, que é o único perfil público, para visitante e membro (ADR-0009).
 - As postagens do perfil público também são lidas anonimamente (`GET /api/v1/posts?username=`, PR #199 do backend) por `getPublicPosts` (`src/lib/server/publicPosts.ts`), com a mesma tag `profile:<username>`. Publicar, editar ou excluir uma postagem expira essa tag (`expireOwnPublicProfile`).
-
