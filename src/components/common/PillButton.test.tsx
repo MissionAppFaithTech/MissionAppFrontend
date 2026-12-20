@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { BUTTON_BORDER_RADIUS, FORM_ACTION_BUTTON_SX } from '@/theme/theme';
+import { renderInColorScheme } from '@/test/colorScheme';
 import PillButton, { type PillButtonTone } from './PillButton';
 
 const ALL_TONES: PillButtonTone[] = [
@@ -64,13 +65,15 @@ describe('PillButton component', () => {
   });
 
   it('keeps the CTA fill tokens while loading instead of a blank disabled wash', () => {
-    render(
+    // Under the app theme, which defines the palette CSS variables the fill resolves from.
+    renderInColorScheme(
       <>
         <PillButton tone="cta">Continuar</PillButton>
         <PillButton tone="cta" loading>
           Continuando
         </PillButton>
-      </>
+      </>,
+      'light'
     );
 
     const enabled = screen.getByRole('button', { name: /continuar/i });

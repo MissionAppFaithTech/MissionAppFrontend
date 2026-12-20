@@ -9,6 +9,7 @@ import { createAppTheme } from '@/theme/theme';
 
 import { renderWithQuery } from '@/test/query';
 import { setFollowing } from '@/services/follow.service';
+import { resolvedStyle } from '@/test/resolvedStyle';
 
 vi.mock('@/services/follow.service', () => ({ getFollowState: vi.fn(), setFollowing: vi.fn() }));
 
@@ -336,8 +337,10 @@ describe('ProfileSummaryCard component', () => {
       </ThemeProvider>
     );
 
-    expect(getComputedStyle(screen.getByText('Missionário')).color).toBe(role);
+    const roleText = screen.getByText('Missionário');
+    expect(getComputedStyle(roleText).color).toBe(resolvedStyle('color', role, roleText));
     // The pin and the text inherit the color of the location row.
-    expect(getComputedStyle(screen.getByText('Curitiba/PR').parentElement!).color).toBe(place);
+    const placeRow = screen.getByText('Curitiba/PR').parentElement!;
+    expect(getComputedStyle(placeRow).color).toBe(resolvedStyle('color', place, placeRow));
   });
 });
