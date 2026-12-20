@@ -3,23 +3,37 @@ import {
   ACCESS,
   backendError,
   backendMock,
+  cacheMock,
   mockBackend,
   resetActionHarness,
   setSession,
 } from '@/test/actionHarness';
 import { clearRefreshCache } from '@/lib/api/bff';
 import { POST_ID, IMAGE_ID, postFixture } from '@/test/posts';
-import { createPostAction, updatePostAction, deletePostAction } from './posts';
+import {
+  createPostAction,
+  updatePostAction,
+  deletePostAction,
+  likePostAction,
+  unlikePostAction,
+} from './posts';
 import { requestPostImageUploadAction } from './media';
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
+vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
 beforeEach(() => {
   resetActionHarness();
   clearRefreshCache();
+  cacheMock.updateTag.mockClear();
 });
+const OWNER = { 'GET /account/profile': () => ({ data: { user: { username: 'samuel_m' } } }) };
+/** The calls to the posts API, without the owner lookups that expire the public profile. */
+const postCalls = () =>
+  backendMock.backendFetch.mock.calls.filter(([path]) => String(path).startsWith('/posts'));
 describe('post Server Actions', () => {
   it('sends authenticated CRUD to the exact endpoints and parses the real envelope', async () => {
     mockBackend({
+      ...OWNER,
       'POST /posts': () => ({ data: { post: postFixture } }),
       [`PATCH /posts/${POST_ID}`]: () => ({ data: { post: postFixture } }),
       [`DELETE /posts/${POST_ID}`]: () => ({ message: 'ok' }),
@@ -29,20 +43,68 @@ describe('post Server Actions', () => {
     );
     await updatePostAction(POST_ID, { content: 'edited', imageAssetIds: [], highlightLink: null });
     await deletePostAction(POST_ID);
-    expect(backendMock.backendFetch).toHaveBeenNthCalledWith(1, '/posts', {
-      method: 'POST',
-      accessToken: ACCESS,
-      body: { content: 'caption', imageAssetIds: [IMAGE_ID] },
+    expect(postCalls()).toEqual([
+      [
+        '/posts',
+        {
+          method: 'POST',
+          accessToken: ACCESS,
+          body: { content: 'caption', imageAssetIds: [IMAGE_ID] },
+        },
+      ],
+      [
+        `/posts/${POST_ID}`,
+        {
+          method: 'PATCH',
+          accessToken: ACCESS,
+          body: { content: 'edited', imageAssetIds: [], highlightLink: null },
+        },
+      ],
+      [`/posts/${POST_ID}`, { method: 'DELETE', accessToken: ACCESS }],
+    ]);
+  });
+  it("expires the owner's public profile after every change, so visitors see it", async () => {
+    mockBackend({
+      ...OWNER,
+      'POST /posts': () => ({ data: { post: postFixture } }),
+      [`PATCH /posts/${POST_ID}`]: () => ({ data: { post: postFixture } }),
+      [`DELETE /posts/${POST_ID}`]: () => ({ message: 'ok' }),
     });
-    expect(backendMock.backendFetch).toHaveBeenNthCalledWith(2, `/posts/${POST_ID}`, {
-      method: 'PATCH',
-      accessToken: ACCESS,
-      body: { content: 'edited', imageAssetIds: [], highlightLink: null },
+    await createPostAction({ content: 'caption' });
+    await updatePostAction(POST_ID, { content: 'edited' });
+    await deletePostAction(POST_ID);
+    expect(cacheMock.updateTag.mock.calls).toEqual([
+      ['profile:samuel_m'],
+      ['profile:samuel_m'],
+      ['profile:samuel_m'],
+    ]);
+  });
+  it('likes and unlikes a post and returns the new count', async () => {
+    mockBackend({
+      [`POST /posts/${POST_ID}/like`]: () => ({ data: { like: { liked: true, likesCount: 5 } } }),
+      [`DELETE /posts/${POST_ID}/like`]: () => ({
+        data: { like: { liked: false, likesCount: 4 } },
+      }),
     });
-    expect(backendMock.backendFetch).toHaveBeenNthCalledWith(3, `/posts/${POST_ID}`, {
-      method: 'DELETE',
-      accessToken: ACCESS,
+    expect(await likePostAction(POST_ID)).toEqual({
+      ok: true,
+      data: { liked: true, likesCount: 5 },
     });
+    expect(await unlikePostAction(POST_ID)).toEqual({
+      ok: true,
+      data: { liked: false, likesCount: 4 },
+    });
+    expect(postCalls()).toEqual([
+      [`/posts/${POST_ID}/like`, { method: 'POST', accessToken: ACCESS }],
+      [`/posts/${POST_ID}/like`, { method: 'DELETE', accessToken: ACCESS }],
+    ]);
+  });
+  it('refuses to like without a session or with a bad id, without calling the backend', async () => {
+    expect(await likePostAction('nope')).toMatchObject({ ok: false, status: 422 });
+    setSession();
+    expect(await likePostAction(POST_ID)).toMatchObject({ ok: false, status: 401 });
+    expect(await unlikePostAction(POST_ID)).toMatchObject({ ok: false, status: 401 });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
   it.each([403, 409, 422])(
     'preserves backend status/code %i without automatic retry',

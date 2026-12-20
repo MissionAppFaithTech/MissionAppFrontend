@@ -1,4 +1,10 @@
-import { createPostAction, updatePostAction, deletePostAction } from '@/app/actions/posts';
+import {
+  createPostAction,
+  updatePostAction,
+  deletePostAction,
+  likePostAction,
+  unlikePostAction,
+} from '@/app/actions/posts';
 import { requestPostImageUploadAction, completeMediaUploadAction } from '@/app/actions/media';
 import { callAction } from '@/lib/api/callAction';
 import { bffRequest } from '@/lib/api/client';
@@ -37,6 +43,11 @@ export const createPost = (input: CreatePostInput) =>
   callAction(() => createPostAction(createPostSchema.parse(input)));
 export const updatePost = (id: string, input: UpdatePostInput) =>
   callAction(() => updatePostAction(postIdSchema.parse(id), updatePostSchema.parse(input)));
+/** Likes (`true`) or unlikes a post; resolves to the new state. */
+export const setPostLike = (id: string, like: boolean) => {
+  const postId = postIdSchema.parse(id);
+  return callAction(() => (like ? likePostAction(postId) : unlikePostAction(postId)));
+};
 export const deletePost = (id: string) =>
   callAction(() => deletePostAction(postIdSchema.parse(id)));
 
