@@ -114,6 +114,15 @@ describe('SiteHeader', () => {
     });
   });
 
+  it('invites a visitor to sign up right in the bar, not only in the mobile menu (RF 1.4.1)', () => {
+    render(<SiteHeader />);
+
+    const signUp = screen.getByRole('link', { name: /^cadastre-se$/i });
+    expect(signUp).toHaveAttribute('href', '/select-role');
+    // In the bar itself (the drawer is closed, so its links are not rendered yet).
+    expect(screen.getByRole('banner')).toContainElement(signUp);
+  });
+
   it('tells screen readers which section is current, not only with color', () => {
     render(<SiteHeader />);
 

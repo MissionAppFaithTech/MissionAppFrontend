@@ -46,9 +46,15 @@ export const postUploadSchema = z
       .max(POST_IMAGE_MAX_BYTES, 'Cada imagem deve ter no máximo 10 MB'),
   })
   .strict();
+/** Same rule as the backend: anything else can never be a username. */
+export const usernameFilterSchema = z
+  .string()
+  .regex(/^[a-z0-9_]{3,32}$/, 'Nome de usuário inválido');
 export const postListSchema = z
   .object({
     missionaryId: postIdSchema.optional(),
+    /** One missionary's posts by username: the public profile reads them anonymously. */
+    username: usernameFilterSchema.optional(),
     cursor: z.string().min(1).max(2048).optional(),
     limit: z.coerce.number().int().min(1).max(20).default(20),
   })
@@ -65,6 +71,9 @@ export const postSchema = z.object({
   highlightLink: z.string().nullable(),
   slug: z.string(),
   createdAt: z.string(),
+  /** Pending likes included; `isLiked` is false for a visitor. */
+  likesCount: z.number().int().nonnegative().default(0),
+  isLiked: z.boolean().default(false),
   images: z.array(
     z.object({
       id: postIdSchema,
@@ -76,11 +85,18 @@ export const postSchema = z.object({
   ),
 });
 export const postResponseSchema = z.object({ data: z.object({ post: postSchema }) });
+export const likeStateSchema = z.object({
+  liked: z.boolean(),
+  likesCount: z.number().int().nonnegative(),
+});
+export const likeResponseSchema = z.object({ data: z.object({ like: likeStateSchema }) });
+export type LikeState = z.infer<typeof likeStateSchema>;
 export const postsResponseSchema = z.object({
   data: z.object({ posts: z.array(postSchema) }),
   meta: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
 });
 export type Post = z.infer<typeof postSchema>;
+export type PostsPage = z.infer<typeof postsResponseSchema>;
 export type CreatePostInput = z.infer<typeof createPostSchema>;
 export type UpdatePostInput = z.infer<typeof updatePostSchema>;
 export type PostListInput = z.input<typeof postListSchema>;

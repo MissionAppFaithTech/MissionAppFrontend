@@ -1,47 +1,27 @@
 'use client';
 
-import { Suspense } from 'react';
 import VolunteerActivismOutlinedIcon from '@mui/icons-material/VolunteerActivismOutlined';
 import EmptyState from '@/components/common/EmptyState';
-import { useSession } from '@/components/auth/SessionProvider';
 import ImpactProjectCard from '@/components/profile/ImpactProjectCard';
-import type { ImpactProjectData } from '@/types/profile';
+import type { FinancialConfigData, ImpactProjectData } from '@/types/profile';
 
 type PublicImpactProjectProps = {
   /** The missionary's project from the API; `null` when there is none to show. */
   project: ImpactProjectData | null;
   missionaryName: string;
-  /** Profile username: login brings an anonymous visitor back to `/user/<username>`. */
-  username: string;
+  /** Pix and bank details for "Ofertar"; not wired to the API yet. */
+  financialConfig?: FinancialConfigData;
 };
-
-/** The card with its actions as the session allows: open to a member, gated for a visitor. */
-function SessionAwareCard({
-  project,
-  missionaryName,
-  username,
-}: PublicImpactProjectProps & { project: ImpactProjectData }) {
-  const session = useSession();
-  return (
-    <ImpactProjectCard
-      project={project}
-      isOwnProfile={false}
-      missionaryName={missionaryName}
-      guestReturnTo={session.status === 'authenticated' ? undefined : `/user/${username}`}
-    />
-  );
-}
 
 /**
  * A missionary's impact project as others see it (RF 9.3): anyone reads it,
- * opens the photos and plays the video; "Ofertar" and "Denunciar" need an
- * account. While the session streams in (ADR-0005), the actions stay behind
- * login, the safe side.
+ * opens the photos, plays the video and opens "Ofertar"; "Denunciar" asks a
+ * visitor to log in (RF 1.4.1). Needs no session to render.
  */
 export default function PublicImpactProject({
   project,
   missionaryName,
-  username,
+  financialConfig,
 }: PublicImpactProjectProps) {
   if (!project) {
     return (
@@ -55,17 +35,11 @@ export default function PublicImpactProject({
   }
 
   return (
-    <Suspense
-      fallback={
-        <ImpactProjectCard
-          project={project}
-          isOwnProfile={false}
-          missionaryName={missionaryName}
-          guestReturnTo={`/user/${username}`}
-        />
-      }
-    >
-      <SessionAwareCard project={project} missionaryName={missionaryName} username={username} />
-    </Suspense>
+    <ImpactProjectCard
+      project={project}
+      isOwnProfile={false}
+      missionaryName={missionaryName}
+      financialConfig={financialConfig}
+    />
   );
 }

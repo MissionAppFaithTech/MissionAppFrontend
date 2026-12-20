@@ -210,6 +210,24 @@ export default function SiteHeader() {
               Entrar
             </PillButton>
 
+            {/* RF 1.4.1: the sign-up invitation stays in sight on wide screens; phones
+                get it in the menu below, next to "Entrar". */}
+            <PillButton
+              href="/select-role"
+              size="small"
+              tone="mission"
+              sx={{
+                display: { xs: 'none', md: 'inline-flex' },
+                flexShrink: 0,
+                minHeight: 44,
+                px: 2.5,
+                fontSize: '0.9375rem',
+                fontWeight: 700,
+              }}
+            >
+              Cadastre-se
+            </PillButton>
+
             <IconButton
               aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
               aria-expanded={mobileOpen}

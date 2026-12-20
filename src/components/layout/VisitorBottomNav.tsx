@@ -19,7 +19,7 @@ export type VisitorBottomNavProps = {
  * the page stays prerendered (Cache Components, ADR-0005).
  */
 export default function VisitorBottomNav({
-  searchHref = '/#buscar',
+  searchHref = '/explore',
   searchLabel = 'Pesquisar',
   isAuthenticated = false,
 }: VisitorBottomNavProps) {

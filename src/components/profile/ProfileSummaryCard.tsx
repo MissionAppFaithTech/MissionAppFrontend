@@ -17,6 +17,7 @@ import PhotoLightbox from '@/components/common/PhotoLightbox';
 import ExampleDataBadge from '@/components/common/ExampleDataBadge';
 import ContactModal from '@/components/profile/ContactModal';
 import DonationModal from '@/components/profile/DonationModal';
+import FollowButton from '@/components/profile/FollowButton';
 import ReportKebabMenu from '@/components/report/ReportKebabMenu';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { focusVisibleSx } from '@/theme/theme';
@@ -24,14 +25,8 @@ import type { ProfileData } from '@/types/profile';
 
 type ProfileSummaryCardProps = {
   profile: ProfileData;
+  /** The owner's header (edit, contact) instead of the one others see (follow, give). */
   isOwnProfile?: boolean;
-  viewerRole?: 'visitor' | 'supporter' | 'missionary';
-  followHref?: string;
-  supportHref?: string;
-  contactHref?: string;
-  isFollowingInitial?: boolean;
-  onFollowToggle?: (following: boolean) => void;
-  onDonate?: () => void;
 };
 
 const actionSx = {
@@ -44,20 +39,18 @@ const actionSx = {
   justifyContent: 'center',
 };
 
+/**
+ * A profile's header card. Others see "Seguir" (a visitor is asked to log in,
+ * RF 1.4.1), "Ofertar" and "Entrar em contato", open to everyone (RF 10.3).
+ * Renders without the session, so it stays in the prerendered HTML.
+ */
 export default function ProfileSummaryCard({
   profile,
   isOwnProfile = true,
-  viewerRole = 'visitor',
-  followHref,
-  supportHref,
-  isFollowingInitial = false,
-  onFollowToggle,
-  onDonate,
 }: ProfileSummaryCardProps) {
   const notify = useFeedbackStore((s) => s.notify);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [donationModalOpen, setDonationModalOpen] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(isFollowingInitial);
   const [photoOpen, setPhotoOpen] = useState(false);
 
   const {
@@ -334,12 +327,13 @@ export default function ProfileSummaryCard({
 
           {!isOwnSupporter ? (
             <Stack
-              direction="row"
+              // Others get up to four actions: stacked full width on phones (AGENTS.md).
+              direction={{ xs: isOwnProfile ? 'row' : 'column', sm: 'row' }}
               spacing={{ xs: 1, sm: 1.25 }}
               useFlexGap
               sx={{
                 flexWrap: 'wrap',
-                alignItems: 'center',
+                alignItems: { xs: isOwnProfile ? 'center' : 'stretch', sm: 'center' },
               }}
             >
               {isOwnProfile ? (
@@ -358,36 +352,18 @@ export default function ProfileSummaryCard({
                 </>
               ) : (
                 <>
-                  {followHref && viewerRole === 'visitor' ? (
-                    <PillButton href={followHref} tone="cta" size="small" sx={actionSx}>
-                      Seguir
-                    </PillButton>
-                  ) : (
-                    <PillButton
-                      tone="cta"
-                      size="small"
-                      onClick={() => {
-                        const next = !isFollowing;
-                        setIsFollowing(next);
-                        onFollowToggle?.(next);
-                      }}
+                  {profile.userId ? (
+                    <FollowButton
+                      userId={profile.userId}
+                      missionaryName={displayName}
                       sx={actionSx}
-                    >
-                      {isFollowing ? 'Seguindo' : 'Seguir'}
-                    </PillButton>
-                  )}
+                    />
+                  ) : null}
+                  {/* Open to visitors too: the Pix and bank details need no account. */}
                   <PillButton
-                    href={supportHref && viewerRole === 'visitor' ? supportHref : undefined}
                     tone="softBlue"
                     size="small"
-                    onClick={
-                      supportHref && viewerRole === 'visitor'
-                        ? undefined
-                        : () => {
-                            setDonationModalOpen(true);
-                            onDonate?.();
-                          }
-                    }
+                    onClick={() => setDonationModalOpen(true)}
                     sx={actionSx}
                   >
                     Ofertar

@@ -85,7 +85,7 @@ test.describe('Projeto de impacto (backend real)', () => {
     ).toBeVisible();
   });
 
-  test('an anonymous visitor sees the real project, but "Ofertar" and "Denunciar" ask to log in', async ({
+  test('an anonymous visitor sees the real project and gives freely, but must log in to report', async ({
     page,
     browser,
   }) => {
@@ -99,21 +99,25 @@ test.describe('Projeto de impacto (backend real)', () => {
     ).toBeVisible();
     await expect(visitor.page.getByText(/Dados de exemplo/).filter(visible)).toHaveCount(0);
 
+    // Giving needs no account: the donation details open for a visitor too.
     await visitor.page
       .getByRole('button', { name: /^Ofertar$/ })
       .filter(visible)
+      .last()
       .click();
+    await expect(visitor.page.getByRole('heading', { name: /ofertar na missão/i })).toBeVisible();
+    await expect(visitor.page.getByRole('dialog', { name: 'Entre para continuar' })).toHaveCount(0);
+    await visitor.page.keyboard.press('Escape');
+
+    // Reporting does: the visitor is asked to log in, coming back to the profile.
+    await visitor.page.getByRole('button', { name: 'Mais opções do projeto' }).click();
+    await visitor.page.getByRole('menuitem', { name: 'Denunciar' }).click();
     const dialog = visitor.page.getByRole('dialog', { name: 'Entre para continuar' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('link', { name: 'Entrar' })).toHaveAttribute(
       'href',
       `/login?next=%2Fuser%2F${owner.username}`
     );
-    await visitor.page.keyboard.press('Escape');
-
-    await visitor.page.getByRole('button', { name: 'Mais opções do projeto' }).click();
-    await visitor.page.getByRole('menuitem', { name: 'Denunciar' }).click();
-    await expect(visitor.page.getByRole('dialog', { name: 'Entre para continuar' })).toBeVisible();
     await visitor.context.close();
   });
 
@@ -129,7 +133,7 @@ test.describe('Projeto de impacto (backend real)', () => {
     const context = await browser.newContext();
     const supporterPage = await context.newPage();
     await login(supporterPage, supporter.email, supporter.password);
-    await openProjectTab(supporterPage, `/profile/missionary/${owner.username}`);
+    await openProjectTab(supporterPage, `/user/${owner.username}`);
 
     await expect(
       supporterPage.getByRole('heading', { name: 'Biblioteca Comunitária' }).filter(visible)

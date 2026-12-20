@@ -15,8 +15,8 @@ import AccessibilityPreferencesButton from '@/components/a11y/AccessibilityPrefe
 export interface AppTopNavbarProps {
   /** Boolean flag separating logged in user view and non-registered visitor view */
   isLoggedIn?: boolean;
-  /** Role to pick default profile mock when logged in ('missionary' | 'supporter') */
-  role?: 'missionary' | 'supporter' | 'visitor';
+  /** Role to pick default profile mock when logged in ('missionary' | 'supporter' | 'admin') */
+  role?: 'missionary' | 'supporter' | 'visitor' | 'admin';
   /** Custom profile data for the account menu */
   profile?: Pick<ProfileData, 'username' | 'displayName'>;
   /** Max width container */
@@ -35,9 +35,11 @@ export default function AppTopNavbar({
   // Resolve user profile for the account menu when logged in
   const resolvedProfile =
     profile ??
-    (role === 'supporter'
-      ? { username: mockSupporterProfile.username, displayName: mockSupporterProfile.displayName }
-      : { username: mockProfile.username, displayName: mockProfile.displayName });
+    (role === 'admin'
+      ? { username: 'admin', displayName: 'Administrador' }
+      : role === 'supporter'
+        ? { username: mockSupporterProfile.username, displayName: mockSupporterProfile.displayName }
+        : { username: mockProfile.username, displayName: mockProfile.displayName });
 
   return (
     <PageNavbar maxWidth={maxWidth}>

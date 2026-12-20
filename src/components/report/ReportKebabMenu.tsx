@@ -1,12 +1,13 @@
 'use client';
 
-import { useId, useState, type MouseEvent } from 'react';
+import { useId, useRef, useState, type MouseEvent } from 'react';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import IconButton, { type IconButtonProps } from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import { useAuthGate } from '@/components/auth/useAuthGate';
 import ReportDialog from '@/components/report/ReportDialog';
 import { REPORT_TARGET_LABELS, type ReportTargetType } from '@/types/report';
 
@@ -14,24 +15,22 @@ type ReportKebabMenuProps = {
   targetType: ReportTargetType;
   targetId: string;
   sx?: IconButtonProps['sx'];
-  /**
-   * For an anonymous visitor: "Denunciar" calls this (e.g. to ask them to log
-   * in) instead of opening the report modal, which needs an account.
-   */
-  onRequireAuth?: () => void;
 };
 
-/** Kebab (3 dots) button whose menu holds "Denunciar" and opens the report modal. */
-export default function ReportKebabMenu({
-  targetType,
-  targetId,
-  sx,
-  onRequireAuth,
-}: ReportKebabMenuProps) {
+/**
+ * Kebab (3 dots) button whose menu holds "Denunciar" (RF 16). A member gets the
+ * report modal; a visitor is asked to log in first (RF 1.4.1). The modal opens
+ * once the menu has closed and given focus back to the kebab, so closing the
+ * modal returns focus there too.
+ */
+export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKebabMenuProps) {
   const menuId = useId();
   const buttonId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const reportRequested = useRef(false);
+  const { guard, authDialog } = useAuthGate();
+  const target = `${targetType === 'post' ? 'esta' : 'este'} ${REPORT_TARGET_LABELS[targetType]}`;
 
   return (
     <>
@@ -52,7 +51,16 @@ export default function ReportKebabMenu({
       <Menu
         anchorEl={anchor}
         // The menu is named by its button (WCAG 4.1.2); aria-controls points at the list.
-        slotProps={{ list: { id: menuId, 'aria-labelledby': buttonId } }}
+        slotProps={{
+          list: { id: menuId, 'aria-labelledby': buttonId },
+          transition: {
+            onExited: () => {
+              if (!reportRequested.current) return;
+              reportRequested.current = false;
+              guard(`denunciar ${target}`, () => setDialogOpen(true));
+            },
+          },
+        }}
         open={Boolean(anchor)}
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
@@ -61,9 +69,8 @@ export default function ReportKebabMenu({
         <MenuItem
           sx={{ color: 'error.main', minHeight: 44 }}
           onClick={() => {
+            reportRequested.current = true;
             setAnchor(null);
-            if (onRequireAuth) onRequireAuth();
-            else setDialogOpen(true);
           }}
         >
           <ListItemIcon sx={{ color: 'inherit' }}>
@@ -72,6 +79,7 @@ export default function ReportKebabMenu({
           Denunciar
         </MenuItem>
       </Menu>
+      {authDialog}
       <ReportDialog
         open={dialogOpen}
         targetType={targetType}

@@ -85,10 +85,23 @@ describe('proxy RBAC', () => {
   });
 
   it('keeps public pages and BFF routes open', async () => {
-    expect(await location('/profile/missionary/samuel')).toBeNull();
-    expect(await location('/profile/missionary/samuel', accessCookie('SUPPORTER'))).toBeNull();
+    expect(await location('/user/samuel')).toBeNull();
+    expect(await location('/user/samuel', accessCookie('SUPPORTER'))).toBeNull();
+    expect(await location('/campaign/1')).toBeNull();
+    expect(await location('/explore')).toBeNull();
     expect(await location('/')).toBeNull();
+    expect(await location('/logos/logo_light.PNG')).toBeNull();
     expect(await location('/api/account/profile')).toBeNull();
+  });
+
+  it('denies by default: a visitor on an unlisted path goes to login, a member passes', async () => {
+    const target = new URL((await location('/qualquer-coisa?x=1')) ?? '');
+    expect(target.pathname).toBe('/login');
+    expect(target.searchParams.get('next')).toBe('/qualquer-coisa?x=1');
+
+    expect(await location('/qualquer-coisa', accessCookie('SUPPORTER'))).toBeNull();
+    expect(await location('/qualquer-coisa', accessCookie('MISSIONARY'))).toBeNull();
+    expect(await location('/qualquer-coisa', accessCookie('ADMIN'))).toBeNull();
   });
 });
 

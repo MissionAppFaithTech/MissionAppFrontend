@@ -613,6 +613,7 @@ const routes = {
 function publicProfile() {
   const { user, missionary, workAddress, missionaryAgency, faithCommunity } = missionaryProfile;
   return {
+    id: PUBLIC_MISSIONARY_USER_ID,
     username: user.username,
     fullName: user.fullName,
     biography: user.biography,
@@ -892,6 +893,91 @@ const PUBLIC_IMPACT_PROJECT = {
     url: '/images/projects/projeto-impacto.jpg',
   },
 };
+/** The fixture missionary's user id, as the public profile shows it: the target of follow. */
+const PUBLIC_MISSIONARY_USER_ID = '019a0000-0000-7000-8000-0000000000e1';
+
+/** The fixture missionary's public posts (RF 1.4), with real likes and follows per user. */
+const PUBLIC_POSTS = [
+  {
+    id: '019a0000-0000-7000-8000-0000000000f1',
+    missionaryId: '019a0000-0000-7000-8000-000000000002',
+    content: 'Inauguramos a sala de leitura da escola. Obrigado pelas orações!',
+    highlightLink: null,
+    slug: 'sala-de-leitura',
+    createdAt: '2026-12-10T12:00:00.000Z',
+    images: [],
+    baseLikes: 3,
+  },
+  {
+    id: '019a0000-0000-7000-8000-0000000000f2',
+    missionaryId: '019a0000-0000-7000-8000-000000000002',
+    content: 'Pedido de oração: a equipe viaja para a aldeia nesta semana.',
+    highlightLink: null,
+    slug: 'pedido-de-oracao',
+    createdAt: '2026-12-05T12:00:00.000Z',
+    images: [],
+    baseLikes: 0,
+  },
+];
+/** post id → users who liked it; user id → followed user ids. */
+const likers = new Map(PUBLIC_POSTS.map((post) => [post.id, new Set()]));
+const followers = new Set();
+
+function publicPostJson({ baseLikes, ...post }, sub) {
+  const liked = likers.get(post.id);
+  return { ...post, likesCount: baseLikes + liked.size, isLiked: Boolean(sub && liked.has(sub)) };
+}
+
+const POST_LIKE = /^\/api\/v1\/posts\/([^/]+)\/like$/;
+const USER_FOLLOW = /^\/api\/v1\/users\/([^/]+)\/follow$/;
+
+/** Answers an anonymous or member read of one missionary's posts (`?username=`); false when not one. */
+function publicPostsRead(request, response, path) {
+  if (request.method !== 'GET' || path !== '/api/v1/posts') return false;
+  const username = new URL(request.url ?? '/', 'http://localhost').searchParams
+    .get('username')
+    ?.toLowerCase();
+  if (!username) return false;
+  const sub = userOf(request);
+  const posts =
+    username === missionaryProfile.user.username.toLowerCase()
+      ? PUBLIC_POSTS.map((post) => publicPostJson(post, sub))
+      : [];
+  send(response, 200, { data: { posts }, meta: { nextCursor: null, hasMore: false } });
+  return true;
+}
+
+function postLike(request, response, id) {
+  const sub = userOf(request);
+  if (!sub) return unauthorized(response);
+  const liked = likers.get(id);
+  if (!liked)
+    return send(response, 404, { code: 'E_POST_NOT_FOUND', message: 'Postagem não encontrada' });
+  if (request.method === 'POST') liked.add(sub);
+  else liked.delete(sub);
+  const post = PUBLIC_POSTS.find((entry) => entry.id === id);
+  return send(response, 200, {
+    data: { like: { liked: liked.has(sub), likesCount: post.baseLikes + liked.size } },
+  });
+}
+
+function userFollow(request, response, id) {
+  const claims = claimsOf(request);
+  const sub = userOf(request);
+  if (!sub) return unauthorized(response);
+  if (id !== PUBLIC_MISSIONARY_USER_ID)
+    return send(response, 404, { code: 'E_USER_NOT_FOUND', message: 'Usuário não encontrado' });
+  if (request.method !== 'GET' && claims?.role === 'ADMIN')
+    return send(response, 403, {
+      message: 'Somente apoiadores e missionários podem seguir perfis',
+    });
+  if (request.method === 'POST') followers.add(sub);
+  if (request.method === 'DELETE') followers.delete(sub);
+  return send(response, 200, {
+    data: { follow: { following: followers.has(sub), followersCount: 12 + followers.size } },
+  });
+}
+
 const SESSION = /^\/api\/v1\/auth\/sessions\/([^/]+)$/;
 const STORAGE = /^\/storage\/([^/]+)$/;
 const MEDIA_ASSET = /^\/api\/v1\/media-assets\/([^/]+)$/;
@@ -906,6 +992,12 @@ const server = createServer((request, response) => {
       response,
       decodeURIComponent(path.slice('/__test/posts/'.length))
     );
+  const likeMatch = POST_LIKE.exec(path);
+  if (likeMatch && ['POST', 'DELETE'].includes(request.method ?? ''))
+    return postLike(request, response, decodeURIComponent(likeMatch[1]));
+  const followMatch = USER_FOLLOW.exec(path);
+  if (followMatch) return userFollow(request, response, decodeURIComponent(followMatch[1]));
+  if (publicPostsRead(request, response, path)) return;
   if (/^\/api\/v1\/posts(?:\/[^/]+)?$/.test(path))
     return handlePosts(request, response, path).catch((error) => {
       console.error(error);

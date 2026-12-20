@@ -40,3 +40,14 @@ export async function expirePublicProfile(accessToken: string): Promise<void> {
   const username = await ownerUsername(accessToken);
   if (username) revalidateTag(profileTag(username), { expire: 0 });
 }
+
+/**
+ * After the owner changes something shown on their public profile from a
+ * Server Action (a post): expires the public profile cache so the next visitor
+ * reads it fresh. Unlike {@link showSavedProfile}, the current page is not
+ * re-rendered: the caller's client cache already shows the change.
+ */
+export async function expireOwnPublicProfile(accessToken: string): Promise<void> {
+  const username = await ownerUsername(accessToken);
+  if (username) updateTag(profileTag(username));
+}

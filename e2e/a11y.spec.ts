@@ -103,7 +103,7 @@ const ROUTES: ScanRoute[] = [
   { name: 'Public missionary profile (visitor)', path: '/user/samuel_missionary', session: null },
   {
     name: 'Public missionary profile (supporter)',
-    path: '/profile/missionary/samuel_missionary',
+    path: '/user/samuel_missionary',
     session: 'SUPPORTER',
   },
   { name: 'Login Page', path: '/login', session: null },

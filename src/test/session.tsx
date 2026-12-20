@@ -1,6 +1,8 @@
 import { act, render, type RenderOptions, type RenderResult } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider } from '@/components/auth/SessionProvider';
+import { createTestQueryClient } from '@/test/query';
 import { ANONYMOUS_SESSION, type SessionSnapshot } from '@/lib/auth/session';
 import type { BackendRole } from '@/types/backend';
 
@@ -28,4 +30,27 @@ export async function renderWithSession(
     result = render(ui, { wrapper: Wrapper, ...options });
   });
   return result as RenderResult;
+}
+
+/**
+ * Renders `ui` as a page does: under the session (ADR-0005) and a fresh query
+ * cache (ADR-0002). Returns the cache for assertions.
+ */
+export async function renderAsViewer(
+  ui: ReactElement,
+  session: SessionSnapshot = ANONYMOUS_SESSION
+): Promise<RenderResult & { queryClient: QueryClient }> {
+  const queryClient = createTestQueryClient();
+  const sessionPromise = Promise.resolve(session);
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <SessionProvider session={sessionPromise}>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </SessionProvider>
+  );
+  const options: RenderOptions = { wrapper: Wrapper };
+  let result: RenderResult | undefined;
+  await act(async () => {
+    result = render(ui, options);
+  });
+  return { ...(result as RenderResult), queryClient };
 }

@@ -20,8 +20,11 @@ describe('Home page (Landing Page route /)', () => {
     expect(
       within(heroSection).getByRole('link', { name: 'Leve o Mission App para sua igreja' })
     ).toHaveAttribute('href', BRING_PATH);
-    // Only the two essential actions in the hero.
-    expect(within(heroSection).getAllByRole('link')).toHaveLength(2);
+    // The two essential actions plus the platform in read mode (RF 6.3), nothing else.
+    expect(within(heroSection).getAllByRole('link')).toHaveLength(3);
+    expect(
+      within(heroSection).getByRole('link', { name: 'Conhecer a plataforma' })
+    ).toHaveAttribute('href', '/explore');
     expect(
       within(heroSection).getByRole('link', { name: 'Explorar Campanha Missionária' })
     ).toHaveAttribute('href', `/campaign/${featuredCampaign.id}`);

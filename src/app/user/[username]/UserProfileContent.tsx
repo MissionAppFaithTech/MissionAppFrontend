@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import Container from '@mui/material/Container';
-import VisitorProfileView from '@/components/profile/VisitorProfileView';
+import PublicMissionaryProfileView from '@/components/profile/PublicMissionaryProfileView';
 import JsonLd, { generateProfilePageSchema } from '@/components/seo/JsonLd';
 import { getPublicImpactProject } from '@/lib/server/publicImpactProject';
+import { getPublicPosts } from '@/lib/server/publicPosts';
 import { getPublicProfile } from '@/lib/server/publicProfile';
 
 type UserProfileBodyProps = {
@@ -10,15 +11,16 @@ type UserProfileBodyProps = {
 };
 
 /**
- * Public missionary profile for visitors, from the backend's anonymous profile
- * (ADR-0004, cached per username), with the missionary's real impact project
- * (RF 9.3). Tabs without an API yet (posts, campaign) keep example data,
- * labelled as such in the view.
+ * A missionary's public profile, the one page for visitors and members alike
+ * (RF 1.4): the backend's anonymous profile, impact project (RF 9.3) and first
+ * page of posts, each cached per username (ADR-0004). The campaign tab has no
+ * API yet and keeps example data, labelled as such in the view.
  */
 export async function UserProfileContent({ username }: { username: string }) {
-  const [profile, impactProject] = await Promise.all([
+  const [profile, impactProject, initialPosts] = await Promise.all([
     getPublicProfile(username),
     getPublicImpactProject(username),
+    getPublicPosts(username),
   ]);
   if (!profile) notFound();
 
@@ -35,7 +37,11 @@ export async function UserProfileContent({ username }: { username: string }) {
         maxWidth="lg"
         sx={{ px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 4 }, outline: 'none' }}
       >
-        <VisitorProfileView profile={profile} impactProject={impactProject} />
+        <PublicMissionaryProfileView
+          profile={profile}
+          impactProject={impactProject}
+          initialPosts={initialPosts}
+        />
       </Container>
     </>
   );

@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Box from '@mui/material/Box';
-import VisitorBottomNav from '@/components/layout/VisitorBottomNav';
-import VisitorNavbar from '@/components/layout/VisitorNavbar';
+import { ViewerBottomNav, ViewerNavbar } from '@/components/layout/ViewerChrome';
 import { getSiteUrl } from '@/lib/site';
 import PublicPageFallback from '@/components/common/PublicPageFallback';
 import { getPublicProfile } from '@/lib/server/publicProfile';
@@ -78,15 +77,15 @@ export default function UserPage({ params }: UserPageProps) {
         pb: { xs: 'calc(env(safe-area-inset-bottom, 0px) + 76px)', md: 6 },
       }}
     >
-      {/* TopBar do Visitante / Não Autenticado */}
-      <VisitorNavbar maxWidth="lg" />
+      {/* Visitor bar (Entrar / Cadastre-se) or the member's, by session. */}
+      <ViewerNavbar />
 
       <Suspense fallback={<PublicPageFallback label="Carregando perfil" />}>
         <UserProfileBody params={params} />
       </Suspense>
 
-      {/* Navegação Inferior Mobile para Usuário Não Logado */}
-      <VisitorBottomNav />
+      {/* Phones: the visitor's or the member's shortcuts, by session. */}
+      <ViewerBottomNav />
     </Box>
   );
 }

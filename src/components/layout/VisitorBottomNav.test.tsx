@@ -32,10 +32,10 @@ describe('VisitorBottomNav and MobileNavigationBar components', () => {
     });
 
     it('renders visitor navigation links through VisitorBottomNav component', () => {
-      render(<VisitorBottomNav searchHref="/explore" searchLabel="Navegar" />);
+      render(<VisitorBottomNav />);
 
       expect(screen.getByRole('link', { name: /explorar/i })).toHaveAttribute('href', '/');
-      expect(screen.getByRole('link', { name: /navegar/i })).toHaveAttribute('href', '/explore');
+      expect(screen.getByRole('link', { name: /pesquisar/i })).toHaveAttribute('href', '/explore');
       expect(screen.getByRole('link', { name: /entrar/i })).toHaveAttribute('href', '/login');
     });
   });

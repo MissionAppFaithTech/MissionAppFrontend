@@ -19,6 +19,7 @@ import AddCircleIcon from '@mui/icons-material/AddCircle';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import EventIcon from '@mui/icons-material/Event';
 import GroupsIcon from '@mui/icons-material/Groups';
+import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import VolunteerActivismIcon from '@mui/icons-material/VolunteerActivism';
 import Chip from '@mui/material/Chip';
 import Image from 'next/image';
@@ -198,6 +199,7 @@ function HeroHeadline() {
       }}
     >
       <Typography
+        id="hero-heading"
         component="h1"
         sx={{
           m: 0,
@@ -278,7 +280,8 @@ function HeroHeadline() {
             }}
           >
             <BringMissionAppButton sx={heroCtaButtonSx} />
-            {/* NOTE: two essential actions; the campaign in effect has its own section below */}
+            {/* NOTE: two essential actions and the platform in read mode (RF 6.3); the campaign
+                in effect has its own section below */}
             {/* NOTE: filled navy (light blue in dark): as prominent as the orange, its own color */}
             <PillButton
               href={campaignPath(featuredCampaign)}
@@ -287,6 +290,16 @@ function HeroHeadline() {
               sx={{ ...heroCtaButtonSx, minHeight: 48, fontWeight: 700 }}
             >
               Explorar Campanha Missionária
+            </PillButton>
+            {/* RF 6.3: read mode for visitors. The RF 24 home does not exist yet, so
+                exploring missionaries and projects is that read mode for now. */}
+            <PillButton
+              href="/explore"
+              tone="primaryOutline"
+              startIcon={<TravelExploreIcon aria-hidden />}
+              sx={heroCtaButtonSx}
+            >
+              Conhecer a plataforma
             </PillButton>
           </Stack>
         </Stack>
@@ -303,6 +316,7 @@ function LandingHero() {
     <Box
       id="inicio"
       component="section"
+      aria-labelledby="hero-heading"
       sx={{
         mt: { xs: HERO_NAVBAR_OVERLAP.xs, md: HERO_NAVBAR_OVERLAP.md },
         position: 'relative',

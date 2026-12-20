@@ -3,14 +3,12 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { SESSION_EXPIRED_EVENT } from '@/lib/api/client';
+import { accessAreaFor } from '@/lib/auth/rbac';
 import { clearUserStores, purgeLegacyProfileCache } from '@/stores/sessionStore';
 
-/** Pages that need a session (mirrors `src/proxy.ts`). */
+/** Pages that need a session: everything the RBAC table does not make public. */
 export function isProtectedPath(pathname: string) {
-  return (
-    (pathname === '/profile' || pathname.startsWith('/profile/')) &&
-    !pathname.startsWith('/profile/missionary/')
-  );
+  return accessAreaFor(pathname) !== 'public';
 }
 
 /**

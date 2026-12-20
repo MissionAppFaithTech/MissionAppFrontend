@@ -2,8 +2,10 @@
 
 import { backendFetch } from '@/lib/api/backend';
 import { parseInput, runWithSession } from '@/lib/server/action';
+import { expireOwnPublicProfile } from '@/lib/server/profileCache';
 import {
   createPostSchema,
+  likeResponseSchema,
   updatePostSchema,
   postIdSchema,
   postResponseSchema,
@@ -21,7 +23,9 @@ export async function createPostAction(input: unknown) {
         body: parsed.data,
         accessToken,
       });
-      return postResponseSchema.parse(result).data.post;
+      const post = postResponseSchema.parse(result).data.post;
+      await expireOwnPublicProfile(accessToken);
+      return post;
     }
   );
 }
@@ -39,7 +43,9 @@ export async function updatePostAction(id: string, input: unknown) {
         body: parsed.data,
         accessToken,
       });
-      return postResponseSchema.parse(result).data.post;
+      const post = postResponseSchema.parse(result).data.post;
+      await expireOwnPublicProfile(accessToken);
+      return post;
     }
   );
 }
@@ -51,7 +57,33 @@ export async function deletePostAction(id: string) {
     'Não foi possível excluir a postagem',
     async (accessToken) => {
       await backendFetch(`/posts/${parsed.data}`, { method: 'DELETE', accessToken });
+      await expireOwnPublicProfile(accessToken);
       return { id: parsed.data };
     }
   );
+}
+
+/** Likes (`true`) or unlikes a post (RF 1.4.1: members only); resolves to the new state. */
+async function setPostLike(id: string, like: boolean) {
+  const parsed = parseInput(postIdSchema, id, 'Postagem inválida');
+  if (!parsed.ok) return parsed;
+  return runWithSession(
+    like ? 'actions/posts/like' : 'actions/posts/unlike',
+    like ? 'Não foi possível curtir' : 'Não foi possível descurtir',
+    async (accessToken) => {
+      const result = await backendFetch(`/posts/${parsed.data}/like`, {
+        method: like ? 'POST' : 'DELETE',
+        accessToken,
+      });
+      return likeResponseSchema.parse(result).data.like;
+    }
+  );
+}
+
+export async function likePostAction(id: string) {
+  return setPostLike(id, true);
+}
+
+export async function unlikePostAction(id: string) {
+  return setPostLike(id, false);
 }
