@@ -63,3 +63,19 @@ overrides:
   # typed-rest-client (via @stryker-mutator/core) pins qs@6.15.1, affected by
   # GHSA advisories fixed in 6.16.1 (same major). Drop once it ships a newer qs.
   'typed-rest-client>qs': ^6.16.1
+  # Security fixes for transitive dev and build dependencies (Snyk / GitHub
+  # advisories). Each pins the first patched release older than 24 h; drop an
+  # entry once its parent package ships the fix on its own.
+  # cross-spawn <7.1.1: command/argument injection on Windows (eslint).
+  'cross-spawn@^7': 7.1.2
+  # vite 8.3.0–8.3.6 (via vitest's mocker).
+  'vite@>=8.3.0 <8.3.7': 8.3.8
+  # ws <8.23.0 (via puppeteer-core).
+  'ws@^8': 8.23.4
+  # css-what <8.1.0: ReDoS (via cheerio > cheerio-select, test only).
+  'css-what@^6': 8.1.0
+  # semver ReDoS (via next > sharp and @babel/core).
+  'semver@^7': 7.8.6
+  'semver@^6': 6.3.2
+  # minimatch <11.0.8 (via eslint).
+  'minimatch@^10': 11.0.18
