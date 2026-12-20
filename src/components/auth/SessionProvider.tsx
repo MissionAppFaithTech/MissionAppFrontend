@@ -20,6 +20,16 @@ export function SessionProvider({
   return <SessionContext value={session}>{children}</SessionContext>;
 }
 
+const NO_SESSION: Promise<SessionSnapshot> = Promise.resolve(ANONYMOUS_SESSION);
+
+/**
+ * The session promise itself, for code that must not suspend (an event handler
+ * deciding on a click). Anonymous when there is no provider.
+ */
+export function useSessionPromise(): Promise<SessionSnapshot> {
+  return useContext(SessionContext) ?? NO_SESSION;
+}
+
 /** The current session. Suspends until the server sends it; wrap callers in `<Suspense>`. */
 export function useSession(): SessionSnapshot {
   const session = useContext(SessionContext);

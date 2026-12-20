@@ -2,10 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import ImpactProjectCard, { getYouTubeEmbedUrl } from '@/components/profile/ImpactProjectCard';
-import type { SessionSnapshot } from '@/lib/auth/session';
+import { authenticatedSession, renderWithSession } from '@/test/session';
 
-const session = vi.hoisted((): Pick<SessionSnapshot, 'status'> => ({ status: 'anonymous' }));
-vi.mock('@/components/auth/SessionProvider', () => ({ useSession: () => session }));
+vi.mock('@/services/report.service', () => ({ submitReport: vi.fn() }));
 
 const realProject = {
   id: '019a0000-0000-7000-8000-0000000000a1',
@@ -16,7 +15,7 @@ const realProject = {
 
 describe('ImpactProjectCard Component', () => {
   beforeEach(() => {
-    session.status = 'anonymous';
+    window.history.replaceState(null, '', '/user/samuel_m');
   });
 
   const mockProject = {
@@ -42,7 +41,7 @@ describe('ImpactProjectCard Component', () => {
     expect(screen.queryByRole('menuitem', { name: /editar projeto/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Denunciar' }));
 
-    expect(await screen.findByRole('dialog', { name: 'Entre para participar' })).toBeVisible();
+    expect(await screen.findByRole('dialog', { name: 'Entre para continuar' })).toBeVisible();
     expect(screen.queryByRole('dialog', { name: 'Denunciar' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('radiogroup', { name: /denunciando este projeto/ })
@@ -50,9 +49,11 @@ describe('ImpactProjectCard Component', () => {
   });
 
   it('lets an authenticated non-owner report the project through the kebab (RF 16.2)', async () => {
-    session.status = 'authenticated';
     const user = userEvent.setup();
-    render(<ImpactProjectCard project={mockProject} isOwnProfile={false} />);
+    await renderWithSession(
+      <ImpactProjectCard project={mockProject} isOwnProfile={false} />,
+      authenticatedSession('SUPPORTER')
+    );
 
     await user.click(screen.getByRole('button', { name: 'Mais opções do projeto' }));
     await user.click(screen.getByRole('menuitem', { name: 'Denunciar' }));
@@ -288,24 +289,18 @@ describe('ImpactProjectCard Component', () => {
   });
 
   describe('anonymous visitor (RF 9.3)', () => {
-    const guest = {
-      project: { ...realProject },
-      isOwnProfile: false,
-      guestReturnTo: '/user/samuel_m',
-    };
+    const guest = { project: { ...realProject }, isOwnProfile: false };
 
-    it('asks to log in to "Ofertar", without opening the donation details', async () => {
+    it('opens the donation details to "Ofertar" without asking to log in', async () => {
       const user = userEvent.setup();
       render(<ImpactProjectCard {...guest} />);
 
       await user.click(screen.getByRole('button', { name: /Ofertar/ }));
 
-      const dialog = screen.getByRole('dialog', { name: 'Entre para continuar' });
-      expect(dialog).toHaveAccessibleDescription(/Para ofertar para este projeto/);
-      expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute(
-        'href',
-        '/login?next=%2Fuser%2Fsamuel_m'
-      );
+      expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeVisible();
+      expect(
+        screen.queryByRole('dialog', { name: 'Entre para continuar' })
+      ).not.toBeInTheDocument();
     });
 
     it('asks to log in to report it from the kebab', async () => {
@@ -319,6 +314,10 @@ describe('ImpactProjectCard Component', () => {
       expect(
         await screen.findByRole('dialog', { name: 'Entre para continuar' })
       ).toHaveAccessibleDescription(/Para denunciar este projeto/);
+      expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute(
+        'href',
+        '/login?next=%2Fuser%2Fsamuel_m'
+      );
     });
 
     it('still lets the visitor read the project, open the photos and watch the video', async () => {
