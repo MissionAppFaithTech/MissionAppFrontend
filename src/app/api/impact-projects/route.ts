@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
 import { readJsonBody, withSession } from '@/lib/api/bff';
+import { expirePublicProfile } from '@/lib/server/profileCache';
 import type { BackendCursorMeta, BackendImpactProject } from '@/types/backend';
 
 const createImpactProjectSchema = z.object({
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
         '/impact-projects',
         { method: 'POST', body: body.data, accessToken }
       );
+      await expirePublicProfile(accessToken);
       return NextResponse.json({ data: result.data }, { status: 201 });
     }
   );

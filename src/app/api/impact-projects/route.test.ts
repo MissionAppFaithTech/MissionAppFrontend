@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from './route';
 import { DELETE, GET as GET_ONE, PATCH } from './[id]/route';
-import { backendMock, ACCESS, resetActionHarness } from '@/test/actionHarness';
+import {
+  backendMock,
+  ACCESS,
+  cacheMock,
+  mockBackend,
+  resetActionHarness,
+} from '@/test/actionHarness';
 import { clearRefreshCache } from '@/lib/api/bff';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
+vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 const backendFetch = backendMock.backendFetch;
 
@@ -144,5 +151,48 @@ describe('/api/impact-projects/[id]', () => {
       fieldErrors: { title: 'Informe o título' },
     });
     expect(backendFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('a saved project reaches visitors at once', () => {
+  const owner = () => ({ data: { user: { username: 'samuel_m' } } });
+
+  it.each([
+    [
+      'creating',
+      () =>
+        POST(
+          req('/api/impact-projects', 'POST', {
+            title: 'Escola',
+            description: 'D',
+            coverImageAssetId: ASSET,
+          })
+        ),
+    ],
+    ['editing', () => PATCH(req('/x', 'PATCH', { title: 'Nova' }), ctx(ID))],
+    ['deleting', () => DELETE(req('/x', 'DELETE'), ctx(ID))],
+  ])('%s expires the owner public profile, where the project is shown', async (_label, run) => {
+    mockBackend({
+      'GET /account/profile': owner,
+      'POST /impact-projects': () => ({ data: { impactProject: { id: ID } } }),
+      [`PATCH /impact-projects/${ID}`]: () => ({ data: { impactProject: { id: ID } } }),
+      [`DELETE /impact-projects/${ID}`]: () => ({ message: 'ok' }),
+    });
+
+    const res = await run();
+
+    expect(res.ok).toBe(true);
+    expect(cacheMock.revalidateTag).toHaveBeenCalledWith('profile:samuel_m', { expire: 0 });
+  });
+
+  it('keeps the cache when the backend refuses the change', async () => {
+    mockBackend({
+      'GET /account/profile': owner,
+    });
+
+    const res = await DELETE(req('/x', 'DELETE'), ctx(ID));
+
+    expect(res.ok).toBe(false);
+    expect(cacheMock.revalidateTag).not.toHaveBeenCalled();
   });
 });
