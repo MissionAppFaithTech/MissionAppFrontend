@@ -1,4 +1,4 @@
-import { refresh, updateTag } from 'next/cache';
+import { refresh, revalidateTag, updateTag } from 'next/cache';
 import { backendFetch } from '@/lib/api/backend';
 import { profileTag } from '@/lib/cache/tags';
 import type { BackendUser } from '@/types/backend';
@@ -28,4 +28,15 @@ export function showSavedProfile(...usernames: Array<string | undefined>) {
     if (username) updateTag(profileTag(username));
   }
   refresh();
+}
+
+/**
+ * After the owner changes something shown on their public profile from a Route
+ * Handler (the impact project editor): expires the public profile cache so the
+ * next visitor reads it fresh. `updateTag` only works in Server Actions, hence
+ * `revalidateTag` with `expire: 0`, which never serves the stale copy.
+ */
+export async function expirePublicProfile(accessToken: string): Promise<void> {
+  const username = await ownerUsername(accessToken);
+  if (username) revalidateTag(profileTag(username), { expire: 0 });
 }

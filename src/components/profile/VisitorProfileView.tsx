@@ -12,21 +12,20 @@ import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import GuestCtaBanner from '@/components/common/GuestCtaBanner';
 import MissionaryCampaignSection from '@/components/campaign/MissionaryCampaignSection';
-import ImpactProjectCard from '@/components/profile/ImpactProjectCard';
+import PublicImpactProject from '@/components/profile/PublicImpactProject';
+import type { ImpactProjectData, ProfileData, SavedPost } from '@/types/profile';
 import ProfileSummaryCard from '@/components/profile/ProfileSummaryCard';
 import VisitorProfileAboutSection from '@/components/profile/VisitorProfileAboutSection';
 import VisitorProfilePostsSection from '@/components/profile/VisitorProfilePostsSection';
 import { getMockCampaignForMissionary } from '@/mocks/campaign';
 import { mockProfile, mockSavedPosts } from '@/mocks/profile';
 import type { CampaignData } from '@/types/campaign';
-import type { ProfileData, SavedPost } from '@/types/profile';
 import ExampleDataBadge from '@/components/common/ExampleDataBadge';
 
 type VisitorTabKey = 'sobre' | 'projetos' | 'postagens' | 'campanha';
 
 /** Tabs still showing example data, read by screen readers with the badge. */
-const EXAMPLE_TAB_SUBJECTS: Record<Exclude<VisitorTabKey, 'sobre'>, string> = {
-  projetos: 'projetos de impacto',
+const EXAMPLE_TAB_SUBJECTS: Record<Exclude<VisitorTabKey, 'sobre' | 'projetos'>, string> = {
   postagens: 'postagens',
   campanha: 'campanha',
 };
@@ -54,12 +53,15 @@ type VisitorProfileViewProps = {
   profile?: ProfileData;
   posts?: SavedPost[];
   campaign?: CampaignData | null;
+  /** The missionary's real project (RF 9.3); `null` when there is none. */
+  impactProject?: ImpactProjectData | null;
 };
 
 export default function VisitorProfileView({
   profile = mockProfile,
   posts = mockSavedPosts,
   campaign,
+  impactProject,
 }: VisitorProfileViewProps) {
   const [activeTab, setActiveTab] = useState<VisitorTabKey>('sobre');
   const missionaryCampaign =
@@ -152,8 +154,8 @@ export default function VisitorProfileView({
       {/* 4. Conteúdo Dinâmico por Aba */}
       {activeTab === 'sobre' && <VisitorProfileAboutSection data={profile.about} />}
 
-      {/* Header, stats and "Sobre" are real; these tabs have no API yet. */}
-      {activeTab !== 'sobre' && (
+      {/* Header, stats, "Sobre" and the project are real; these tabs have no API yet. */}
+      {activeTab !== 'sobre' && activeTab !== 'projetos' && (
         <ExampleDataBadge
           subject={EXAMPLE_TAB_SUBJECTS[activeTab]}
           sx={{ alignSelf: 'flex-start' }}
@@ -161,10 +163,10 @@ export default function VisitorProfileView({
       )}
 
       {activeTab === 'projetos' && (
-        <ImpactProjectCard
-          project={profile.impactProject}
-          isOwnProfile={false}
+        <PublicImpactProject
+          project={impactProject === undefined ? (profile.impactProject ?? null) : impactProject}
           missionaryName={profile.displayName}
+          username={profile.username}
         />
       )}
 

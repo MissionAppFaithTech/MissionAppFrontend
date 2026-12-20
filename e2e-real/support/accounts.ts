@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { BACKEND_PORT, E2E_DATABASE, psql } from './stack.mjs';
+import { BACKEND_PORT, E2E_DATABASE, backendEnvFile, psql } from './stack.mjs';
 
 /**
  * Throwaway accounts for specs that change credentials or close the account,
@@ -12,6 +12,17 @@ const API = `http://127.0.0.1:${BACKEND_PORT}/api/v1`;
 export const ACCOUNT_PASSWORD = 'Conta@E2e1';
 
 export type TestAccount = { email: string; username: string; password: string };
+
+/**
+ * Sign-up is rate limited per client IP. Like the BFF (backend ADR-0032), each
+ * account is created with the shared secret and its own documentation-range
+ * IP, so a full run never exhausts one IP's sign-up budget.
+ */
+function signupHeaders(): Record<string, string> {
+  const secret = backendEnvFile().BFF_SHARED_SECRET ?? '';
+  const ip = `2001:db8::${Array.from({ length: 4 }, () => randomInt(0x10000).toString(16)).join(':')}`;
+  return secret ? { 'x-missionapp-bff-secret': secret, 'x-missionapp-client-ip': ip } : {};
+}
 
 let sequence = 0;
 function unique(prefix: string) {
@@ -40,7 +51,10 @@ function accountFields(prefix: string): TestAccount & Record<string, string> {
 
 export async function createSupporter(request: APIRequestContext): Promise<TestAccount> {
   const fields = accountFields('sup');
-  const response = await request.post(`${API}/accounts`, { data: fields });
+  const response = await request.post(`${API}/accounts`, {
+    data: fields,
+    headers: signupHeaders(),
+  });
   expect(response.ok(), await response.text()).toBe(true);
   return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
 }
@@ -48,6 +62,7 @@ export async function createSupporter(request: APIRequestContext): Promise<TestA
 export async function createMissionary(request: APIRequestContext): Promise<TestAccount> {
   const fields = accountFields('mis');
   const response = await request.post(`${API}/accounts/missionaries`, {
+    headers: signupHeaders(),
     data: {
       ...fields,
       birthDate: '1990-05-17',

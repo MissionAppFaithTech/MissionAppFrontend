@@ -58,8 +58,11 @@ describe('VisitorProfileView component', () => {
 
     expect(screen.queryByText('Dados de exemplo')).not.toBeInTheDocument();
 
+    // The impact project is real (RF 9.3): its tab carries no example badge.
+    await user.click(screen.getByRole('tab', { name: /projetos/i }));
+    expect(screen.queryByText(/Dados de exemplo/)).not.toBeInTheDocument();
+
     for (const [tab, subject] of [
-      [/projetos/i, 'projetos de impacto'],
       [/postagens/i, 'postagens'],
       [/campanha/i, 'campanha'],
     ] as const) {

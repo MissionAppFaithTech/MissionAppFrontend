@@ -21,21 +21,20 @@ import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
 import MissionaryCampaignSection from '@/components/campaign/MissionaryCampaignSection';
-import ImpactProjectCard from '@/components/profile/ImpactProjectCard';
+import PublicImpactProject from '@/components/profile/PublicImpactProject';
+import type { ImpactProjectData, ProfileAboutData, ProfileData, SavedPost } from '@/types/profile';
 import ProfileSummaryCard from '@/components/profile/ProfileSummaryCard';
 import { getMockCampaignForMissionary } from '@/mocks/campaign';
 import { mockProfile, mockSavedPosts } from '@/mocks/profile';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { CampaignData } from '@/types/campaign';
-import type { ProfileAboutData, ProfileData, SavedPost } from '@/types/profile';
 import ExampleDataBadge from '@/components/common/ExampleDataBadge';
 import AboutDivider from '@/components/profile/AboutDivider';
 
 type SupporterTabKey = 'sobre' | 'projetos' | 'postagens' | 'campanha';
 
 /** Tabs still showing example data, read by screen readers with the badge. */
-const EXAMPLE_TAB_SUBJECTS: Record<Exclude<SupporterTabKey, 'sobre'>, string> = {
-  projetos: 'projetos de impacto',
+const EXAMPLE_TAB_SUBJECTS: Record<Exclude<SupporterTabKey, 'sobre' | 'projetos'>, string> = {
   postagens: 'postagens',
   campanha: 'campanha',
 };
@@ -168,12 +167,15 @@ type SupporterMissionaryProfileViewProps = {
   profile?: ProfileData;
   posts?: SavedPost[];
   campaign?: CampaignData | null;
+  /** The missionary's real project (RF 9.3); `null` when there is none. */
+  impactProject?: ImpactProjectData | null;
 };
 
 export default function SupporterMissionaryProfileView({
   profile = mockProfile,
   posts = mockSavedPosts,
   campaign,
+  impactProject,
 }: SupporterMissionaryProfileViewProps) {
   const [activeTab, setActiveTab] = useState<SupporterTabKey>('sobre');
   const notify = useFeedbackStore((s) => s.notify);
@@ -304,8 +306,8 @@ export default function SupporterMissionaryProfileView({
       {/* 3. Conteúdo da Aba Ativa */}
       {activeTab === 'sobre' && <MissionaryAboutSection data={profile.about} />}
 
-      {/* Header, stats and "Sobre" are real; these tabs have no API yet. */}
-      {activeTab !== 'sobre' && (
+      {/* Header, stats, "Sobre" and the project are real; these tabs have no API yet. */}
+      {activeTab !== 'sobre' && activeTab !== 'projetos' && (
         <ExampleDataBadge
           subject={EXAMPLE_TAB_SUBJECTS[activeTab]}
           sx={{ alignSelf: 'flex-start' }}
@@ -313,10 +315,10 @@ export default function SupporterMissionaryProfileView({
       )}
 
       {activeTab === 'projetos' && (
-        <ImpactProjectCard
-          project={profile.impactProject}
-          isOwnProfile={false}
+        <PublicImpactProject
+          project={impactProject === undefined ? (profile.impactProject ?? null) : impactProject}
           missionaryName={profile.displayName}
+          username={profile.username}
         />
       )}
 

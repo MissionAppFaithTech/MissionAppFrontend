@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
 import { readJsonBody, withSession } from '@/lib/api/bff';
+import { expirePublicProfile } from '@/lib/server/profileCache';
 import type { BackendImpactProject } from '@/types/backend';
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -57,6 +58,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         `/impact-projects/${id}`,
         { method: 'PATCH', body: body.data, accessToken }
       );
+      await expirePublicProfile(accessToken);
       return NextResponse.json({ data: result.data });
     }
   );
@@ -71,6 +73,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     'Não foi possível excluir o projeto de impacto',
     async (accessToken) => {
       await backendFetch(`/impact-projects/${id}`, { method: 'DELETE', accessToken });
+      await expirePublicProfile(accessToken);
       return NextResponse.json({ message: 'Projeto de impacto removido com sucesso' });
     }
   );

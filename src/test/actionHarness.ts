@@ -29,6 +29,7 @@ export const backendMock = {
 
 export const cacheMock = {
   updateTag: vi.fn(),
+  revalidateTag: vi.fn(),
   refresh: vi.fn(),
 };
 
@@ -118,6 +119,7 @@ export function resetActionHarness() {
   backendMock.backendFetch.mockReset();
   headersMock.headers.mockClear();
   cacheMock.updateTag.mockReset();
+  cacheMock.revalidateTag.mockReset();
   cacheMock.refresh.mockReset();
   setSession(ACCESS, 'rt-1');
 }

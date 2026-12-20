@@ -16,6 +16,7 @@ import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import AuthRequiredDialog from '@/components/common/AuthRequiredDialog';
 import PhotoLightbox from '@/components/common/PhotoLightbox';
 import PillButton from '@/components/common/PillButton';
 import DonationModal from '@/components/profile/DonationModal';
@@ -29,6 +30,12 @@ type ImpactProjectCardProps = {
   isOwnProfile?: boolean;
   missionaryName?: string;
   onEdit?: () => void;
+  /**
+   * Set for an anonymous visitor: where login brings them back to. The project
+   * stays readable (photos, video, description), but its actions ("Ofertar",
+   * "Denunciar") ask them to log in or sign up first (RF 9.3).
+   */
+  guestReturnTo?: string;
 };
 
 export { getYouTubeEmbedUrl };
@@ -54,8 +61,17 @@ export default function ImpactProjectCard({
   isOwnProfile = true,
   missionaryName = 'Samuel Mendonça',
   onEdit,
+  guestReturnTo,
 }: ImpactProjectCardProps) {
   const [donationModalOpen, setDonationModalOpen] = useState(false);
+  // The action an anonymous visitor tried, shown in the "Entre para continuar" dialog.
+  const [authAction, setAuthAction] = useState('');
+  const [authOpen, setAuthOpen] = useState(false);
+  const askToLogIn = (action: string) => {
+    setAuthAction(action);
+    setAuthOpen(true);
+  };
+  const isGuest = guestReturnTo !== undefined;
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -238,7 +254,11 @@ export default function ImpactProjectCard({
 
               {/* Visitante: denunciar (RF 16.2). O dono edita pelo botão sobre a capa. */}
               {!isOwnProfile ? (
-                <ReportKebabMenu targetType="project" targetId={project.id} />
+                <ReportKebabMenu
+                  targetType="project"
+                  targetId={project.id}
+                  onRequireAuth={isGuest ? () => askToLogIn('denunciar este projeto') : undefined}
+                />
               ) : null}
             </Stack>
 
@@ -306,7 +326,9 @@ export default function ImpactProjectCard({
               <PillButton
                 tone="softBlue"
                 size="medium"
-                onClick={() => setDonationModalOpen(true)}
+                onClick={() =>
+                  isGuest ? askToLogIn('ofertar para este projeto') : setDonationModalOpen(true)
+                }
                 sx={{
                   minHeight: 46,
                   width: { xs: '100%', sm: 'auto' },
@@ -528,6 +550,15 @@ export default function ImpactProjectCard({
         index={lightboxIndex}
         onClose={() => setLightboxIndex(null)}
       />
+
+      {isGuest ? (
+        <AuthRequiredDialog
+          open={authOpen}
+          action={authAction}
+          returnTo={guestReturnTo}
+          onClose={() => setAuthOpen(false)}
+        />
+      ) : null}
 
       {/* Modal de Oferta / Doação */}
       <DonationModal

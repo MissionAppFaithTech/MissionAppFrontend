@@ -14,10 +14,20 @@ type ReportKebabMenuProps = {
   targetType: ReportTargetType;
   targetId: string;
   sx?: IconButtonProps['sx'];
+  /**
+   * For an anonymous visitor: "Denunciar" calls this (e.g. to ask them to log
+   * in) instead of opening the report modal, which needs an account.
+   */
+  onRequireAuth?: () => void;
 };
 
 /** Kebab (3 dots) button whose menu holds "Denunciar" and opens the report modal. */
-export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKebabMenuProps) {
+export default function ReportKebabMenu({
+  targetType,
+  targetId,
+  sx,
+  onRequireAuth,
+}: ReportKebabMenuProps) {
   const menuId = useId();
   const buttonId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -52,7 +62,8 @@ export default function ReportKebabMenu({ targetType, targetId, sx }: ReportKeba
           sx={{ color: 'error.main', minHeight: 44 }}
           onClick={() => {
             setAnchor(null);
-            setDialogOpen(true);
+            if (onRequireAuth) onRequireAuth();
+            else setDialogOpen(true);
           }}
         >
           <ListItemIcon sx={{ color: 'inherit' }}>

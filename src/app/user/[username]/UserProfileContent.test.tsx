@@ -1,11 +1,22 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { notFound } from 'next/navigation';
+import userEvent from '@testing-library/user-event';
+import { getPublicImpactProject } from '@/lib/server/publicImpactProject';
 import { getPublicProfile } from '@/lib/server/publicProfile';
 import { publicProfileFixture } from '@/test/publicProfile';
 import { UserProfileBody, UserProfileContent } from './UserProfileContent';
 
 vi.mock('@/lib/server/publicProfile', () => ({ getPublicProfile: vi.fn() }));
+vi.mock('@/lib/server/publicImpactProject', () => ({ getPublicImpactProject: vi.fn() }));
+
+const project = {
+  id: '019a0000-0000-7000-8000-0000000000a1',
+  title: 'Escola na comunidade',
+  description: 'Construir uma escola para as crianças.',
+  imageUrl: 'https://storage.test/cover.webp',
+};
+
 vi.mock('next/navigation', async () => ({
   ...(await vi.importActual('next/navigation')),
   // The header's photo hook asks for the router even on a visitor's view.
@@ -18,6 +29,20 @@ vi.mock('next/navigation', async () => ({
 describe('UserProfileContent', () => {
   beforeEach(() => {
     vi.mocked(getPublicProfile).mockReset();
+    vi.mocked(getPublicImpactProject).mockReset().mockResolvedValue(null);
+  });
+
+  it("shows the missionary's real impact project in its tab (RF 9.3)", async () => {
+    vi.mocked(getPublicProfile).mockResolvedValue(publicProfileFixture);
+    vi.mocked(getPublicImpactProject).mockResolvedValue(project);
+    const user = userEvent.setup();
+
+    render(await UserProfileContent({ username: 'Samuel_Missionary' }));
+    await user.click(screen.getByRole('tab', { name: /projetos/i }));
+
+    expect(getPublicImpactProject).toHaveBeenCalledWith('Samuel_Missionary');
+    expect(screen.getByRole('heading', { name: 'Escola na comunidade' })).toBeInTheDocument();
+    expect(screen.queryByText(/Dados de exemplo/)).not.toBeInTheDocument();
   });
 
   it('renders the backend profile in the main landmark with the guest notices', async () => {
