@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import SupporterMissionaryProfileView from '@/components/profile/SupporterMissionaryProfileView';
+import { getPublicImpactProject } from '@/lib/server/publicImpactProject';
 import { getPublicProfile } from '@/lib/server/publicProfile';
-import { mockProfile, mockSavedPosts } from '@/mocks/profile';
+import { mockSavedPosts } from '@/mocks/profile';
 
 type MissionaryProfileBodyProps = {
   params: Promise<{ username: string }>;
@@ -9,16 +10,20 @@ type MissionaryProfileBodyProps = {
 
 /**
  * Missionary profile seen by a supporter, from the backend's public profile
- * (ADR-0004, cached per username). Tabs without an API yet keep example data,
- * labelled as such in the view.
+ * (ADR-0004, cached per username), with the missionary's real impact project
+ * (RF 9.3). Tabs without an API yet keep example data, labelled as such.
  */
 export async function MissionaryProfileContent({ username }: { username: string }) {
-  const profile = await getPublicProfile(username);
+  const [profile, impactProject] = await Promise.all([
+    getPublicProfile(username),
+    getPublicImpactProject(username),
+  ]);
   if (!profile) notFound();
 
   return (
     <SupporterMissionaryProfileView
-      profile={{ ...profile, impactProject: mockProfile.impactProject }}
+      profile={profile}
+      impactProject={impactProject}
       posts={mockSavedPosts}
     />
   );

@@ -2,8 +2,8 @@ import { notFound } from 'next/navigation';
 import Container from '@mui/material/Container';
 import VisitorProfileView from '@/components/profile/VisitorProfileView';
 import JsonLd, { generateProfilePageSchema } from '@/components/seo/JsonLd';
+import { getPublicImpactProject } from '@/lib/server/publicImpactProject';
 import { getPublicProfile } from '@/lib/server/publicProfile';
-import { mockProfile } from '@/mocks/profile';
 
 type UserProfileBodyProps = {
   params: Promise<{ username: string }>;
@@ -11,14 +11,18 @@ type UserProfileBodyProps = {
 
 /**
  * Public missionary profile for visitors, from the backend's anonymous profile
- * (ADR-0004, cached per username). Tabs without an API yet (projects, posts,
- * campaign) keep example data, labelled as such in the view.
+ * (ADR-0004, cached per username), with the missionary's real impact project
+ * (RF 9.3). Tabs without an API yet (posts, campaign) keep example data,
+ * labelled as such in the view.
  */
 export async function UserProfileContent({ username }: { username: string }) {
-  const profile = await getPublicProfile(username);
+  const [profile, impactProject] = await Promise.all([
+    getPublicProfile(username),
+    getPublicImpactProject(username),
+  ]);
   if (!profile) notFound();
 
-  // Structured data only describes real data: the example project stays out of it.
+  // Structured data describes the profile itself (the project has no schema yet).
   const profileSchemas = generateProfilePageSchema(profile, `/user/${profile.username}`);
 
   return (
@@ -31,7 +35,7 @@ export async function UserProfileContent({ username }: { username: string }) {
         maxWidth="lg"
         sx={{ px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 4 }, outline: 'none' }}
       >
-        <VisitorProfileView profile={{ ...profile, impactProject: mockProfile.impactProject }} />
+        <VisitorProfileView profile={profile} impactProject={impactProject} />
       </Container>
     </>
   );
