@@ -6,6 +6,16 @@ import UserPage, { generateMetadata } from './page';
 
 vi.mock('@/lib/server/publicProfile', () => ({ getPublicProfile: vi.fn() }));
 
+// The session-aware bars are covered in ViewerChrome.test.tsx; here, their visitor fallback.
+vi.mock('@/components/layout/ViewerChrome', async () => {
+  const { default: VisitorNavbar } = await import('@/components/layout/VisitorNavbar');
+  const { default: VisitorBottomNav } = await import('@/components/layout/VisitorBottomNav');
+  return {
+    ViewerNavbar: () => <VisitorNavbar maxWidth="lg" />,
+    ViewerBottomNav: () => <VisitorBottomNav />,
+  };
+});
+
 vi.mock('./UserProfileContent', () => ({
   UserProfileBody: () => <div data-testid="user-profile-body" />,
 }));

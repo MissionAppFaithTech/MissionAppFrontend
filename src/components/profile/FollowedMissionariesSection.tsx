@@ -53,7 +53,7 @@ export default function FollowedMissionariesSection({
               <Box
                 key={missionary.id}
                 component={Link}
-                href={`/profile/missionary/${missionary.username}`}
+                href={`/user/${missionary.username}`}
                 sx={{
                   display: 'flex',
                   alignItems: 'center',

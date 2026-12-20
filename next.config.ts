@@ -52,6 +52,13 @@ const nextConfig: NextConfig = {
         destination: '/profile/supporter/missionaries',
         permanent: false,
       },
+      // One public profile for everyone (RF 1.4): the old supporter view's address
+      // keeps working for bookmarks and shared links (308).
+      {
+        source: '/profile/missionary/:username',
+        destination: '/user/:username',
+        permanent: true,
+      },
     ];
   },
   ...(isDev && {
