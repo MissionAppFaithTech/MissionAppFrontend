@@ -31,6 +31,17 @@ describe('LandingPage', () => {
     }
   );
 
+  it('lets a visitor get to know the platform in read mode from the hero (RF 6.3)', () => {
+    renderInColorScheme(<LandingPage />, 'light');
+
+    const hero = screen.getByRole('region', { name: /campanhas\s*missionárias/i });
+    // The read-only home (RF 24) does not exist yet: exploring is the read mode for now.
+    expect(within(hero).getByRole('link', { name: 'Conhecer a plataforma' })).toHaveAttribute(
+      'href',
+      '/explore'
+    );
+  });
+
   it('uses the plural for a campaign with several impact projects', () => {
     const [project] = originalProjects ?? [];
     featuredCampaign.associatedImpactProjects = [project, { ...project, id: 'proj-2' }];
