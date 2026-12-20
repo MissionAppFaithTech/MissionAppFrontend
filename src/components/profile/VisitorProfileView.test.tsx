@@ -36,7 +36,7 @@ describe('VisitorProfileView component', () => {
     expect(
       screen.getByRole('heading', { name: /projeto social na favela do lixão/i })
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /ofertar/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /ofertar/i }).length).toBeGreaterThanOrEqual(2);
 
     // Switch to 'Postagens'
     const postagensTab = screen.getByRole('tab', { name: /postagens/i });
@@ -79,6 +79,17 @@ describe('VisitorProfileView component', () => {
     await user.click(screen.getByRole('tab', { name: /sobre/i }));
     expect(screen.queryByText('Dados de exemplo')).not.toBeInTheDocument();
   });
+  it('opens DonationModal directly for anonymous visitors when clicking Ofertar (RF 1.4 / RF 12.2)', async () => {
+    const user = userEvent.setup();
+    render(<VisitorProfileView profile={mockProfile} posts={mockSavedPosts} />);
+
+    const offerBtn = screen.getByRole('button', { name: /^ofertar$/i });
+    expect(offerBtn).not.toHaveAttribute('href');
+
+    await user.click(offerBtn);
+    expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
+  });
+
   it('shows the empty campaign state when the missionary has no campaign', async () => {
     const user = userEvent.setup();
     render(<VisitorProfileView profile={mockProfile} posts={mockSavedPosts} campaign={null} />);

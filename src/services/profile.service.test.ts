@@ -7,6 +7,7 @@ import {
 } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { ApiError } from '@/lib/api/client';
+import { clearEnvelopeKeyCache, unsealPiiEnvelope } from '@/lib/crypto/piiEnvelope';
 import type { AccountProfilePayload, BackendUser } from '@/types/backend';
 import {
   changeAccountEmail,
@@ -356,8 +357,43 @@ describe('profile.service saves (Server Actions)', () => {
     });
   });
 
-  it('changeAccountEmail returns the updated user from the action', async () => {
-    const user = {
+  it('changeAccountEmail seals email and password into an opaque JWE envelope before calling the BFF action', async () => {
+    clearEnvelopeKeyCache();
+    const pair = await crypto.subtle.generateKey(
+      {
+        name: 'RSA-OAEP',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['encrypt', 'decrypt']
+    );
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const spki = await crypto.subtle.exportKey('spki', pair.publicKey);
+    const spkiSha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', spki)))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            envelopeKey: {
+              kid: 'test-env-v1',
+              alg: 'RSA-OAEP-256',
+              enc: 'A256GCM',
+              spkiSha256,
+              jwk,
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const updatedUser = {
       id: 'u-1',
       fullName: 'Samuel',
       username: 'samuel',
@@ -367,15 +403,29 @@ describe('profile.service saves (Server Actions)', () => {
       profilePictureId: null,
       role: 'MISSIONARY' as const,
     };
-    vi.mocked(changeEmailAction).mockResolvedValue({ ok: true, data: { user } });
+    vi.mocked(changeEmailAction).mockResolvedValue({ ok: true, data: { user: updatedUser } });
 
-    await expect(
-      changeAccountEmail({ email: 'novo@missao.org', currentPassword: 'Senha@123' })
-    ).resolves.toEqual(user);
-    expect(changeEmailAction).toHaveBeenCalledWith({
-      email: 'novo@missao.org',
-      currentPassword: 'Senha@123',
-    });
+    try {
+      await expect(
+        changeAccountEmail({ email: 'novo@missao.org', currentPassword: 'Senha@123' })
+      ).resolves.toEqual(updatedUser);
+
+      expect(changeEmailAction).toHaveBeenCalledTimes(1);
+      const sentPayload = vi.mocked(changeEmailAction).mock.calls[0][0] as Record<string, unknown>;
+      expect(Object.keys(sentPayload)).toEqual(['encryptedEnvelope']);
+      expect(sentPayload.email).toBeUndefined();
+      expect(sentPayload.currentPassword).toBeUndefined();
+
+      const decrypted = await unsealPiiEnvelope<{ email: string; currentPassword: string }>(
+        pair.privateKey,
+        String(sentPayload.encryptedEnvelope),
+        'account.email.update'
+      );
+      expect(decrypted).toEqual({ email: 'novo@missao.org', currentPassword: 'Senha@123' });
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearEnvelopeKeyCache();
+    }
   });
 });
 

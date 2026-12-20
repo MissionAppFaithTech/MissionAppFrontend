@@ -1,9 +1,22 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import FinancialSettingsForm from './FinancialSettingsForm';
-import type { FinancialConfigData } from '@/types/profile';
+import { updateDonationSettingsAction } from '@/app/actions/donation';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import type { FinancialConfigData } from '@/types/profile';
+import FinancialSettingsForm from './FinancialSettingsForm';
+
+const refreshMock = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: refreshMock, push: vi.fn(), replace: vi.fn() }),
+}));
+
+vi.mock('@/app/actions/donation', () => ({
+  updateDonationSettingsAction: vi.fn(),
+}));
+
+const VALID_CPF = '529.982.247-25';
 
 const mockFinancialData: FinancialConfigData = {
   supporterMessage: 'Obrigado por apoiar nosso ministério na África!',
@@ -20,15 +33,18 @@ const mockFinancialData: FinancialConfigData = {
     account: '98765-4',
     accountType: 'corrente',
     holderName: 'Samuel Mendonça',
-    holderDocument: '123.456.789-00',
+    holderDocument: VALID_CPF,
   },
 };
 
 describe('FinancialSettingsForm Component', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     useFeedbackStore.setState({ current: null });
-    // Mock URL.createObjectURL for file uploads
-    globalThis.URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+    vi.mocked(updateDonationSettingsAction).mockResolvedValue({
+      ok: true,
+      data: { financial: mockFinancialData },
+    });
   });
 
   it('renders correctly with initial data, global status Ativo and all sections', () => {
@@ -42,9 +58,9 @@ describe('FinancialSettingsForm Component', () => {
     expect(screen.getByLabelText(/mensagem de gratidão e direcionamento/i)).toHaveValue(
       mockFinancialData.supporterMessage
     );
-    expect(screen.queryByRole('button', { name: /desfazer alteração/i })).not.toBeInTheDocument();
     expect(screen.getByDisplayValue('missionario@email.com')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Banco do Brasil')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('001')).toBeInTheDocument();
     expect(screen.getByDisplayValue('1234-5')).toBeInTheDocument();
 
     const backButtons = screen.getAllByRole('link', { name: /voltar/i });
@@ -64,7 +80,7 @@ describe('FinancialSettingsForm Component', () => {
     expect(screen.getByText(/38\/500 caracteres/i)).toBeInTheDocument();
   });
 
-  it('shows pending status when all donation methods are disabled', async () => {
+  it('shows pending status when all donation methods are disabled', () => {
     render(
       <FinancialSettingsForm
         initialData={{
@@ -106,19 +122,32 @@ describe('FinancialSettingsForm Component', () => {
 
     const pixKey = screen.getByDisplayValue('missionario@email.com');
     await user.clear(pixKey);
-    await user.click(screen.getAllByRole('button', { name: /salvar/i })[0]);
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
     await waitFor(() => expect(pixKey).toHaveFocus());
+    expect(updateDonationSettingsAction).not.toHaveBeenCalled();
   });
 
-  it('opens and closes supporter preview modal', async () => {
+  it('requires a 3-digit COMPE bank number when bank transfer is enabled', async () => {
     const user = userEvent.setup();
     render(<FinancialSettingsForm initialData={mockFinancialData} />);
 
-    const previewButtons = screen.getAllByRole('button', { name: /visualizar prévia/i });
-    await user.click(previewButtons[0]);
+    const bankNumberInput = screen.getByLabelText(/código do banco/i);
+    await user.clear(bankNumberInput);
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
-    // Modal opens
+    expect(await screen.findByText(/3 dígitos/i)).toBeInTheDocument();
+    expect(updateDonationSettingsAction).not.toHaveBeenCalled();
+  });
+
+  it('opens supporter preview modal with masked CPF matching public view', async () => {
+    const user = userEvent.setup();
+    render(
+      <FinancialSettingsForm initialData={mockFinancialData} missionaryName="Samuel Mendonça" />
+    );
+
+    await user.click(screen.getAllByRole('button', { name: /visualizar prévia/i })[0]);
+
     expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -126,10 +155,11 @@ describe('FinancialSettingsForm Component', () => {
       )
     ).toBeInTheDocument();
 
-    // Close modal
-    const closeBtn = screen.getByRole('button', { name: /fechar/i });
-    await user.click(closeBtn);
+    await user.click(screen.getByRole('tab', { name: /transferência bancária/i }));
+    expect(screen.getByText(/\*\*\*\.982\.247-\*\*/)).toBeInTheDocument();
+    expect(screen.queryByText(VALID_CPF)).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: /fechar/i }));
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: /ofertar na missão/i })).not.toBeInTheDocument();
     });
@@ -141,61 +171,142 @@ describe('FinancialSettingsForm Component', () => {
     expect(screen.queryByText(/qr code/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/upload/i)).not.toBeInTheDocument();
     expect(container.querySelector('input[type="file"]')).toBeNull();
-    expect(screen.getByText('Transferência instantânea pela chave Pix.')).toBeInTheDocument();
   });
 
-  it('saves the PIX key without any QR Code field', async () => {
+  it('saves supporter message edits directly without prompting for password', async () => {
     const user = userEvent.setup();
     const handleSave = vi.fn();
+    const updatedFinancial: FinancialConfigData = {
+      ...mockFinancialData,
+      supporterMessage: 'Nova mensagem de gratidão.',
+    };
+    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+      ok: true,
+      data: { financial: updatedFinancial },
+    });
 
     render(<FinancialSettingsForm initialData={mockFinancialData} onSave={handleSave} />);
 
-    // Submit form
-    const saveBtn = screen.getByRole('button', { name: /salvar configurações/i });
-    await user.click(saveBtn);
+    const messageInput = screen.getByLabelText(/mensagem de gratidão e direcionamento/i);
+    await user.clear(messageInput);
+    await user.type(messageInput, 'Nova mensagem de gratidão.');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
-    expect(handleSave).toHaveBeenCalledTimes(1);
-    expect(handleSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pix: { enabled: true, key: 'missionario@email.com', keyType: 'email' },
-      })
-    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(updateDonationSettingsAction).toHaveBeenCalledWith({
+        donationMessage: 'Nova mensagem de gratidão.',
+      });
+    });
 
+    expect(handleSave).toHaveBeenCalledWith(updatedFinancial);
+    expect(refreshMock).toHaveBeenCalled();
     expect(useFeedbackStore.getState().current).toMatchObject({
       message: 'Configurações financeiras salvas com sucesso!',
       severity: 'success',
     });
   });
-  it('starts from the defaults with the bank transfer off and saves an empty bank number', async () => {
+
+  it('prompts for currentPassword when PIX or bank transfer changes and submits confirmed payload', async () => {
     const user = userEvent.setup();
-    const handleSave = vi.fn();
-    render(<FinancialSettingsForm onSave={handleSave} />);
+    const updatedFinancial: FinancialConfigData = {
+      ...mockFinancialData,
+      pix: { enabled: true, keyType: 'email', key: 'nova@missao.org' },
+    };
+    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+      ok: true,
+      data: { financial: updatedFinancial },
+    });
 
-    expect(
-      screen.getByRole('switch', {
-        name: 'Transferência Bancária (TED / DOC / Mesma Instituição) Desativado',
-      })
-    ).not.toBeChecked();
-    expect(screen.getByLabelText('Chave Pix')).toHaveValue('');
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
 
-    await user.type(screen.getByLabelText('Chave Pix'), 'eu@email.com');
+    const pixKeyInput = screen.getByLabelText('Chave Pix');
+    await user.clear(pixKeyInput);
+    await user.type(pixKeyInput, 'nova@missao.org');
     await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
-    expect(handleSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pix: { enabled: true, key: 'eu@email.com', keyType: 'email' },
-        bankTransfer: expect.objectContaining({ enabled: false, bankNumber: '' }),
-      })
-    );
+    // Confirmation dialog opens
+    const dialog = await screen.findByRole('dialog', { name: /confirmar alteração financeira/i });
+    expect(updateDonationSettingsAction).not.toHaveBeenCalled();
+
+    // Empty password shows inline validation
+    await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
+    expect(within(dialog).getByText(/informe sua senha atual para confirmar/i)).toBeInTheDocument();
+
+    // Enter password and confirm
+    await user.type(within(dialog).getByLabelText(/senha atual/i), 'MinhaSenha@123');
+    await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
+
+    await waitFor(() => {
+      expect(updateDonationSettingsAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          currentPassword: 'MinhaSenha@123',
+          pix: { keyType: 'EMAIL', key: 'nova@missao.org' },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /confirmar alteração financeira/i })
+      ).not.toBeInTheDocument();
+    });
   });
 
-  it('marks the bank transfer as incomplete until its data is filled, and off when disabled', async () => {
+  it('keeps password dialog open when backend rejects currentPassword', async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      message: 'Senha atual incorreta.',
+      fieldErrors: { currentPassword: 'Senha atual incorreta.' },
+    });
+
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
+
+    const pixKeyInput = screen.getByLabelText('Chave Pix');
+    await user.clear(pixKeyInput);
+    await user.type(pixKeyInput, 'outra@missao.org');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
+
+    const dialog = await screen.findByRole('dialog', { name: /confirmar alteração financeira/i });
+    await user.type(within(dialog).getByLabelText(/senha atual/i), 'SenhaErrada');
+    await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
+
+    expect(await within(dialog).findByText('Senha atual incorreta.')).toBeInTheDocument();
+  });
+
+  it('maps backend 422 field errors onto the matching form input and closes the password dialog', async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      message: 'Dados inválidos.',
+      fieldErrors: { pixKey: 'Chave Pix rejeitada pelo servidor.' },
+    });
+
+    render(<FinancialSettingsForm initialData={mockFinancialData} />);
+
+    const pixKeyInput = screen.getByLabelText('Chave Pix');
+    await user.clear(pixKeyInput);
+    await user.type(pixKeyInput, 'outra@missao.org');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
+
+    const dialog = await screen.findByRole('dialog', { name: /confirmar alteração financeira/i });
+    await user.type(within(dialog).getByLabelText(/senha atual/i), 'MinhaSenha@123');
+    await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
+
+    expect(await screen.findByText('Chave Pix rejeitada pelo servidor.')).toBeInTheDocument();
+    await waitFor(() => expect(pixKeyInput).toHaveFocus());
+  });
+
+  it('marks the bank transfer as incomplete until all required fields (including bankNumber) are filled', async () => {
     const user = userEvent.setup();
     render(
       <FinancialSettingsForm
         initialData={{
           ...mockFinancialData,
-          bankTransfer: { ...mockFinancialData.bankTransfer, bankNumber: '', holderName: '' },
+          bankTransfer: { ...mockFinancialData.bankTransfer, bankNumber: '' },
         }}
       />
     );
@@ -209,11 +320,6 @@ describe('FinancialSettingsForm Component', () => {
 
     expect(bankSwitch).not.toBeChecked();
     expect(screen.queryByText('Incompleto')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('switch', {
-        name: 'Transferência Bancária (TED / DOC / Mesma Instituição) Desativado',
-      })
-    ).toBe(bankSwitch);
   });
 
   it.each([
@@ -230,14 +336,5 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: keyType }));
 
     expect(screen.getByLabelText('Chave Pix')).toHaveAttribute('placeholder', placeholder);
-  });
-
-  it('opens the supporter preview from the button next to the save action', async () => {
-    const user = userEvent.setup();
-    render(<FinancialSettingsForm initialData={mockFinancialData} />);
-
-    await user.click(screen.getByRole('button', { name: 'Visualizar Prévia' }));
-
-    expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
   });
 });

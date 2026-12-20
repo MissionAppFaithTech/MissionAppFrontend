@@ -29,6 +29,7 @@ type ImpactProjectCardProps = {
   project?: ImpactProjectData;
   isOwnProfile?: boolean;
   missionaryName?: string;
+  missionaryUsername?: string;
   onEdit?: () => void;
   /**
    * Set for an anonymous visitor: where login brings them back to. The project
@@ -60,6 +61,7 @@ export default function ImpactProjectCard({
   project = defaultProject,
   isOwnProfile = true,
   missionaryName = 'Samuel Mendonça',
+  missionaryUsername,
   onEdit,
   guestReturnTo,
 }: ImpactProjectCardProps) {
@@ -565,6 +567,7 @@ export default function ImpactProjectCard({
         open={donationModalOpen}
         onClose={() => setDonationModalOpen(false)}
         missionaryName={missionaryName}
+        username={missionaryUsername}
         isOwnProfile={isOwnProfile}
       />
     </>

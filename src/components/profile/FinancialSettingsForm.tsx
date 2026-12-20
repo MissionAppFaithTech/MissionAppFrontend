@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type SyntheticEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import CloseIcon from '@mui/icons-material/Close';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PixIcon from '@mui/icons-material/Pix';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
@@ -16,11 +19,15 @@ import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Dialog from '@mui/material/Dialog';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
 import Grid from '@mui/material/Grid';
+import IconButton from '@mui/material/IconButton';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
@@ -28,17 +35,28 @@ import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { updateDonationSettingsAction } from '@/app/actions/donation';
+import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
 import StyledTextArea from '@/components/common/StyledTextArea';
 import DonationModal from '@/components/profile/DonationModal';
+import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
+import { muiInput } from '@/lib/formValidation';
 import {
   financialSettingsSchema,
   type FinancialSettingsFormData,
 } from '@/schemas/financial.schema';
+import {
+  EMPTY_FINANCIAL_CONFIG,
+  hasDonationMethodChanged,
+  isBankTransferConfigured,
+  isPixConfigured,
+  maskHolderDocument,
+  toUpdateDonationSettingsPayload,
+} from '@/services/donation.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
-import type { BankAccountType, FinancialConfigData, PixKeyType } from '@/types/profile';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
-import { muiInput } from '@/lib/formValidation';
+import type { BankAccountType, FinancialConfigData, PixKeyType } from '@/types/profile';
 
 type FinancialSettingsFormProps = {
   initialData?: FinancialConfigData;
@@ -46,34 +64,42 @@ type FinancialSettingsFormProps = {
   onSave?: (data: FinancialConfigData) => void;
 };
 
-const defaultFinancialData: FinancialConfigData = {
-  supporterMessage:
-    'Sua oferta voluntária sustenta nossa atuação missionária e projetos sociais. Que Deus abençoe ricamente sua generosidade!',
-  pix: {
-    enabled: true,
-    key: '',
-    keyType: 'email',
-  },
-  bankTransfer: {
-    enabled: false,
-    bankName: '',
-    bankNumber: '',
-    agency: '',
-    account: '',
-    accountType: 'corrente',
-    holderName: '',
-    holderDocument: '',
-  },
-};
+const FORM_FIELDS = new Set<keyof FinancialSettingsFormData>([
+  'supporterMessage',
+  'pixEnabled',
+  'pixKey',
+  'pixKeyType',
+  'bankEnabled',
+  'bankName',
+  'bankNumber',
+  'agency',
+  'account',
+  'accountType',
+  'holderName',
+  'holderDocument',
+]);
 
 export default function FinancialSettingsForm({
   initialData,
-  missionaryName = 'Samuel Mendonça',
+  missionaryName,
   onSave,
 }: FinancialSettingsFormProps) {
-  const source = initialData ?? defaultFinancialData;
+  const router = useRouter();
+  const ownerProfile = useOwnerProfile();
+  const resolvedMissionaryName = missionaryName ?? ownerProfile.displayName ?? '';
+  const source = initialData ?? EMPTY_FINANCIAL_CONFIG;
 
+  const [savedConfig, setSavedConfig] = useState<FinancialConfigData>(source);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Estado do diálogo de confirmação de senha (exigido ao alterar PIX ou conta bancária)
+  const [pendingSubmit, setPendingSubmit] = useState<FinancialSettingsFormData | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
+  const [passwordResetKey, setPasswordResetKey] = useState(0);
+
   const notify = useFeedbackStore((s) => s.notify);
 
   const {
@@ -81,6 +107,8 @@ export default function FinancialSettingsForm({
     handleSubmit,
     control,
     watch,
+    setError,
+    setFocus,
     formState: { errors },
   } = useForm<FinancialSettingsFormData>({
     resolver: zodResolver(financialSettingsSchema),
@@ -129,19 +157,21 @@ export default function FinancialSettingsForm({
     'holderDocument',
   ]);
 
-  // Validation calculations
-  const isPixComplete = pixEnabled ? pixKey.trim().length > 0 : false;
-  const isBankComplete = bankEnabled
-    ? bankName.trim().length > 0 &&
-      agency.trim().length > 0 &&
-      account.trim().length > 0 &&
-      holderName.trim().length > 0 &&
-      holderDocument.trim().length > 0
-    : false;
+  const isPixComplete = isPixConfigured({ enabled: pixEnabled, key: pixKey });
+  const isBankComplete = isBankTransferConfigured({
+    enabled: bankEnabled,
+    bankName,
+    bankNumber,
+    agency,
+    account,
+    holderName,
+    holderDocument,
+  });
 
   const isGloballyActive = isPixComplete || isBankComplete;
 
-  const currentFinancialConfig: FinancialConfigData = {
+  // Prévia espelha o mascaramento público aplicado pelo backend ao CPF/CNPJ do titular
+  const previewFinancialConfig: FinancialConfigData = {
     supporterMessage,
     pix: {
       enabled: pixEnabled,
@@ -156,36 +186,106 @@ export default function FinancialSettingsForm({
       account,
       accountType: accountType as BankAccountType,
       holderName,
-      holderDocument,
+      holderDocument: maskHolderDocument(holderDocument),
     },
   };
 
-  const onSubmit = (data: FinancialSettingsFormData) => {
+  const closePasswordDialog = () => {
+    if (saving) return;
+    setPendingSubmit(null);
+    setCurrentPassword('');
+    setPasswordError(undefined);
+    setPasswordResetKey((k) => k + 1);
+  };
+
+  const executeSave = async (data: FinancialSettingsFormData, password?: string) => {
+    setFormError(null);
+    setPasswordError(undefined);
+    setSaving(true);
+
     try {
-      localStorage.removeItem('draft_financial_supporter_message');
+      const payload = toUpdateDonationSettingsPayload(data, {
+        initial: savedConfig,
+        currentPassword: password,
+      });
+
+      const result = await updateDonationSettingsAction(payload);
+      if (!result.ok) {
+        if (result.fieldErrors?.currentPassword) {
+          setPasswordError(result.fieldErrors.currentPassword);
+          if (!pendingSubmit) {
+            setPendingSubmit(data);
+          }
+          return;
+        }
+
+        let focusedFirst = false;
+        if (result.fieldErrors) {
+          for (const [field, message] of Object.entries(result.fieldErrors)) {
+            if (FORM_FIELDS.has(field as keyof FinancialSettingsFormData)) {
+              const typedField = field as keyof FinancialSettingsFormData;
+              setError(typedField, { type: 'server', message });
+              if (!focusedFirst) {
+                setFocus(typedField);
+                focusedFirst = true;
+              }
+            }
+          }
+        }
+
+        if (pendingSubmit) {
+          setPendingSubmit(null);
+          setCurrentPassword('');
+          setPasswordResetKey((k) => k + 1);
+        }
+
+        if (!focusedFirst) {
+          setFormError(result.message);
+          notify(result.message, 'error');
+        }
+        return;
+      }
+
+      setSavedConfig(result.data.financial);
+      setPendingSubmit(null);
+      setCurrentPassword('');
+      setPasswordError(undefined);
+      setPasswordResetKey((k) => k + 1);
+
+      onSave?.(result.data.financial);
+      notify('Configurações financeiras salvas com sucesso!');
+      router.refresh();
     } catch {
-      // Ignore
+      const message = 'Não foi possível salvar suas configurações financeiras. Tente novamente.';
+      setFormError(message);
+      notify(message, 'error');
+    } finally {
+      setSaving(false);
     }
-    const configToSave: FinancialConfigData = {
-      supporterMessage: data.supporterMessage,
-      pix: {
-        enabled: data.pixEnabled,
-        key: data.pixKey,
-        keyType: data.pixKeyType as PixKeyType,
-      },
-      bankTransfer: {
-        enabled: data.bankEnabled,
-        bankName: data.bankName,
-        bankNumber: data.bankNumber || '',
-        agency: data.agency,
-        account: data.account,
-        accountType: data.accountType as BankAccountType,
-        holderName: data.holderName,
-        holderDocument: data.holderDocument,
-      },
-    };
-    onSave?.(configToSave);
-    notify('Configurações financeiras salvas com sucesso!');
+  };
+
+  const onSubmit = (data: FinancialSettingsFormData) => {
+    setFormError(null);
+    const methodsChanged = hasDonationMethodChanged(savedConfig, data);
+    if (methodsChanged) {
+      setPendingSubmit(data);
+      setPasswordError(undefined);
+      return;
+    }
+
+    void executeSave(data);
+  };
+
+  const handleConfirmPasswordSubmit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (!pendingSubmit) return;
+
+    if (!currentPassword.trim()) {
+      setPasswordError('Informe sua senha atual para confirmar a alteração.');
+      return;
+    }
+
+    void executeSave(pendingSubmit, currentPassword);
   };
 
   return (
@@ -207,7 +307,12 @@ export default function FinancialSettingsForm({
             '&:last-child': { pb: { xs: 2, sm: 3, md: 4 } },
           }}
         >
-          <Box component="form" onSubmit={handleSubmit(onSubmit)} noValidate>
+          <Box
+            component="form"
+            onSubmit={handleSubmit(onSubmit)}
+            noValidate
+            aria-busy={saving || undefined}
+          >
             <Stack spacing={{ xs: 3, sm: 3.5 }}>
               {/* Header com Status Geral e Ações */}
               <Box
@@ -219,8 +324,13 @@ export default function FinancialSettingsForm({
                   gap: 2,
                 }}
               >
-                <Box>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5 }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    useFlexGap
+                    sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}
+                  >
                     <Typography
                       variant="h5"
                       component="h1"
@@ -246,6 +356,7 @@ export default function FinancialSettingsForm({
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
                   spacing={1}
+                  useFlexGap
                   sx={{
                     alignItems: 'center',
                     width: { xs: '100%', sm: 'auto' },
@@ -282,6 +393,12 @@ export default function FinancialSettingsForm({
                 </Stack>
               </Box>
 
+              {formError && (
+                <Alert severity="error" role="alert" sx={{ borderRadius: 2 }}>
+                  {formError}
+                </Alert>
+              )}
+
               {/* Banner Informativo de Segurança (RF 12.3) */}
               <Alert
                 severity="info"
@@ -289,8 +406,9 @@ export default function FinancialSettingsForm({
                 sx={{ borderRadius: 2, fontSize: '0.8125rem', bgcolor: 'rgba(13, 43, 92, 0.05)' }}
               >
                 <strong>Ambiente Seguro:</strong> A plataforma MissionApp não intermedia nem
-                armazena dados de cartões de crédito ou senhas bancárias. As doações são voluntárias
-                e realizadas diretamente de banco a banco através do aplicativo do apoiador.
+                armazena dados de cartões de crédito ou senhas bancárias. Seus dados bancários e
+                chave Pix são armazenados com criptografia forte (NF 1.1), e alterações nos métodos
+                de recebimento exigem sua senha atual.
               </Alert>
 
               {!isGloballyActive && (
@@ -384,9 +502,9 @@ export default function FinancialSettingsForm({
                     mb: 2,
                   }}
                 >
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
                     <PixIcon aria-hidden sx={{ color: 'primary.main', fontSize: 28 }} />
-                    <Box>
+                    <Box sx={{ minWidth: 0 }}>
                       <Typography
                         id="financial-pix-heading"
                         component="h2"
@@ -401,9 +519,16 @@ export default function FinancialSettingsForm({
                     </Box>
                   </Stack>
 
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center' }}>
                     <Chip
                       size="small"
+                      icon={
+                        !pixEnabled ? undefined : isPixComplete ? (
+                          <CheckCircleIcon />
+                        ) : (
+                          <WarningAmberIcon />
+                        )
+                      }
                       label={!pixEnabled ? 'Desativado' : isPixComplete ? 'Ativo' : 'Incompleto'}
                       color={!pixEnabled ? 'default' : isPixComplete ? 'success' : 'warning'}
                       sx={{ fontWeight: 700 }}
@@ -512,9 +637,9 @@ export default function FinancialSettingsForm({
                     mb: 2,
                   }}
                 >
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <AccountBalanceIcon sx={{ color: 'primary.main', fontSize: 28 }} />
-                    <Box>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                    <AccountBalanceIcon aria-hidden sx={{ color: 'primary.main', fontSize: 28 }} />
+                    <Box sx={{ minWidth: 0 }}>
                       <Typography
                         id="financial-bank-heading"
                         component="h2"
@@ -529,9 +654,16 @@ export default function FinancialSettingsForm({
                     </Box>
                   </Stack>
 
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center' }}>
                     <Chip
                       size="small"
+                      icon={
+                        !bankEnabled ? undefined : isBankComplete ? (
+                          <CheckCircleIcon />
+                        ) : (
+                          <WarningAmberIcon />
+                        )
+                      }
                       label={!bankEnabled ? 'Desativado' : isBankComplete ? 'Ativo' : 'Incompleto'}
                       color={!bankEnabled ? 'default' : isBankComplete ? 'success' : 'warning'}
                       sx={{ fontWeight: 700 }}
@@ -572,6 +704,7 @@ export default function FinancialSettingsForm({
                           label="Instituição Bancária"
                           size="small"
                           fullWidth
+                          required
                           {...muiInput(register('bankName'))}
                           placeholder="Ex: Banco do Brasil, Bradesco, Nubank..."
                           error={Boolean(errors.bankName)}
@@ -581,11 +714,17 @@ export default function FinancialSettingsForm({
 
                       <Grid size={{ xs: 12, sm: 4 }}>
                         <TextField
-                          label="Código do Banco (opcional)"
+                          label="Código do Banco"
                           size="small"
                           fullWidth
+                          required
                           {...muiInput(register('bankNumber'))}
                           placeholder="Ex: 001, 237, 260"
+                          error={Boolean(errors.bankNumber)}
+                          helperText={errors.bankNumber?.message || '3 dígitos COMPE (ex.: 001)'}
+                          slotProps={{
+                            htmlInput: { maxLength: 3, inputMode: 'numeric' },
+                          }}
                         />
                       </Grid>
 
@@ -594,6 +733,7 @@ export default function FinancialSettingsForm({
                           label="Agência"
                           size="small"
                           fullWidth
+                          required
                           {...muiInput(register('agency'))}
                           placeholder="Ex: 1234 ou 1234-5"
                           error={Boolean(errors.agency)}
@@ -606,6 +746,7 @@ export default function FinancialSettingsForm({
                           label="Número da Conta com Dígito"
                           size="small"
                           fullWidth
+                          required
                           {...muiInput(register('account'))}
                           placeholder="Ex: 98765-4"
                           error={Boolean(errors.account)}
@@ -640,8 +781,9 @@ export default function FinancialSettingsForm({
                           label="Nome Completo do Titular"
                           size="small"
                           fullWidth
+                          required
                           {...muiInput(register('holderName'))}
-                          placeholder="Ex: Samuel Mendonça"
+                          placeholder="Ex: Nome do titular da conta"
                           error={Boolean(errors.holderName)}
                           helperText={errors.holderName?.message}
                         />
@@ -652,17 +794,21 @@ export default function FinancialSettingsForm({
                           label="CPF / CNPJ do Titular"
                           size="small"
                           fullWidth
+                          required
                           {...muiInput(register('holderDocument'))}
                           placeholder="000.000.000-00"
                           error={Boolean(errors.holderDocument)}
-                          helperText={errors.holderDocument?.message}
+                          helperText={
+                            errors.holderDocument?.message ||
+                            'Exibido de forma mascarada aos apoiadores (CPF)'
+                          }
                         />
                       </Grid>
                     </Grid>
 
                     <FormHelperText>
-                      Apoiadores poderão copiar todos os dados com 1 clique para colar no aplicativo
-                      bancário.
+                      Apoiadores poderão copiar cada dado individualmente ou todos de uma vez para
+                      colar no aplicativo bancário.
                     </FormHelperText>
                   </Stack>
                 )}
@@ -706,7 +852,13 @@ export default function FinancialSettingsForm({
                   Visualizar Prévia
                 </PillButton>
 
-                <PillButton type="submit" tone="primaryFilled" size="medium" sx={{ px: 4 }}>
+                <PillButton
+                  type="submit"
+                  tone="primaryFilled"
+                  size="medium"
+                  loading={saving}
+                  sx={{ px: 4 }}
+                >
                   <SaveOutlinedIcon sx={{ fontSize: 18, mr: 0.75 }} />
                   Salvar Configurações
                 </PillButton>
@@ -716,13 +868,117 @@ export default function FinancialSettingsForm({
         </CardContent>
       </Card>
 
+      {/* Diálogo de confirmação de senha para alterações em PIX ou dados bancários */}
+      <Dialog
+        open={Boolean(pendingSubmit)}
+        onClose={closePasswordDialog}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="confirm-financial-save-title"
+        aria-describedby="confirm-financial-save-desc"
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: { xs: 2.5, sm: 3 },
+              p: { xs: 0.5, sm: 1 },
+              m: { xs: 1.5, sm: 2 },
+              width: { xs: 'calc(100% - 24px)', sm: 'auto' },
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          component="div"
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            pb: 1,
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <LockOutlinedIcon aria-hidden sx={{ color: 'primary.main', fontSize: 22 }} />
+            <Typography
+              id="confirm-financial-save-title"
+              variant="h6"
+              component="h2"
+              sx={{ fontWeight: 700, color: 'primary.main' }}
+            >
+              Confirmar alteração financeira
+            </Typography>
+          </Stack>
+          <IconButton
+            aria-label="Fechar confirmação de senha"
+            onClick={closePasswordDialog}
+            disabled={saving}
+            size="small"
+            sx={{ minWidth: 44, minHeight: 44 }}
+          >
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent sx={{ pt: 1 }}>
+          <Box component="form" onSubmit={handleConfirmPasswordSubmit} noValidate>
+            <Stack spacing={2.5}>
+              <Typography id="confirm-financial-save-desc" variant="body2" color="text.secondary">
+                Por segurança, alterações na chave Pix ou nos dados bancários exigem a confirmação
+                da sua senha atual. Também enviaremos um alerta de segurança para o seu e-mail.
+              </Typography>
+
+              <PasswordField
+                key={passwordResetKey}
+                id="financial-confirm-current-password"
+                label="Senha atual"
+                toggleName="senha"
+                value={currentPassword}
+                onChange={(value) => {
+                  setCurrentPassword(value);
+                  if (passwordError) setPasswordError(undefined);
+                }}
+                autoComplete="current-password"
+                error={passwordError}
+                required
+              />
+
+              <Stack
+                direction={{ xs: 'column-reverse', sm: 'row' }}
+                spacing={1.5}
+                useFlexGap
+                sx={{ justifyContent: 'flex-end', pt: 0.5 }}
+              >
+                <PillButton
+                  type="button"
+                  tone="primarySoftOutline"
+                  size="medium"
+                  onClick={closePasswordDialog}
+                  disabled={saving}
+                  sx={{ ...FORM_ACTION_BUTTON_SX, width: { xs: '100%', sm: 'auto' } }}
+                >
+                  Cancelar
+                </PillButton>
+                <PillButton
+                  type="submit"
+                  tone="primaryFilled"
+                  size="medium"
+                  loading={saving}
+                  sx={{ ...FORM_ACTION_BUTTON_SX, width: { xs: '100%', sm: 'auto' } }}
+                >
+                  Confirmar e salvar
+                </PillButton>
+              </Stack>
+            </Stack>
+          </Box>
+        </DialogContent>
+      </Dialog>
+
       {/* Modal de Prévia do Apoiador */}
       <DonationModal
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
-        missionaryName={missionaryName}
+        missionaryName={resolvedMissionaryName}
         isOwnProfile={true}
-        financialConfig={currentFinancialConfig}
+        financialConfig={previewFinancialConfig}
       />
     </>
   );

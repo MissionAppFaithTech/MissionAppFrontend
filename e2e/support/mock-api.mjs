@@ -10,8 +10,114 @@
  * Runs on its own port (3335 by default) so it never touches a real backend.
  */
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import {
+  constants,
+  createDecipheriv,
+  createHash,
+  generateKeyPairSync,
+  privateDecrypt,
+  randomUUID,
+} from 'node:crypto';
 import missionaryProfile from './missionary-profile.json' with { type: 'json' };
+
+const { publicKey: e2eRsaPublicKey, privateKey: e2eRsaPrivateKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+});
+const e2ePublicJwk = e2eRsaPublicKey.export({ format: 'jwk' });
+const e2ePublicSpkiSha256 = createHash('sha256')
+  .update(e2eRsaPublicKey.export({ type: 'spki', format: 'der' }))
+  .digest('hex');
+
+function unsealEnvelopeBody(body) {
+  if (!body || typeof body.encryptedEnvelope !== 'string') return body;
+  const parts = body.encryptedEnvelope.split('.');
+  if (parts.length !== 5) {
+    throw new Error('Malformed encryptedEnvelope');
+  }
+  const [encodedHeader, encodedKey, encodedIv, encodedCiphertext, encodedTag] = parts;
+  const cek = privateDecrypt(
+    {
+      key: e2eRsaPrivateKey,
+      padding: constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256',
+    },
+    Buffer.from(encodedKey, 'base64url')
+  );
+  const decipher = createDecipheriv('aes-256-gcm', cek, Buffer.from(encodedIv, 'base64url'));
+  decipher.setAAD(Buffer.from(encodedHeader, 'utf8'));
+  decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(encodedCiphertext, 'base64url')),
+    decipher.final(),
+  ]).toString('utf8');
+  const parsed = JSON.parse(plaintext);
+  const { encryptedEnvelope: _omitted, ...rest } = body;
+  return { ...rest, ...(parsed.data ?? {}) };
+}
+
+function maskDocument(raw) {
+  if (!raw) return '';
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.length === 11) {
+    return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
+  }
+  if (digits.length === 14) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+  }
+  return raw;
+}
+
+const donationSettingsByUser = new Map();
+function defaultDonationSettings() {
+  return {
+    donationMessage:
+      'Sua oferta voluntária sustenta nossa atuação missionária e projetos sociais. Que Deus abençoe sua generosidade!',
+    pix: {
+      status: 'ACTIVE',
+      keyType: 'EMAIL',
+      key: 'samuel@missao.org',
+    },
+    bankTransfer: {
+      status: 'ACTIVE',
+      bankName: 'Banco do Brasil',
+      bankNumber: '001',
+      agency: '1234-5',
+      accountNumber: '98765-4',
+      accountType: 'CHECKING',
+      holderName: 'Samuel Mendonça',
+      holderDocument: '529.982.247-25',
+    },
+  };
+}
+function donationSettingsOf(sub) {
+  if (!donationSettingsByUser.has(sub)) {
+    donationSettingsByUser.set(sub, structuredClone(defaultDonationSettings()));
+  }
+  return donationSettingsByUser.get(sub);
+}
+function publicDonationFor(settings) {
+  return {
+    donationMessage: settings.donationMessage,
+    pix:
+      settings.pix.status === 'ACTIVE' && settings.pix.keyType && settings.pix.key
+        ? { keyType: settings.pix.keyType, key: settings.pix.key }
+        : null,
+    bankTransfer:
+      settings.bankTransfer.status === 'ACTIVE' &&
+      settings.bankTransfer.bankName &&
+      settings.bankTransfer.accountNumber
+        ? {
+            bankName: settings.bankTransfer.bankName,
+            bankNumber: settings.bankTransfer.bankNumber,
+            agency: settings.bankTransfer.agency,
+            accountNumber: settings.bankTransfer.accountNumber,
+            accountType: settings.bankTransfer.accountType,
+            holderName: settings.bankTransfer.holderName,
+            holderDocument: maskDocument(settings.bankTransfer.holderDocument),
+          }
+        : null,
+  };
+}
 
 const port = Number(process.env.E2E_MOCK_API_PORT || 3335);
 
@@ -454,6 +560,81 @@ const routes = {
     sessions.set(sub, []);
     return send(response, 204);
   },
+  'GET /api/v1/security/envelope-key': (_request, response) =>
+    send(response, 200, {
+      data: {
+        envelopeKey: {
+          kid: 'e2e-rsa-v1',
+          alg: 'RSA-OAEP-256',
+          enc: 'A256GCM',
+          spkiSha256: e2ePublicSpkiSha256,
+          jwk: e2ePublicJwk,
+        },
+      },
+    }),
+  'GET /api/v1/missionaries/donation-settings': (request, response) => {
+    const sub = userOf(request);
+    if (!sub) return unauthorized(response);
+    response.setHeader('Cache-Control', 'no-store, private');
+    return send(response, 200, {
+      data: { donationSettings: donationSettingsOf(sub) },
+    });
+  },
+  'PATCH /api/v1/missionaries/donation-settings': async (request, response) => {
+    const sub = userOf(request);
+    if (!sub) return unauthorized(response);
+    const body = await readBody(request);
+    const current = donationSettingsOf(sub);
+    const touchesMethods = body.pix !== undefined || body.bankTransfer !== undefined;
+    if (touchesMethods && body.currentPassword !== LOGIN.password) {
+      return send(response, 400, {
+        message: 'A senha atual está incorreta.',
+        code: 'E_INVALID_CREDENTIALS',
+        errors: [
+          {
+            field: 'currentPassword',
+            rule: 'current_password',
+            message: 'A senha atual está incorreta.',
+          },
+        ],
+      });
+    }
+    if (body.donationMessage !== undefined) {
+      current.donationMessage = body.donationMessage;
+    }
+    if (body.pix !== undefined) {
+      current.pix =
+        body.pix === null
+          ? { status: 'PENDING', keyType: null, key: null }
+          : { status: 'ACTIVE', keyType: body.pix.keyType, key: body.pix.key };
+    }
+    if (body.bankTransfer !== undefined) {
+      current.bankTransfer =
+        body.bankTransfer === null
+          ? {
+              status: 'PENDING',
+              bankName: null,
+              bankNumber: null,
+              agency: null,
+              accountNumber: null,
+              accountType: null,
+              holderName: null,
+              holderDocument: null,
+            }
+          : {
+              status: 'ACTIVE',
+              bankName: body.bankTransfer.bankName,
+              bankNumber: body.bankTransfer.bankNumber,
+              agency: body.bankTransfer.agency,
+              accountNumber: body.bankTransfer.accountNumber,
+              accountType: body.bankTransfer.accountType,
+              holderName: body.bankTransfer.holderName,
+              holderDocument: body.bankTransfer.holderDocument,
+            };
+    }
+    response.setHeader('Cache-Control', 'no-store, private');
+    return send(response, 200, { data: { donationSettings: current } });
+  },
   'GET /api/v1/account/profile': authenticated((profile, _body, response) =>
     send(response, 200, { data: { ...profile, user: withPicture(profile.user) } })
   ),
@@ -467,7 +648,16 @@ const routes = {
     Object.assign(profile.user, body);
     return send(response, 200, { data: { user: withPicture(profile.user) } });
   }),
-  'PATCH /api/v1/account/email': authenticated((profile, body, response) => {
+  'PATCH /api/v1/account/email': authenticated((profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     if (body.currentPassword !== LOGIN.password) {
       return send(response, 422, {
         message: 'Validation failure',
@@ -603,7 +793,16 @@ const routes = {
       },
     });
   }),
-  'PATCH /api/v1/missionaries/work-address': authenticated((profile, body, response) => {
+  'PATCH /api/v1/missionaries/work-address': authenticated((profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     profile.workAddress = { ...body };
     return send(response, 200, { data: { workAddress: profile.workAddress } });
   }),
@@ -877,6 +1076,7 @@ async function postTestControl(request, response, sub) {
 }
 
 const PUBLIC_PROFILE = /^\/api\/v1\/public\/missionaries\/([^/]+)$/;
+const PUBLIC_DONATION = /^\/api\/v1\/public\/missionaries\/([^/]+)\/donation$/;
 
 /** The fixture missionary's impact project, as the public listing returns it. */
 const PUBLIC_IMPACT_PROJECT = {
@@ -912,6 +1112,20 @@ const server = createServer((request, response) => {
       send(response, 500, { message: 'Post mock failure' });
     });
   if (path === '/health') return send(response, 200, { ok: true });
+
+  const publicDonationMatch = request.method === 'GET' && PUBLIC_DONATION.exec(path);
+  if (publicDonationMatch) {
+    response.setHeader('Cache-Control', 'no-store, private');
+    return decodeURIComponent(publicDonationMatch[1]).toLowerCase() ===
+      missionaryProfile.user.username.toLowerCase()
+      ? send(response, 200, {
+          data: { donation: publicDonationFor(defaultDonationSettings()) },
+        })
+      : send(response, 404, {
+          message: 'Missionary profile not found',
+          code: 'E_MISSIONARY_PROFILE_NOT_FOUND',
+        });
+  }
 
   const publicMatch = request.method === 'GET' && PUBLIC_PROFILE.exec(path);
   if (publicMatch) {

@@ -7,6 +7,7 @@ import {
 } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { callAction } from '@/lib/api/callAction';
+import { sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
 import type {
   AccountProfilePayload,
   BackendMissionary,
@@ -211,9 +212,17 @@ export type ChangeAccountEmailPayload = {
   currentPassword: string;
 };
 
-/** Updates the login email after verifying the current password (`PATCH /account/email`). */
+/**
+ * Updates the login email after verifying the current password (`PATCH /account/email`).
+ * Sela `{ email, currentPassword }` em JWE (`RSA-OAEP-256` + `A256GCM`) no browser
+ * para que o BFF Next.js nunca leia credenciais/e-mail em claro (backend ADR-0045).
+ */
 export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<BackendUser> {
-  const { user } = await callAction(() => changeEmailAction(payload));
+  const encryptedEnvelope = await sealConfidentialFields('account.email.update', {
+    email: payload.email,
+    currentPassword: payload.currentPassword,
+  });
+  const { user } = await callAction(() => changeEmailAction({ encryptedEnvelope }));
   return user;
 }
 

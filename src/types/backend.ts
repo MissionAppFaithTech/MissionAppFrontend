@@ -151,12 +151,65 @@ export type SessionInfo = {
   role: BackendRole | null;
 };
 
+export type BackendPixKeyType = 'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'RANDOM';
+export type BackendBankAccountType = 'CHECKING' | 'SAVINGS' | 'PAYMENT';
+export type BackendDonationMethodStatus = 'ACTIVE' | 'PENDING';
+
+/** `GET / PATCH /api/v1/missionaries/donation-settings` (missionary / admin). */
+export type BackendDonationSettings = {
+  missionaryId: string;
+  donationMessage: string | null;
+  pix: {
+    status: BackendDonationMethodStatus;
+    keyType: BackendPixKeyType | null;
+    key: string | null;
+  };
+  bankTransfer: {
+    status: BackendDonationMethodStatus;
+    bankName: string | null;
+    bankNumber: string | null;
+    agency: string | null;
+    accountNumber: string | null;
+    accountType: BackendBankAccountType | null;
+    holderName: string | null;
+    holderDocument: string | null;
+  };
+};
+
+/** `GET /api/v1/public/missionaries/:username/donation` (anonymous, CPF masked). */
+export type BackendPublicDonation = {
+  donationMessage: string | null;
+  pix: {
+    keyType: BackendPixKeyType;
+    key: string;
+  } | null;
+  bankTransfer: {
+    bankName: string;
+    bankNumber: string;
+    agency: string;
+    accountNumber: string;
+    accountType: BackendBankAccountType;
+    holderName: string;
+    holderDocument: string;
+  } | null;
+};
+
+/** `GET /api/v1/security/envelope-key` (ADR-0045). */
+export type BackendSecurityEnvelopeKey = {
+  kid: string;
+  alg: 'RSA-OAEP-256';
+  enc: 'A256GCM';
+  jwk: JsonWebKey;
+  spkiSha256: string;
+};
+
 /**
  * `GET /api/v1/public/missionaries/:username` (backend ADR-0036): only the fields
  * product approved for anonymous visitors. No document, account e-mail/phone,
  * status, finances, zip or district.
  */
 export type PublicMissionaryProfile = {
+  id?: string;
   username: string;
   fullName: string;
   biography: string | null;

@@ -2,6 +2,7 @@
 
 import { updateTag } from 'next/cache';
 import { cookies, headers } from 'next/headers';
+import { z } from 'zod';
 import type { AuthTokensResponse, AuthUser } from '@/lib/api/auth-response';
 import { backendFetch } from '@/lib/api/backend';
 import { catalogTag } from '@/lib/cache/tags';
@@ -134,14 +135,24 @@ export async function registerMissionaryAction(
   return { ok: true, data: { user, missionary, workAddress, missionaryAgency, faithCommunity } };
 }
 
-/** Updates the login email after verifying the current password (`PATCH /account/email`). */
-export async function changeEmailAction(input: {
-  email: string;
-  currentPassword: string;
-}): Promise<ActionResult<{ user: BackendUser }>> {
-  // The backend compares with the saved e-mail: the client already did with the one it shows.
-  const parsed = parseInput(emailChangeSchema(undefined), input, 'Dados de e-mail inválidos');
-  if (!parsed.ok) return parsed;
+const opaqueEnvelopeSchema = z.strictObject({
+  encryptedEnvelope: z.string().min(20, 'Envelope criptografado inválido.'),
+});
+
+/**
+ * Updates the login email after verifying the current password (`PATCH /account/email`).
+ * Aceita também `{ encryptedEnvelope }` selado no browser (ADR-0045), para que
+ * o BFF trafegue apenas JWE opaco sem ver o e-mail nem a senha em texto plano.
+ */
+export async function changeEmailAction(
+  input: { email: string; currentPassword: string } | { encryptedEnvelope: string }
+): Promise<ActionResult<{ user: BackendUser }>> {
+  const isEnvelope = typeof input === 'object' && input !== null && 'encryptedEnvelope' in input;
+
+  const bodyResult = isEnvelope
+    ? parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido')
+    : parseInput(emailChangeSchema(undefined), input, 'Dados de e-mail inválidos');
+  if (!bodyResult.ok) return bodyResult;
 
   const result = await runWithSession(
     'actions/change-email',
@@ -149,7 +160,7 @@ export async function changeEmailAction(input: {
     async (accessToken) => {
       const saved = await backendFetch<{ data: { user: BackendUser } }>('/account/email', {
         method: 'PATCH',
-        body: parsed.data,
+        body: bodyResult.data,
         accessToken,
       });
       return saved.data;

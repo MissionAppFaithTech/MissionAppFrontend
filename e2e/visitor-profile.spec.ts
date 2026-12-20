@@ -103,6 +103,7 @@ test.describe('Visitor Profile E2E', () => {
     await page
       .getByRole('button', { name: /^Ofertar$/ })
       .filter({ visible: true })
+      .last()
       .click();
     const dialog = page.getByRole('dialog', { name: 'Entre para continuar' });
     await expect(dialog).toBeVisible();
@@ -135,6 +136,7 @@ test.describe('Visitor Profile E2E', () => {
     await page
       .getByRole('button', { name: /^Ofertar$/ })
       .filter({ visible: true })
+      .last()
       .click();
     await page
       .getByRole('dialog', { name: 'Entre para continuar' })
@@ -147,5 +149,31 @@ test.describe('Visitor Profile E2E', () => {
     await page.getByRole('button', { name: 'Entrar' }).click();
 
     await expect(page).toHaveURL(/\/user\/samuel_missionary$/);
+  });
+
+  test('an anonymous visitor opens the public DonationModal directly from the header "Ofertar" (RF 1.4 / RF 12.2)', async ({
+    page,
+  }) => {
+    await page.goto('/user/samuel_missionary');
+
+    await page
+      .getByRole('button', { name: /^Ofertar$/ })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: /ofertar na missão/i })).toBeVisible();
+    await expect(dialog.getByText('samuel@missao.org')).toBeVisible();
+
+    await dialog.getByRole('tab', { name: /transferência bancária/i }).click();
+    await expect(dialog.getByText('***.982.247-**')).toBeVisible();
+    await expect(dialog.getByText('529.982.247-25')).toHaveCount(0);
+
+    const axe = await new AxeBuilder({ page })
+      .include('[role="dialog"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axe.violations).toEqual([]);
   });
 });

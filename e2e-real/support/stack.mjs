@@ -123,7 +123,7 @@ export function resetDatabase() {
     `INSERT INTO missionaries (id, user_id, missionary_agency_id, created_at)
      SELECT uuidv7(), id,
        (SELECT id FROM missionary_agencies ORDER BY id LIMIT 1), NOW() FROM users
-     WHERE email IN ('missionary1@missionapp.test', 'missionary2@missionapp.test')
+     WHERE username IN ('missionary_seed_1', 'missionary_seed_2')
        AND role = 'MISSIONARY'
      ON CONFLICT (user_id) DO NOTHING`,
     E2E_DATABASE

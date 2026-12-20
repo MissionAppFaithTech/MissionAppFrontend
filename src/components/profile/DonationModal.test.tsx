@@ -1,16 +1,169 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import DonationModal from '@/components/profile/DonationModal';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { PixKeyType } from '@/types/profile';
 
 describe('DonationModal Component', () => {
+  const originalFetch = globalThis.fetch;
+
   beforeEach(() => {
     useFeedbackStore.setState({ current: null });
   });
 
-  it('renders modal title, message, and defaults to Pix tab', () => {
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('fetches public donation data on demand with no-store when username is provided', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            donation: {
+              supporterMessage: 'Obrigado por caminhar conosco no campo!',
+              pix: { enabled: true, keyType: 'email', key: 'campo@missao.org' },
+              bankTransfer: {
+                enabled: true,
+                bankName: 'Banco do Brasil',
+                bankNumber: '001',
+                agency: '1234-5',
+                account: '98765-4',
+                accountType: 'corrente',
+                holderName: 'Samuel Mendonça',
+                holderDocument: '***.982.247-**',
+              },
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock;
+
+    const user = userEvent.setup();
+    render(
+      <DonationModal
+        open={true}
+        onClose={vi.fn()}
+        missionaryName="Samuel Mendonça"
+        username="samuel_field"
+      />
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/public/missionaries/samuel_field/donation',
+      expect.objectContaining({ cache: 'no-store' })
+    );
+
+    expect(await screen.findByText('campo@missao.org')).toBeInTheDocument();
+    expect(screen.getByText(/obrigado por caminhar conosco no campo!/i)).toBeInTheDocument();
+    expect(screen.queryByText(/dados de exemplo/i)).not.toBeInTheDocument();
+
+    // Switch to bank tab and verify masked CPF label + individual copy button
+    await user.click(screen.getByRole('tab', { name: /transferência bancária/i }));
+    expect(screen.getByText(/\*\*\*\.982\.247-\*\*/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar Agência' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar CPF' })).toBeInTheDocument();
+  });
+
+  it('shows error alert with retry button when on-demand fetch fails', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'Serviço temporariamente indisponível.' }), {
+          status: 503,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              donation: {
+                supporterMessage: '',
+                pix: { enabled: true, keyType: 'email', key: 'retry@missao.org' },
+                bankTransfer: {
+                  enabled: false,
+                  bankName: '',
+                  bankNumber: '',
+                  agency: '',
+                  account: '',
+                  accountType: 'corrente',
+                  holderName: '',
+                  holderDocument: '',
+                },
+              },
+            },
+          }),
+          { status: 200 }
+        )
+      );
+    globalThis.fetch = fetchMock;
+
+    const user = userEvent.setup();
+    render(
+      <DonationModal
+        open={true}
+        onClose={vi.fn()}
+        missionaryName="Samuel Mendonça"
+        username="samuel_field"
+      />
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Serviço temporariamente indisponível.'
+    );
+    expect(screen.queryByText(/santander/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /tentar novamente/i }));
+
+    expect(await screen.findByText('retry@missao.org')).toBeInTheDocument();
+    expect(screen.queryByText(/mensagem aos apoiadores/i)).not.toBeInTheDocument();
+  });
+
+  it('shows empty-methods warning when remote missionary has neither PIX nor bank configured', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            donation: {
+              supporterMessage: '',
+              pix: { enabled: false, keyType: 'email', key: '' },
+              bankTransfer: {
+                enabled: false,
+                bankName: '',
+                bankNumber: '',
+                agency: '',
+                account: '',
+                accountType: 'corrente',
+                holderName: '',
+                holderDocument: '',
+              },
+            },
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    render(
+      <DonationModal
+        open={true}
+        onClose={vi.fn()}
+        missionaryName="Samuel Mendonça"
+        username="sem_metodos"
+      />
+    );
+
+    expect(
+      await screen.findByText(/ainda não concluiu a configuração de métodos de doação/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/mensagem aos apoiadores/i)).not.toBeInTheDocument();
+  });
+
+  it('renders modal title, example data badge and defaults to Pix tab when neither config nor username is provided', () => {
     render(
       <DonationModal
         open={true}
@@ -21,7 +174,7 @@ describe('DonationModal Component', () => {
     );
 
     expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
-    expect(screen.getByText(/mensagem aos apoiadores/i)).toBeInTheDocument();
+    expect(screen.getByText(/dados de exemplo/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /copiar chave pix/i })).toBeInTheDocument();
   });
 
@@ -57,7 +210,7 @@ describe('DonationModal Component', () => {
     expect(dialog.querySelector('img, svg[data-testid="QrCode2Icon"]')).toBeNull();
   });
 
-  it('switches to bank transfer tab and allows copying bank data', async () => {
+  it('supports copying individual bank fields (RF 12.1.2) and copying all bank details with CNPJ label', async () => {
     const user = userEvent.setup();
     const writeTextSpy = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -69,22 +222,36 @@ describe('DonationModal Component', () => {
       <DonationModal
         open={true}
         onClose={vi.fn()}
-        missionaryName="Samuel Mendonça"
+        missionaryName="Missão Esperança"
         isOwnProfile={false}
+        financialConfig={{
+          supporterMessage: 'Apoie nossa obra social.',
+          pix: { enabled: false, key: '', keyType: 'email' },
+          bankTransfer: {
+            enabled: true,
+            bankName: 'Banco do Brasil',
+            bankNumber: '001',
+            agency: '4321-0',
+            account: '112233-4',
+            accountType: 'corrente',
+            holderName: 'Associação Missão Esperança',
+            holderDocument: '11.222.333/0001-81',
+          },
+        }}
       />
     );
 
-    const bankTab = screen.getByRole('tab', { name: /transferência bancária/i });
-    await user.click(bankTab);
+    expect(screen.getByText(/CNPJ:/i)).toBeInTheDocument();
 
-    expect(screen.getByText(/dados da conta para transferência/i)).toBeInTheDocument();
-    expect(screen.getByText(/banco santander/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copiar Agência' }));
+    expect(writeTextSpy).toHaveBeenCalledWith('4321-0');
+
+    await user.click(screen.getByRole('button', { name: 'Copiar CNPJ' }));
+    expect(writeTextSpy).toHaveBeenCalledWith('11.222.333/0001-81');
 
     const copyAllBtn = screen.getByRole('button', { name: /copiar todos os dados bancários/i });
     await user.click(copyAllBtn);
-    expect(writeTextSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Dados Bancários de Samuel Mendonça')
-    );
+    expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('CNPJ: 11.222.333/0001-81'));
     expect(useFeedbackStore.getState().current).toMatchObject({
       message: 'Dados bancários completos copiado com sucesso!',
       severity: 'success',
@@ -131,19 +298,15 @@ describe('DonationModal Component', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders custom financialConfig supporter message and pix details', () => {
+  it('hides supporter message section when supporterMessage is empty', () => {
     render(
       <DonationModal
-        open={true}
+        open
         onClose={vi.fn()}
         missionaryName="Samuel Mendonça"
         financialConfig={{
-          supporterMessage: 'Mensagem customizada de gratidão aos irmãos!',
-          pix: {
-            enabled: true,
-            key: 'custom-pix@test.com',
-            keyType: 'email',
-          },
+          supporterMessage: '   ',
+          pix: { enabled: true, key: 'chave@missao.org', keyType: 'email' },
           bankTransfer: {
             enabled: false,
             bankName: '',
@@ -158,10 +321,9 @@ describe('DonationModal Component', () => {
       />
     );
 
-    expect(screen.getByText(/mensagem customizada de gratidão aos irmãos!/i)).toBeInTheDocument();
-    expect(screen.getByText('custom-pix@test.com')).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /transferência bancária/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/mensagem aos apoiadores/i)).not.toBeInTheDocument();
   });
+
   it.each([
     ['poupanca', 'Conta Poupança'],
     ['pagamento', 'Conta de Pagamento'],
@@ -177,12 +339,12 @@ describe('DonationModal Component', () => {
           bankTransfer: {
             enabled: true,
             bankName: 'Banco do Brasil',
-            bankNumber: '',
+            bankNumber: '001',
             agency: '1234',
             account: '5678-9',
             accountType,
             holderName: '',
-            holderDocument: '123.456.789-00',
+            holderDocument: '***.456.789-**',
           },
         }}
       />
@@ -190,7 +352,7 @@ describe('DonationModal Component', () => {
 
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.getByText(`5678-9 (${label})`, { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('Banco do Brasil', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('001 - Banco do Brasil', { exact: false })).toBeInTheDocument();
   });
 
   it('labels an unknown Pix key type as an e-mail key', () => {
@@ -226,7 +388,9 @@ describe('DonationModal Component', () => {
     await user.click(screen.getByRole('button', { name: /copiar chave pix/i }));
 
     const message = 'Não foi possível copiar. Selecione e copie o texto.';
-    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(message);
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(message);
+    });
     expect(useFeedbackStore.getState().current).toMatchObject({ message, severity: 'error' });
   });
 });

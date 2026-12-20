@@ -27,6 +27,7 @@ function SessionAwareCard({
       project={project}
       isOwnProfile={false}
       missionaryName={missionaryName}
+      missionaryUsername={username}
       guestReturnTo={session.status === 'authenticated' ? undefined : `/user/${username}`}
     />
   );
@@ -61,6 +62,7 @@ export default function PublicImpactProject({
           project={project}
           isOwnProfile={false}
           missionaryName={missionaryName}
+          missionaryUsername={username}
           guestReturnTo={`/user/${username}`}
         />
       }

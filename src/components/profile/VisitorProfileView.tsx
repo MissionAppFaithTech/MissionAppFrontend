@@ -69,12 +69,11 @@ export default function VisitorProfileView({
 
   return (
     <Stack spacing={{ xs: 2, sm: 2.5 }}>
-      {/* 1. Cartão Principal do Perfil do Missionário (Modo Visitante) */}
+      {/* 1. Cartão Principal do Perfil do Missionário (Modo Visitante — Ofertar abre modal público) */}
       <ProfileSummaryCard
         profile={profile}
         isOwnProfile={false}
         followHref="/select-role"
-        supportHref="/select-role"
         contactHref="/login"
       />
 

@@ -1,17 +1,18 @@
 'use server';
 
+import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
 import { parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
 import { updateAboutInputSchema, updatePublicContactsInputSchema } from '@/schemas/actions.schema';
-import type { BackendMissionary, MissionaryProfilePayload } from '@/types/backend';
+import type {
+  BackendMissionary,
+  BackendWorkAddress,
+  MissionaryProfilePayload,
+} from '@/types/backend';
 
 /** Missionary profile mutations (ADR-0006). Inputs are untrusted: always validated here. */
 
-/**
- * Runs a save of public profile data, then expires the public profile cache and
- * re-renders the page with the saved data.
- */
 async function savePublicProfileData<T>(
   tag: string,
   fallbackMessage: string,
@@ -72,6 +73,43 @@ export async function updateAboutAction(input: {
         body: parsed.data,
         accessToken,
       });
+      return result.data;
+    }
+  );
+}
+
+const updateWorkAddressEnvelopeSchema = z.strictObject({
+  city: z.string().trim().min(1).max(120),
+  state: z.string().trim().min(1).max(120),
+  country: z.string().trim().min(1).max(120),
+  encryptedEnvelope: z.string().min(20),
+});
+
+/**
+ * Atualiza endereço de atuação com `zip` e `district` selados no browser via
+ * JWE (`encryptedEnvelope`), impedindo que o BFF veja a localização exata (ADR-0045).
+ */
+export async function updateWorkAddressAction(input: {
+  city: string;
+  state: string;
+  country: string;
+  encryptedEnvelope: string;
+}): Promise<ActionResult<{ workAddress: BackendWorkAddress }>> {
+  const parsed = parseInput(
+    updateWorkAddressEnvelopeSchema,
+    input,
+    'Dados de endereço de atuação inválidos'
+  );
+  if (!parsed.ok) return parsed;
+
+  return savePublicProfileData(
+    'actions/work-address',
+    'Não foi possível salvar o local de atuação',
+    async (accessToken) => {
+      const result = await backendFetch<{ data: { workAddress: BackendWorkAddress } }>(
+        '/missionaries/work-address',
+        { method: 'PATCH', body: parsed.data, accessToken }
+      );
       return result.data;
     }
   );
