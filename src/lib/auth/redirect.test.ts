@@ -31,9 +31,8 @@ describe('postLoginPath', () => {
     expect(postLoginPath('SUPPORTER', '/profile/supporter/missionaries')).toBe(
       '/profile/supporter/missionaries'
     );
-    expect(postLoginPath('SUPPORTER', '/profile/missionary/samuel')).toBe(
-      '/profile/missionary/samuel'
-    );
+    expect(postLoginPath('SUPPORTER', '/user/samuel')).toBe('/user/samuel');
+    expect(postLoginPath('SUPPORTER', '/qualquer-coisa')).toBe('/qualquer-coisa');
   });
 
   it('lets any role return to public pages outside /profile', () => {
