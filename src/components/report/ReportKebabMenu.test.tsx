@@ -63,4 +63,16 @@ describe('ReportKebabMenu', () => {
       marginRight: '16px',
     });
   });
+
+  it('asks an anonymous visitor to log in instead of opening the report', async () => {
+    const user = userEvent.setup();
+    const onRequireAuth = vi.fn();
+    render(<ReportKebabMenu targetType="project" targetId="p-1" onRequireAuth={onRequireAuth} />);
+
+    await user.click(screen.getByRole('button', { name: 'Mais opções do projeto' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Denunciar' }));
+
+    expect(onRequireAuth).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
