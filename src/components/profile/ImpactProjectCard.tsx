@@ -28,6 +28,7 @@ type ImpactProjectCardProps = {
   project?: ImpactProjectData;
   isOwnProfile?: boolean;
   missionaryName?: string;
+  missionaryUsername?: string;
   onEdit?: () => void;
   /**
    * The missionary's Pix and bank details for "Ofertar", open to visitors too.
@@ -58,6 +59,7 @@ export default function ImpactProjectCard({
   project = defaultProject,
   isOwnProfile = true,
   missionaryName = 'Samuel Mendonça',
+  missionaryUsername,
   onEdit,
   financialConfig,
 }: ImpactProjectCardProps) {
@@ -101,7 +103,7 @@ export default function ImpactProjectCard({
               fill
               unoptimized={bannerImage.startsWith('http')}
               sizes="(max-width: 600px) 100vw, (max-width: 1200px) 80vw, 70vw"
-              priority
+              preload
               style={{ objectFit: 'cover' }}
             />
           ) : (
@@ -397,7 +399,7 @@ export default function ImpactProjectCard({
                       alt={`${project.title} - Foto ${carouselIndex + 1}`}
                       fill
                       sizes="(max-width: 600px) 100vw, 800px"
-                      priority={carouselIndex === 0}
+                      preload={carouselIndex === 0}
                       style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
                     />
 
@@ -540,6 +542,7 @@ export default function ImpactProjectCard({
         open={donationModalOpen}
         onClose={() => setDonationModalOpen(false)}
         missionaryName={missionaryName}
+        username={missionaryUsername}
         isOwnProfile={isOwnProfile}
         financialConfig={financialConfig}
       />

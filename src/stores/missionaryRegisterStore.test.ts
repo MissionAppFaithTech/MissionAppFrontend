@@ -455,7 +455,7 @@ describe('missionaryRegisterStore', () => {
   });
 
   describe('persistence', () => {
-    it('stores the draft in sessionStorage without passwords or submission progress', () => {
+    it('stores the draft in sessionStorage without confidential PII, passwords or submission progress', () => {
       useMissionaryRegisterStore.setState({
         step: 3,
         formData: { ...draft, password: PASSWORD, confirmPassword: PASSWORD },
@@ -468,7 +468,12 @@ describe('missionaryRegisterStore', () => {
         formData: { fullName: 'João Missionário' },
       });
       expect(persisted?.state).not.toHaveProperty('submission');
-      expect(window.sessionStorage.getItem(STORAGE_KEY)).not.toContain(PASSWORD);
+      const raw = window.sessionStorage.getItem(STORAGE_KEY) ?? '';
+      expect(raw).not.toContain(PASSWORD);
+      expect(raw).not.toContain('Joao@Example.com');
+      expect(raw).not.toContain('12345678909');
+      expect(raw).not.toContain('99999-9999');
+      expect(raw).not.toContain('25/12/1990');
       expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     });
 

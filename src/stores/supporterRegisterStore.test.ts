@@ -188,12 +188,15 @@ describe('supporterRegisterStore', () => {
     ).rejects.toThrow('Complete os dados pessoais antes de finalizar o cadastro');
   });
 
-  it('persists the draft to sessionStorage (not localStorage) without passwords', () => {
+  it('persists the draft to sessionStorage (not localStorage) without confidential PII or passwords', () => {
     window.localStorage.clear();
     useSupporterRegisterStore.setState({
       step: 2,
       formData: {
         fullName: 'Maria Apoiadora',
+        email: 'maria@example.com',
+        phone: '+5511988888888',
+        birthDate: '10/05/1995',
         password: 'StrongPassword123!',
         confirmPassword: 'StrongPassword123!',
       },
@@ -202,6 +205,10 @@ describe('supporterRegisterStore', () => {
     const raw = window.sessionStorage.getItem('missionapp_supporter_register_v1');
     expect(raw).toBeTruthy();
     expect(JSON.parse(raw!).state).toEqual({ step: 2, formData: { fullName: 'Maria Apoiadora' } });
+    expect(raw).not.toContain('maria@example.com');
+    expect(raw).not.toContain('988888888');
+    expect(raw).not.toContain('10/05/1995');
+    expect(raw).not.toContain('StrongPassword123!');
     expect(window.localStorage.getItem('missionapp_supporter_register_v1')).toBeNull();
 
     useSupporterRegisterStore.getState().reset();

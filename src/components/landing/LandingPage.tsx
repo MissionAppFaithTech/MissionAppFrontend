@@ -342,7 +342,7 @@ function LandingHero() {
           src="/landing-page/background.png"
           alt=""
           fill
-          priority
+          preload
           sizes="100vw"
           style={{
             objectFit: 'cover',
@@ -373,7 +373,7 @@ function LandingHero() {
           src="/landing-page/landing-page.png"
           alt=""
           fill
-          priority
+          preload
           sizes="100vw"
           style={{
             objectFit: 'cover',

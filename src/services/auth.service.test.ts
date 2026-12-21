@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   listActiveSessions,
   login,
@@ -11,6 +11,7 @@ import {
 import { MOCK_RESET_TOKEN, MOCK_EXPIRED_RESET_TOKEN } from '@/mocks/auth';
 import { endAllSessionsAction, endSessionAction, loginAction } from '@/app/actions/auth';
 import { ApiError } from '@/lib/api/client';
+import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 
 vi.mock('@/app/actions/auth', () => ({
   endAllSessionsAction: vi.fn(),
@@ -25,16 +26,37 @@ describe('auth.service', () => {
   const validUserEmail = 'admin@missionapp.test';
 
   describe('login', () => {
-    it('normalizes the e-mail and returns the user', async () => {
+    let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
+
+    beforeEach(async () => {
+      vi.clearAllMocks();
+      envelopeHelper = await mockEnvelopeKeyFetch();
+    });
+
+    afterEach(() => {
+      envelopeHelper?.restore();
+      envelopeHelper = null;
+    });
+
+    it('normalizes the e-mail, seals credentials into encryptedEnvelope and returns the user', async () => {
       vi.mocked(loginAction).mockResolvedValue({
         ok: true,
-        data: { user: { id: '1', fullName: 'Admin Seed', email: validUserEmail } as never },
+        data: { user: { id: '1', fullName: 'Admin Seed', email: null } as never },
       });
 
       const res = await login({ login: '  Admin@MissionApp.test ', password: 'Password123!' });
 
-      expect(res.user.email).toBe(validUserEmail);
-      expect(loginAction).toHaveBeenCalledWith({ login: validUserEmail, password: 'Password123!' });
+      expect(res.user.id).toBe('1');
+      const sent = vi.mocked(loginAction).mock.calls[0][0] as Record<string, unknown>;
+      expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
+      expect(sent.login).toBeUndefined();
+      expect(sent.password).toBeUndefined();
+
+      const unsealed = await envelopeHelper!.unseal(String(sent.encryptedEnvelope), 'auth.login');
+      expect(unsealed).toEqual({
+        login: validUserEmail,
+        password: 'Password123!',
+      });
     });
 
     it('rejects invalid password or user with the pt-BR message', async () => {
@@ -123,6 +145,8 @@ describe('auth.service', () => {
   });
 
   describe('with the real backend (mocks off)', () => {
+    let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
+
     async function loadRealService() {
       vi.resetModules();
       vi.doMock('@/mocks/auth', async (importOriginal) => ({
@@ -134,24 +158,37 @@ describe('auth.service', () => {
       return { service, actions };
     }
 
+    beforeEach(async () => {
+      envelopeHelper = await mockEnvelopeKeyFetch();
+    });
+
     afterEach(() => {
+      envelopeHelper?.restore();
+      envelopeHelper = null;
       vi.doUnmock('@/mocks/auth');
     });
 
-    it('asks the backend for the reset e-mail and relays its message', async () => {
+    it('seals forgot-password email into encryptedEnvelope and relays backend message', async () => {
       const { service, actions } = await loadRealService();
       vi.mocked(actions.requestPasswordResetAction).mockResolvedValue({
         ok: true,
         data: { message: 'Se o e-mail existir, enviaremos um link.' },
       });
 
-      await expect(service.requestPasswordReset({ login: 'ana@missao.org' })).resolves.toEqual({
+      await expect(service.requestPasswordReset({ login: '  Ana@Missao.org ' })).resolves.toEqual({
         found: true,
         message: 'Se o e-mail existir, enviaremos um link.',
       });
-      expect(actions.requestPasswordResetAction).toHaveBeenCalledWith({
-        login: 'ana@missao.org',
-      });
+      const sent = vi.mocked(actions.requestPasswordResetAction).mock.calls[0][0] as Record<
+        string,
+        unknown
+      >;
+      expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
+      const unsealed = await envelopeHelper!.unseal(
+        String(sent.encryptedEnvelope),
+        'auth.forgot_password'
+      );
+      expect(unsealed).toEqual({ login: 'ana@missao.org' });
     });
 
     it('cannot judge a token on the client', async () => {
@@ -161,7 +198,7 @@ describe('auth.service', () => {
       expect(service.getResetTokenStatus(null)).toBe('invalid');
     });
 
-    it('lets the backend validate the token when resetting the password', async () => {
+    it('seals reset-password token and new password into encryptedEnvelope', async () => {
       const { service, actions } = await loadRealService();
       vi.mocked(actions.resetPasswordAction).mockResolvedValue({
         ok: false,
@@ -178,7 +215,20 @@ describe('auth.service', () => {
         status: 400,
         message: 'Link inválido ou expirado.',
       });
-      expect(actions.resetPasswordAction).toHaveBeenCalledWith(input);
+      const sent = vi.mocked(actions.resetPasswordAction).mock.calls[0][0] as Record<
+        string,
+        unknown
+      >;
+      expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
+      const unsealed = await envelopeHelper!.unseal(
+        String(sent.encryptedEnvelope),
+        'auth.reset_password'
+      );
+      expect(unsealed).toEqual({
+        token: 'server-token',
+        newPassword: 'Password1!',
+        newPasswordConfirmation: 'Password1!',
+      });
     });
   });
 

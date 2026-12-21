@@ -11,6 +11,7 @@ import Grid from '@mui/material/Grid';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
+import { useOwnerSensitivePii } from '@/hooks/useOwnerSensitivePii';
 import EditBackButton from '@/components/profile/EditBackButton';
 import LimitedTextField from '@/components/common/LimitedTextField';
 import StyledTextArea from '@/components/common/StyledTextArea';
@@ -232,6 +233,21 @@ export default function ProfileAboutEditSection({
     if (!id) return;
     setFocusRequest((current) => ({ id, tick: (current?.tick ?? 0) + 1 }));
   };
+  const sensitivePii = useOwnerSensitivePii(
+    Boolean(data.workAddress && (!data.workAddress.zip || !data.workAddress.district))
+  );
+  const hydratedData: ProfileAboutData =
+    data.workAddress && sensitivePii.data
+      ? {
+          ...data,
+          workAddress: {
+            ...data.workAddress,
+            zip: data.workAddress.zip || sensitivePii.data.zip || '',
+            district: data.workAddress.district || sensitivePii.data.district || '',
+          },
+        }
+      : data;
+
   const {
     handleSubmit,
     control,
@@ -242,7 +258,7 @@ export default function ProfileAboutEditSection({
     resolver: zodResolver(profileAboutSchema),
     mode: 'onTouched',
     shouldFocusError: false,
-    values: toFormValues(data),
+    values: toFormValues(hydratedData),
     resetOptions: { keepDirtyValues: true },
   });
 
