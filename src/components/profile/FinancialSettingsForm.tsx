@@ -41,6 +41,7 @@ import PillButton from '@/components/common/PillButton';
 import StyledTextArea from '@/components/common/StyledTextArea';
 import DonationModal from '@/components/profile/DonationModal';
 import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
+import { callSealedAction } from '@/lib/crypto/sealedClient';
 import { muiInput } from '@/lib/formValidation';
 import {
   financialSettingsSchema,
@@ -209,7 +210,30 @@ export default function FinancialSettingsForm({
         currentPassword: password,
       });
 
-      const result = await updateDonationSettingsAction(payload);
+      const hasConfidentialChanges =
+        payload.currentPassword !== undefined ||
+        payload.pix !== undefined ||
+        payload.bankTransfer !== undefined;
+
+      const result = hasConfidentialChanges
+        ? await callSealedAction({
+            purpose: 'missionary.donation_settings.update',
+            publicFields:
+              payload.donationMessage !== undefined
+                ? { donationMessage: payload.donationMessage }
+                : {},
+            confidential: {
+              ...(payload.currentPassword !== undefined
+                ? { currentPassword: payload.currentPassword }
+                : {}),
+              ...(payload.pix !== undefined ? { pix: payload.pix } : {}),
+              ...(payload.bankTransfer !== undefined ? { bankTransfer: payload.bankTransfer } : {}),
+            },
+            action: updateDonationSettingsAction,
+          })
+        : await updateDonationSettingsAction({
+            donationMessage: payload.donationMessage,
+          });
       if (!result.ok) {
         if (result.fieldErrors?.currentPassword) {
           setPasswordError(result.fieldErrors.currentPassword);
@@ -246,13 +270,47 @@ export default function FinancialSettingsForm({
         return;
       }
 
-      setSavedConfig(result.data.financial);
+      // Em modo Zero-Trust BFF a resposta do backend redige os segredos financeiros;
+      // preserva no estado local os valores recém-salvos e validados pelo servidor.
+      const nextSavedFinancial: FinancialConfigData = {
+        supporterMessage: data.supporterMessage.trim(),
+        pix: data.pixEnabled
+          ? {
+              enabled: true,
+              keyType: data.pixKeyType as PixKeyType,
+              key: data.pixKey.trim(),
+            }
+          : { enabled: false, keyType: 'email', key: '' },
+        bankTransfer: data.bankEnabled
+          ? {
+              enabled: true,
+              bankName: data.bankName.trim(),
+              bankNumber: data.bankNumber.trim(),
+              agency: data.agency.trim(),
+              account: data.account.trim(),
+              accountType: data.accountType as BankAccountType,
+              holderName: data.holderName.trim(),
+              holderDocument: data.holderDocument.trim(),
+            }
+          : {
+              enabled: false,
+              bankName: '',
+              bankNumber: '',
+              agency: '',
+              account: '',
+              accountType: 'corrente',
+              holderName: '',
+              holderDocument: '',
+            },
+      };
+
+      setSavedConfig(nextSavedFinancial);
       setPendingSubmit(null);
       setCurrentPassword('');
       setPasswordError(undefined);
       setPasswordResetKey((k) => k + 1);
 
-      onSave?.(result.data.financial);
+      onSave?.(nextSavedFinancial);
       notify('Configurações financeiras salvas com sucesso!');
       router.refresh();
     } catch {

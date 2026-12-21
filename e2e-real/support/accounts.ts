@@ -109,7 +109,7 @@ export async function login(page: Page, email: string, password: string) {
   await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
   await page.getByRole('textbox', { name: 'Senha' }).fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/profile\//);
+  await expect(page).toHaveURL(/\/profile\//, { timeout: 15_000 });
   await page.waitForLoadState('networkidle');
 }
 

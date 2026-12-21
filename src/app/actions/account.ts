@@ -2,7 +2,6 @@
 
 import { updateTag } from 'next/cache';
 import { cookies, headers } from 'next/headers';
-import { z } from 'zod';
 import type { AuthTokensResponse, AuthUser } from '@/lib/api/auth-response';
 import { backendFetch } from '@/lib/api/backend';
 import { catalogTag } from '@/lib/cache/tags';
@@ -10,28 +9,22 @@ import { expireAuthCookies, setAuthCookies } from '@/lib/auth/cookies';
 import { deviceHeaders, deviceIdFor, rememberDeviceId } from '@/lib/auth/device';
 import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
+import { opaqueEnvelopeSchema } from '@/lib/server/sealedBff';
 import {
-  accountClosureSchema,
-  emailChangeSchema,
-  passwordChangeSchema,
-} from '@/schemas/accountSettings.schema';
-import {
+  closeAccountEnvelopeInputSchema,
   missionarySignupInputSchema,
   signupInputSchema,
   updateAccountProfileInputSchema,
 } from '@/schemas/actions.schema';
 import type { BackendUser, MissionaryProfilePayload } from '@/types/backend';
 
-/** Account mutations (ADR-0006). Inputs are untrusted: always validated here. */
+/** Account mutations (ADR-0006 & Zero-Trust BFF ADR-0045). */
 
-type SignupInput = {
+export type SealedSignupInput = {
   fullName: string;
   username: string;
-  phoneNumber: string;
   gender: 'MALE' | 'FEMALE';
-  email: string;
-  password: string;
-  passwordConfirmation: string;
+  encryptedEnvelope: string;
 };
 
 type CatalogItemInput = {
@@ -46,7 +39,14 @@ type CatalogItemInput = {
   website?: string;
 };
 
-export type MissionarySignupInput = SignupInput & {
+export type MissionarySignupInput = {
+  fullName: string;
+  username: string;
+  phoneNumber: string;
+  gender: 'MALE' | 'FEMALE';
+  email: string;
+  password: string;
+  passwordConfirmation: string;
   /** `YYYY-MM-DD`. */
   birthDate: string;
   identityType?: 'CPF' | 'PASSPORT';
@@ -56,6 +56,15 @@ export type MissionarySignupInput = SignupInput & {
   missionaryAgencyId?: string;
   missionaryAgency?: CatalogItemInput;
   /** A catalog community, or `faithCommunity` to register a new one (at most one). */
+  faithCommunityId?: string;
+  faithCommunity?: CatalogItemInput & { pastorName?: string; pastorPhone?: string };
+};
+
+export type SealedMissionarySignupInput = SealedSignupInput & {
+  identityType?: 'CPF' | 'PASSPORT';
+  aboutMe?: string;
+  missionaryAgencyId?: string;
+  missionaryAgency?: CatalogItemInput;
   faithCommunityId?: string;
   faithCommunity?: CatalogItemInput & { pastorName?: string; pastorPhone?: string };
 };
@@ -91,14 +100,11 @@ async function signUp<T>(
   }
 }
 
-const PASSWORD_MISMATCH = { ok: false, status: 422, message: 'As senhas não coincidem' } as const;
-
 export async function registerAccountAction(
-  input: SignupInput
+  input: SealedSignupInput
 ): Promise<ActionResult<{ user: AuthUser }>> {
   const parsed = parseInput(signupInputSchema, input, 'Dados de cadastro inválidos');
   if (!parsed.ok) return parsed;
-  if (parsed.data.password !== parsed.data.passwordConfirmation) return PASSWORD_MISMATCH;
 
   const result = await signUp(
     '/accounts',
@@ -110,15 +116,15 @@ export async function registerAccountAction(
 }
 
 /**
- * Signs up a missionary in one request (`POST /accounts/missionaries`). The
- * session it returns already has the MISSIONARY role: no second login.
+ * Signs up a missionary in one request (`POST /accounts/missionaries`).
+ * Confidential PII (`email`, `phoneNumber`, `password`, `birthDate`,
+ * `identityDocument`) arrives sealed in `encryptedEnvelope` (ADR-0045).
  */
 export async function registerMissionaryAction(
-  input: MissionarySignupInput
+  input: SealedMissionarySignupInput
 ): Promise<ActionResult<{ user: AuthUser } & MissionaryProfilePayload>> {
   const parsed = parseInput(missionarySignupInputSchema, input, 'Dados de cadastro inválidos');
   if (!parsed.ok) return parsed;
-  if (parsed.data.password !== parsed.data.passwordConfirmation) return PASSWORD_MISMATCH;
 
   const result = await signUp<MissionaryProfilePayload>(
     '/accounts/missionaries',
@@ -135,23 +141,14 @@ export async function registerMissionaryAction(
   return { ok: true, data: { user, missionary, workAddress, missionaryAgency, faithCommunity } };
 }
 
-const opaqueEnvelopeSchema = z.strictObject({
-  encryptedEnvelope: z.string().min(20, 'Envelope criptografado inválido.'),
-});
-
 /**
  * Updates the login email after verifying the current password (`PATCH /account/email`).
- * Aceita também `{ encryptedEnvelope }` selado no browser (ADR-0045), para que
- * o BFF trafegue apenas JWE opaco sem ver o e-mail nem a senha em texto plano.
+ * Aceita exclusivamente `{ encryptedEnvelope }` selado no browser (ADR-0045).
  */
-export async function changeEmailAction(
-  input: { email: string; currentPassword: string } | { encryptedEnvelope: string }
-): Promise<ActionResult<{ user: BackendUser }>> {
-  const isEnvelope = typeof input === 'object' && input !== null && 'encryptedEnvelope' in input;
-
-  const bodyResult = isEnvelope
-    ? parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido')
-    : parseInput(emailChangeSchema(undefined), input, 'Dados de e-mail inválidos');
+export async function changeEmailAction(input: {
+  encryptedEnvelope: string;
+}): Promise<ActionResult<{ user: BackendUser }>> {
+  const bodyResult = parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido');
   if (!bodyResult.ok) return bodyResult;
 
   const result = await runWithSession(
@@ -188,15 +185,13 @@ function withWrongCurrentPassword<T>(result: ActionResult<T>): ActionResult<T> {
 }
 
 /**
- * Changes the password (`PATCH /account/password`, RF 15.2.2). The backend
- * revokes every session afterwards, so the auth cookies are cleared.
+ * Changes the password (`PATCH /account/password`, RF 15.2.2).
+ * Credenciais trafegam exclusivamente dentro de `encryptedEnvelope` (ADR-0045).
  */
 export async function changePasswordAction(input: {
-  currentPassword: string;
-  newPassword: string;
-  newPasswordConfirmation: string;
+  encryptedEnvelope: string;
 }): Promise<ActionResult<{ reauthenticationRequired: true }>> {
-  const parsed = parseInput(passwordChangeSchema, input, 'Dados de senha inválidos');
+  const parsed = parseInput(opaqueEnvelopeSchema, input, 'Dados de senha inválidos');
   if (!parsed.ok) return parsed;
 
   const store = await cookies();
@@ -219,17 +214,19 @@ export async function changePasswordAction(input: {
 export type AccountClosure = 'DEACTIVATED' | 'DELETED';
 
 /**
- * Closes the account (`DELETE /account`, RF 15.5): the backend deactivates a
- * missionary (soft delete) or deletes a supporter (hard delete) and ends every
- * session. The public profile cache is expired so the page stops being served.
+ * Closes the account (`DELETE /account`, RF 15.5): `currentPassword` trafega
+ * exclusivamente dentro de `encryptedEnvelope` (ADR-0045).
  */
 export async function closeAccountAction(input: {
   role: 'missionary' | 'supporter';
-  currentPassword: string;
   confirmation?: string;
+  encryptedEnvelope: string;
 }): Promise<ActionResult<{ closure: AccountClosure }>> {
-  const role = input?.role === 'supporter' ? 'supporter' : 'missionary';
-  const parsed = parseInput(accountClosureSchema(role), input, 'Confirme o encerramento da conta');
+  const parsed = parseInput(
+    closeAccountEnvelopeInputSchema,
+    input,
+    'Confirme o encerramento da conta'
+  );
   if (!parsed.ok) return parsed;
 
   const store = await cookies();
@@ -241,7 +238,7 @@ export async function closeAccountAction(input: {
       const username = await ownerUsername(accessToken);
       const closed = await backendFetch<{ data: { closure: AccountClosure } }>('/account', {
         method: 'DELETE',
-        body: { currentPassword: parsed.data.currentPassword },
+        body: { encryptedEnvelope: parsed.data.encryptedEnvelope },
         accessToken,
       });
       expireAuthCookies(store);

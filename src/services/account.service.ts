@@ -6,6 +6,7 @@ import {
   type MissionarySignupInput,
 } from '@/app/actions/account';
 import { callAction } from '@/lib/api/callAction';
+import { callSealedAction } from '@/lib/crypto/sealedClient';
 
 export type SignupPayload = {
   fullName: string;
@@ -37,18 +38,78 @@ export function toApiGender(gender: Gender | '' | undefined): 'MALE' | 'FEMALE' 
   throw new Error('Selecione o gênero');
 }
 
-/** Throws `ApiError` with the pt-BR message and field errors from the action. */
+/**
+ * Registers a supporter account. Confidential PII (`email`, `phoneNumber`,
+ * `password`, `passwordConfirmation`) is sealed in the browser into
+ * `encryptedEnvelope` so the Next.js BFF never sees plaintext PII (ADR-0045).
+ */
 export async function registerAccount(payload: SignupPayload): Promise<{ user: AuthUser }> {
-  return callAction(() => registerAccountAction(payload));
+  const { fullName, username, gender, email, phoneNumber, password, passwordConfirmation } =
+    payload;
+  return callAction(() =>
+    callSealedAction({
+      purpose: 'account.signup',
+      publicFields: { fullName, username, gender },
+      confidential: { email, phoneNumber, password, passwordConfirmation },
+      action: registerAccountAction,
+    })
+  );
 }
 
 /**
- * Signs up a missionary in one request; the session cookies it sets already
- * have the MISSIONARY role. Throws `ApiError` with the field errors.
+ * Signs up a missionary in one request; confidential PII (`email`, `phoneNumber`,
+ * `password`, `passwordConfirmation`, `birthDate`, `identityDocument`) is sealed
+ * in the browser into `encryptedEnvelope` (ADR-0045).
  */
 export async function registerMissionary(
   payload: MissionarySignupInput
 ): Promise<{ user: AuthUser }> {
-  const { user } = await callAction(() => registerMissionaryAction(payload));
+  const {
+    fullName,
+    username,
+    gender,
+    email,
+    phoneNumber,
+    password,
+    passwordConfirmation,
+    birthDate,
+    identityDocument,
+    identityType,
+    aboutMe,
+    missionaryAgencyId,
+    missionaryAgency,
+    faithCommunityId,
+    faithCommunity,
+  } = payload;
+
+  const publicFields = {
+    fullName,
+    username,
+    gender,
+    ...(identityType !== undefined ? { identityType } : {}),
+    ...(aboutMe !== undefined ? { aboutMe } : {}),
+    ...(missionaryAgencyId !== undefined ? { missionaryAgencyId } : {}),
+    ...(missionaryAgency !== undefined ? { missionaryAgency } : {}),
+    ...(faithCommunityId !== undefined ? { faithCommunityId } : {}),
+    ...(faithCommunity !== undefined ? { faithCommunity } : {}),
+  };
+
+  const confidential = {
+    email,
+    phoneNumber,
+    password,
+    passwordConfirmation,
+    birthDate,
+    ...(identityDocument !== undefined ? { identityDocument } : {}),
+  };
+
+  const { user } = await callAction(() =>
+    callSealedAction({
+      purpose: 'account.missionary_signup',
+      publicFields,
+      confidential,
+      action: registerMissionaryAction,
+    })
+  );
   return { user };
 }

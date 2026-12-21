@@ -72,6 +72,30 @@ export function psql(sql, database = 'postgres') {
   );
 }
 
+/** Runs a SQL query and returns the unaligned tuple-only stdout string. */
+export function psqlQuery(sql, database = 'postgres') {
+  const { DB_USER = 'root' } = backendEnvFile();
+  return execFileSync(
+    'docker',
+    [
+      'exec',
+      PG_CONTAINER,
+      'psql',
+      '-U',
+      DB_USER,
+      '-d',
+      database,
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-Atc',
+      sql,
+    ],
+    {
+      encoding: 'utf8',
+    }
+  ).trim();
+}
+
 /** Empties the suite's Redis db (queued jobs of the previous run). */
 export function flushRedis() {
   const REDIS_PASSWORD = process.env.REDIS_PASSWORD ?? backendEnvFile().REDIS_PASSWORD ?? '';

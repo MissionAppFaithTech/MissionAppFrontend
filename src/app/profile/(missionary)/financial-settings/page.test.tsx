@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MissionaryFinancialSettingsContent } from './page';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useDonationSettingsSensitive } from '@/hooks/useDonationSettingsSensitive';
 import { loadMyDonationSettings } from '@/lib/server/donation';
 import type { FinancialConfigData } from '@/types/profile';
+import { MissionaryFinancialSettingsContent } from './page';
 
 const redirectMock = vi.fn((target: string) => {
   throw new Error(`NEXT_REDIRECT:${target}`);
@@ -15,6 +17,10 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/server/donation', () => ({
   loadMyDonationSettings: vi.fn(),
+}));
+
+vi.mock('@/hooks/useDonationSettingsSensitive', () => ({
+  useDonationSettingsSensitive: vi.fn(),
 }));
 
 const loadedFinancial: FinancialConfigData = {
@@ -39,12 +45,21 @@ const loadedFinancial: FinancialConfigData = {
 describe('FinancialSettingsPage (/profile/financial-settings)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useDonationSettingsSensitive).mockReturnValue({
+      financial: loadedFinancial,
+      loading: false,
+      error: null,
+      reload: vi.fn(),
+    });
   });
 
-  it('renders FinancialSettingsForm with server-loaded donation settings', async () => {
+  it('renders FinancialSettingsForm hydrated in browser RAM via FinancialSettingsSealedLoader (Zero-Trust BFF)', async () => {
     vi.mocked(loadMyDonationSettings).mockResolvedValue({
       kind: 'ok',
-      financial: loadedFinancial,
+      financial: {
+        ...loadedFinancial,
+        pix: { enabled: true, keyType: 'email', key: '' },
+      },
     });
 
     const element = await MissionaryFinancialSettingsContent();
@@ -57,6 +72,50 @@ describe('FinancialSettingsPage (/profile/financial-settings)', () => {
       screen.getByRole('button', { name: /visualizar prévia do apoiador/i })
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /salvar configurações/i })).toBeInTheDocument();
+  });
+
+  it('shows accessible loading state while decrypting sealed donation settings in browser RAM', async () => {
+    vi.mocked(loadMyDonationSettings).mockResolvedValue({
+      kind: 'ok',
+      financial: loadedFinancial,
+    });
+    vi.mocked(useDonationSettingsSensitive).mockReturnValue({
+      financial: null,
+      loading: true,
+      error: null,
+      reload: vi.fn(),
+    });
+
+    const element = await MissionaryFinancialSettingsContent();
+    render(element);
+
+    expect(
+      screen.getByRole('region', { name: /carregando configurações financeiras/i })
+    ).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('offers accessible retry button when sealed client decryption fails', async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.mocked(loadMyDonationSettings).mockResolvedValue({
+      kind: 'ok',
+      financial: loadedFinancial,
+    });
+    vi.mocked(useDonationSettingsSensitive).mockReturnValue({
+      financial: null,
+      loading: false,
+      error: 'Falha ao decifrar configurações financeiras.',
+      reload,
+    });
+
+    const element = await MissionaryFinancialSettingsContent();
+    render(element);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Falha ao decifrar configurações financeiras.'
+    );
+    await user.click(screen.getByRole('button', { name: /tentar novamente/i }));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('redirects anonymous users to /login', async () => {
@@ -79,7 +138,7 @@ describe('FinancialSettingsPage (/profile/financial-settings)', () => {
     await expect(MissionaryFinancialSettingsContent()).rejects.toThrow('NEXT_REDIRECT:/profile');
   });
 
-  it('renders an accessible error alert when loading fails', async () => {
+  it('renders an accessible error alert when SSR loading fails', async () => {
     vi.mocked(loadMyDonationSettings).mockResolvedValue({
       kind: 'error',
       message: 'Serviço financeiro indisponível no momento.',

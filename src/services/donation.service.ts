@@ -73,10 +73,10 @@ export const EMPTY_FINANCIAL_CONFIG: FinancialConfigData = {
 
 /** Converte `GET /missionaries/donation-settings` para o estado único de domínio do frontend. */
 export function mapDonationSettings(dto: BackendDonationSettings): FinancialConfigData {
-  const pixActive = dto.pix.status === 'ACTIVE' && Boolean(dto.pix.key && dto.pix.keyType);
-  const bankActive =
-    dto.bankTransfer.status === 'ACTIVE' &&
-    Boolean(dto.bankTransfer.bankName && dto.bankTransfer.agency && dto.bankTransfer.accountNumber);
+  // O status retornado pelo backend (`ACTIVE` | `PENDING`) é autoritativo inclusive
+  // em respostas Zero-Trust BFF onde `key`/`agency`/`accountNumber` vêm redigidos.
+  const pixActive = dto.pix.status === 'ACTIVE';
+  const bankActive = dto.bankTransfer.status === 'ACTIVE';
 
   return {
     supporterMessage: dto.donationMessage ?? '',

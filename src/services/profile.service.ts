@@ -7,7 +7,7 @@ import {
 } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { callAction } from '@/lib/api/callAction';
-import { sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
+import { callSealedAction } from '@/lib/crypto/sealedClient';
 import type {
   AccountProfilePayload,
   BackendMissionary,
@@ -70,7 +70,7 @@ export function formatWorkAddress(address: WorkAddressData | null | undefined): 
 function toWorkAddressData(address: BackendWorkAddress | null): WorkAddressData | null {
   if (!address) return null;
   const { zip, district, city, state, country } = address;
-  return { zip, district, city, state, country };
+  return { zip: zip ?? '', district: district ?? '', city, state, country };
 }
 
 /**
@@ -109,8 +109,8 @@ export function mapAccountProfile(payload: AccountProfilePayload): ProfileData {
       publicEmail: missionary?.publicEmail ?? '',
       publicPhone: missionary?.publicPhone ?? '',
       allowWhatsappContact: missionary?.publicPhoneIsWhatsapp === true,
-      accountEmail: user.email,
-      accountPhone: user.phoneNumber,
+      accountEmail: user.email ?? undefined,
+      accountPhone: user.phoneNumber ?? undefined,
     },
   };
 }
@@ -202,9 +202,37 @@ export type UpdateAboutPayload = {
   workAddress?: WorkAddressData;
 };
 
-/** Saves the "Sobre", catalog links and work address in one `PATCH /missionaries/about`. */
+/**
+ * Saves the "Sobre", catalog links and work address in one `PATCH /missionaries/about`.
+ * When `workAddress` is present, confidential `zip`/`district` are sealed in
+ * `encryptedEnvelope` so the BFF never reads exact missionary location (ADR-0045).
+ */
 export async function updateAbout(payload: UpdateAboutPayload): Promise<MissionaryProfilePayload> {
-  return callAction(() => updateAboutAction(payload));
+  if (!payload.workAddress) {
+    return callAction(() => updateAboutAction(payload));
+  }
+
+  const { workAddress, ...rest } = payload;
+  return callAction(() =>
+    callSealedAction({
+      purpose: 'missionary.about.update',
+      publicFields: {
+        ...rest,
+        workAddress: {
+          city: workAddress.city,
+          state: workAddress.state,
+          country: workAddress.country,
+        },
+      },
+      confidential: {
+        workAddress: {
+          zip: workAddress.zip,
+          district: workAddress.district,
+        },
+      },
+      action: updateAboutAction,
+    })
+  );
 }
 
 export type ChangeAccountEmailPayload = {
@@ -218,11 +246,16 @@ export type ChangeAccountEmailPayload = {
  * para que o BFF Next.js nunca leia credenciais/e-mail em claro (backend ADR-0045).
  */
 export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<BackendUser> {
-  const encryptedEnvelope = await sealConfidentialFields('account.email.update', {
-    email: payload.email,
-    currentPassword: payload.currentPassword,
-  });
-  const { user } = await callAction(() => changeEmailAction({ encryptedEnvelope }));
+  const { user } = await callAction(() =>
+    callSealedAction({
+      purpose: 'account.email.update',
+      confidential: {
+        email: payload.email,
+        currentPassword: payload.currentPassword,
+      },
+      action: changeEmailAction,
+    })
+  );
   return user;
 }
 
@@ -234,7 +267,17 @@ export type ChangeAccountPasswordPayload = {
 
 /** The backend ends every session afterwards; the caller must send the user to login. */
 export async function changeAccountPassword(payload: ChangeAccountPasswordPayload): Promise<void> {
-  await callAction(() => changePasswordAction(payload));
+  await callAction(() =>
+    callSealedAction({
+      purpose: 'account.password.update',
+      confidential: {
+        currentPassword: payload.currentPassword,
+        newPassword: payload.newPassword,
+        newPasswordConfirmation: payload.newPasswordConfirmation,
+      },
+      action: changePasswordAction,
+    })
+  );
 }
 
 export type CloseAccountPayload = {
@@ -249,6 +292,18 @@ export type CloseAccountPayload = {
  * deleted. The session ends either way; the caller sends the user away.
  */
 export async function closeAccount(payload: CloseAccountPayload): Promise<AccountClosure> {
-  const { closure } = await callAction(() => closeAccountAction(payload));
+  const { closure } = await callAction(() =>
+    callSealedAction({
+      purpose: 'account.close',
+      publicFields: {
+        role: payload.role,
+        ...(payload.confirmation !== undefined ? { confirmation: payload.confirmation } : {}),
+      },
+      confidential: {
+        currentPassword: payload.currentPassword,
+      },
+      action: closeAccountAction,
+    })
+  );
   return closure;
 }

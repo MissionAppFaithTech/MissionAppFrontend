@@ -7,7 +7,7 @@ import CardContent from '@mui/material/CardContent';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import PillButton from '@/components/common/PillButton';
-import FinancialSettingsForm from '@/components/profile/FinancialSettingsForm';
+import FinancialSettingsSealedLoader from '@/components/profile/FinancialSettingsSealedLoader';
 import { loadMyDonationSettings } from '@/lib/server/donation';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 
@@ -91,7 +91,7 @@ export async function MissionaryFinancialSettingsContent() {
     );
   }
 
-  return <FinancialSettingsForm initialData={result.financial} />;
+  return <FinancialSettingsSealedLoader />;
 }
 
 export default function FinancialSettingsPage() {

@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { updateDonationSettingsAction } from '@/app/actions/donation';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import type { FinancialConfigData } from '@/types/profile';
 import FinancialSettingsForm from './FinancialSettingsForm';
 
@@ -38,13 +39,21 @@ const mockFinancialData: FinancialConfigData = {
 };
 
 describe('FinancialSettingsForm Component', () => {
-  beforeEach(() => {
+  let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
+
+  beforeEach(async () => {
     vi.clearAllMocks();
     useFeedbackStore.setState({ current: null });
+    envelopeHelper = await mockEnvelopeKeyFetch();
     vi.mocked(updateDonationSettingsAction).mockResolvedValue({
       ok: true,
       data: { financial: mockFinancialData },
     });
+  });
+
+  afterEach(() => {
+    envelopeHelper?.restore();
+    envelopeHelper = null;
   });
 
   it('renders correctly with initial data, global status Ativo and all sections', () => {
@@ -173,7 +182,7 @@ describe('FinancialSettingsForm Component', () => {
     expect(container.querySelector('input[type="file"]')).toBeNull();
   });
 
-  it('saves supporter message edits directly without prompting for password', async () => {
+  it('saves supporter message edits directly without prompting for password or envelope', async () => {
     const user = userEvent.setup();
     const handleSave = vi.fn();
     const updatedFinancial: FinancialConfigData = {
@@ -207,11 +216,11 @@ describe('FinancialSettingsForm Component', () => {
     });
   });
 
-  it('prompts for currentPassword when PIX or bank transfer changes and submits confirmed payload', async () => {
+  it('prompts for currentPassword when PIX or bank transfer changes and seals secrets into encryptedEnvelope', async () => {
     const user = userEvent.setup();
     const updatedFinancial: FinancialConfigData = {
       ...mockFinancialData,
-      pix: { enabled: true, keyType: 'email', key: 'nova@missao.org' },
+      pix: { enabled: true, keyType: 'email', key: '' },
     };
     vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
       ok: true,
@@ -238,12 +247,25 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
 
     await waitFor(() => {
-      expect(updateDonationSettingsAction).toHaveBeenCalledWith(
-        expect.objectContaining({
-          currentPassword: 'MinhaSenha@123',
-          pix: { keyType: 'EMAIL', key: 'nova@missao.org' },
-        })
-      );
+      expect(updateDonationSettingsAction).toHaveBeenCalledTimes(1);
+    });
+
+    const sent = vi.mocked(updateDonationSettingsAction).mock.calls[0][0] as Record<
+      string,
+      unknown
+    >;
+    expect(sent.currentPassword).toBeUndefined();
+    expect(sent.pix).toBeUndefined();
+    expect(sent.bankTransfer).toBeUndefined();
+    expect(typeof sent.encryptedEnvelope).toBe('string');
+
+    const unsealed = await envelopeHelper!.unseal(
+      String(sent.encryptedEnvelope),
+      'missionary.donation_settings.update'
+    );
+    expect(unsealed).toMatchObject({
+      currentPassword: 'MinhaSenha@123',
+      pix: { keyType: 'EMAIL', key: 'nova@missao.org' },
     });
 
     await waitFor(() => {

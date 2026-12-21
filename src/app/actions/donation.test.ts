@@ -14,10 +14,12 @@ vi.mock('next/headers', async () => (await import('@/test/actionHarness')).heade
 vi.mock('next/cache', () => ({ updateTag: vi.fn(), revalidatePath: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
+const SEALED_ENVELOPE = 'jwe.sealed.donation.envelope.0123456789abcdef';
+
 const savedDto = {
   missionaryId: '019a0000-0000-7000-8000-000000000001',
   donationMessage: 'Obrigado por apoiar!',
-  pix: { status: 'ACTIVE', keyType: 'EMAIL', key: 'doe@missao.org' },
+  pix: { status: 'ACTIVE', keyType: 'EMAIL', key: null },
   bankTransfer: {
     status: 'PENDING',
     bankName: null,
@@ -36,37 +38,44 @@ beforeEach(() => {
 });
 
 describe('updateDonationSettingsAction', () => {
-  it('envia PATCH autenticado e devolve FinancialConfigData mapeado', async () => {
+  it('envia PATCH autenticado com envelope selado e devolve FinancialConfigData mapeado', async () => {
     mockBackend({
       'PATCH /missionaries/donation-settings': () => ({ data: { donationSettings: savedDto } }),
       'GET /account/profile': () => ({ data: { user: { username: 'samuel_m' } } }),
     });
 
     const result = await updateDonationSettingsAction({
-      currentPassword: 'SenhaForte123!',
       donationMessage: 'Obrigado por apoiar!',
-      pix: { keyType: 'EMAIL', key: 'doe@missao.org' },
-      bankTransfer: null,
+      encryptedEnvelope: SEALED_ENVELOPE,
     });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.data.financial.pix).toEqual({
-        enabled: true,
-        keyType: 'email',
-        key: 'doe@missao.org',
-      });
+      expect(result.data.financial.supporterMessage).toBe('Obrigado por apoiar!');
+      expect(result.data.financial.pix.enabled).toBe(true);
     }
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/missionaries/donation-settings', {
       method: 'PATCH',
       accessToken: ACCESS,
       body: {
-        currentPassword: 'SenhaForte123!',
         donationMessage: 'Obrigado por apoiar!',
-        pix: { keyType: 'EMAIL', key: 'doe@missao.org' },
-        bankTransfer: null,
+        encryptedEnvelope: SEALED_ENVELOPE,
       },
     });
+  });
+
+  it('rejeita credenciais ou segredos bancários em texto plano no BFF (Zero-Trust)', async () => {
+    const leaky = await updateDonationSettingsAction({
+      currentPassword: 'SenhaForte123!',
+      pix: { keyType: 'EMAIL', key: 'doe@missao.org' },
+    } as unknown as Parameters<typeof updateDonationSettingsAction>[0]);
+
+    expect(leaky).toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Dados de doação inválidos.',
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
   it('traduz erros 422 aninhados do backend para campos planos do formulário', async () => {
@@ -84,8 +93,7 @@ describe('updateDonationSettingsAction', () => {
     });
 
     const result = await updateDonationSettingsAction({
-      currentPassword: 'errada',
-      pix: { keyType: 'CPF', key: '00000000000' },
+      encryptedEnvelope: SEALED_ENVELOPE,
     });
 
     expect(result).toMatchObject({

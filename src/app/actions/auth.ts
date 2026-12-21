@@ -15,14 +15,13 @@ import {
   sessionIdSchema,
 } from '@/schemas/actions.schema';
 
-/** Authentication mutations (ADR-0006). Inputs are untrusted: always validated here. */
+/** Authentication mutations (ADR-0006 & Zero-Trust BFF ADR-0045). */
 
 const FORGOT_PASSWORD_SENT =
   'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.';
 
 export async function loginAction(input: {
-  login: string;
-  password: string;
+  encryptedEnvelope: string;
 }): Promise<ActionResult<{ user: AuthUser }>> {
   const parsed = parseInput(loginInputSchema, input, 'Dados de login inválidos');
   if (!parsed.ok) return parsed;
@@ -79,7 +78,7 @@ export async function logoutAction(): Promise<ActionResult<{ message: string }>>
 }
 
 export async function requestPasswordResetAction(input: {
-  login: string;
+  encryptedEnvelope: string;
 }): Promise<ActionResult<{ message: string }>> {
   const parsed = parseInput(forgotPasswordInputSchema, input, 'Informe um e-mail válido');
   if (!parsed.ok) return parsed;
@@ -107,9 +106,7 @@ const RESET_FORM_FIELDS: Record<string, string> = {
 };
 
 export async function resetPasswordAction(input: {
-  token: string;
-  password: string;
-  passwordConfirmation: string;
+  encryptedEnvelope: string;
 }): Promise<ActionResult<{ message: string }>> {
   const parsed = parseInput(
     resetPasswordInputSchema,
@@ -121,11 +118,7 @@ export async function resetPasswordAction(input: {
   try {
     const result = await backendFetch<{ message?: string } | null>('/auth/reset-password', {
       method: 'PATCH',
-      body: {
-        token: parsed.data.token,
-        newPassword: parsed.data.password,
-        newPasswordConfirmation: parsed.data.passwordConfirmation,
-      },
+      body: parsed.data,
     });
     return { ok: true, data: { message: result?.message ?? 'Senha redefinida com sucesso.' } };
   } catch (error) {

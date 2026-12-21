@@ -6,8 +6,10 @@ export type BackendUser = {
   id: string;
   fullName: string;
   username: string;
-  email: string;
-  phoneNumber: string;
+  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0045). */
+  email: string | null;
+  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0045). */
+  phoneNumber: string | null;
   biography: string | null;
   profilePictureId: string | null;
   /** Public photo URL; `null` without a photo or while the upload is processed. */
@@ -42,8 +44,8 @@ export type BackendMissionary = {
 export type BackendWorkAddress = {
   id?: string;
   missionaryId?: string;
-  zip: string;
-  district: string;
+  zip: string | null;
+  district: string | null;
   city: string;
   state: string;
   country: string;

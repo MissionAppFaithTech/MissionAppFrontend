@@ -58,7 +58,8 @@ export async function updateAboutAction(input: {
   lifeVerse?: string | null;
   faithCommunityId?: string | null;
   missionaryAgencyId?: string;
-  workAddress?: { zip: string; district: string; city: string; state: string; country: string };
+  workAddress?: { city: string; state: string; country: string };
+  encryptedEnvelope?: string;
 }): Promise<ActionResult<MissionaryProfilePayload>> {
   const parsed = parseInput(updateAboutInputSchema, input, 'Dados do Sobre inválidos');
   if (!parsed.ok) return parsed;
