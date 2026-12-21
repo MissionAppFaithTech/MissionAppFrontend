@@ -200,7 +200,7 @@ A API é o [MissionApp Backend](https://github.com/MissionAppFaithTech/MissionAp
 ## ✔️ Pré-requisitos
 
 - **Node.js** — versão pinada em [`.node-version`](./.node-version) (`26.13.0`, alinhada ao backend).
-- **pnpm** — versão fixada em `packageManager` no `package.json` (`12.16.1`; lockfile oficial: `pnpm-lock.yaml`) — mesma família do [MissionApp Backend](https://github.com/MissionAppFaithTech/MissionAppBackend)
+- **pnpm** — versão fixada em `packageManager` no `package.json` (lockfile oficial: `pnpm-lock.yaml`) — mesma família do [MissionApp Backend](https://github.com/MissionAppFaithTech/MissionAppBackend)
 
 > Use **somente pnpm** (via Corepack). Não rode `npm install` / `yarn` neste repositório.
 
