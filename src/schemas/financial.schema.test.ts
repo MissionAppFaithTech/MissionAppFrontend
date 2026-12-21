@@ -29,30 +29,74 @@ describe('financialSettingsSchema', () => {
     expect(financialSettingsSchema.safeParse(disabled).success).toBe(true);
   });
 
-  it('asks for the Pix key once Pix is on', () => {
+  it('validates Pix keys strictly by type (including CPF/CNPJ módulo 11)', () => {
     expect(issuesOf({ ...disabled, pixEnabled: true, pixKey: '   ' })).toEqual({
       pixKey: 'Informe a chave Pix quando o método Pix estiver ativado.',
     });
     expect(issuesOf({ ...disabled, pixEnabled: true, pixKey: 'ana@missao.org' })).toEqual({});
+    expect(
+      issuesOf({ ...disabled, pixEnabled: true, pixKeyType: 'cpf', pixKey: '111.111.111-11' })
+    ).toHaveProperty('pixKey');
+    expect(
+      issuesOf({ ...disabled, pixEnabled: true, pixKeyType: 'cpf', pixKey: '123.456.789-09' })
+    ).toEqual({});
+    expect(
+      issuesOf({
+        ...disabled,
+        pixEnabled: true,
+        pixKeyType: 'cnpj',
+        pixKey: '12.345.678/0001-95',
+      })
+    ).toEqual({});
+    expect(
+      issuesOf({ ...disabled, pixEnabled: true, pixKeyType: 'phone', pixKey: '11999999999' })
+    ).toHaveProperty('pixKey');
+    expect(
+      issuesOf({
+        ...disabled,
+        pixEnabled: true,
+        pixKeyType: 'phone',
+        pixKey: '+55 (11) 99999-9999',
+      })
+    ).toEqual({});
   });
 
-  it('asks for every bank detail once the bank transfer is on', () => {
-    expect(issuesOf({ ...disabled, bankEnabled: true })).toEqual({
-      bankName: 'Informe o nome da instituição bancária.',
-      agency: 'Informe a agência bancária.',
-      account: 'Informe o número da conta com dígito.',
-      holderName: 'Informe o nome do titular da conta.',
-      holderDocument: 'Informe o CPF ou CNPJ do titular da conta.',
-    });
-  });
+  it('requires every bank detail including 3-digit bankNumber and valid CPF/CNPJ', () => {
+    const missing = issuesOf({ ...disabled, bankEnabled: true });
+    expect(Object.keys(missing).sort()).toEqual([
+      'account',
+      'agency',
+      'bankName',
+      'bankNumber',
+      'holderDocument',
+      'holderName',
+    ]);
 
-  it('accepts a complete bank account', () => {
     expect(
       issuesOf({
         ...disabled,
         bankEnabled: true,
         bankName: 'Banco do Brasil',
+        bankNumber: '01',
         agency: '1234',
+        account: '56789-0',
+        holderName: 'Ana Souza',
+        holderDocument: '12345678900',
+      })
+    ).toEqual({
+      bankNumber: 'O código do banco deve ter exatamente 3 dígitos (COMPE).',
+      holderDocument: 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.',
+    });
+  });
+
+  it('accepts a complete valid bank account', () => {
+    expect(
+      issuesOf({
+        ...disabled,
+        bankEnabled: true,
+        bankName: 'Banco do Brasil',
+        bankNumber: '001',
+        agency: '1234-5',
         account: '56789-0',
         holderName: 'Ana Souza',
         holderDocument: '123.456.789-09',

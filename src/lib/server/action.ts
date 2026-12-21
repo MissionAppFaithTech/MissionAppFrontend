@@ -31,15 +31,17 @@ type Parsed<T> = { ok: true; data: T } | ActionFailure;
 export function parseInput<S extends z.ZodType>(
   schema: S,
   input: unknown,
-  invalidMessage: string
+  invalidMessage: string,
+  options?: { preserveNestedPaths?: boolean }
 ): Parsed<z.output<S>> {
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, data: parsed.data };
 
   const fieldErrors: Record<string, string> = {};
   for (const issue of parsed.error.issues) {
-    const field = issue.path[0];
-    if (typeof field === 'string' && !fieldErrors[field]) fieldErrors[field] = issue.message;
+    const field = options?.preserveNestedPaths ? issue.path.map(String).join('.') : issue.path[0];
+    if (typeof field === 'string' && field && !fieldErrors[field])
+      fieldErrors[field] = issue.message;
   }
   return { ok: false, status: 422, message: invalidMessage, fieldErrors };
 }

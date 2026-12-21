@@ -30,9 +30,10 @@ import {
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
-const user = { id: 'usr-1', fullName: 'Ana', email: 'ana@example.com', role: 'MISSIONARY' };
+const user = { id: 'usr-1', fullName: 'Ana', email: null, role: 'MISSIONARY' };
 const KNOWN_DEVICE_ID = '0b8e5d4c-3a2f-4e1d-8c7b-6a5f4e3d2c1b';
 const SESSION_ID = '019a1b2c-3d4e-7f50-8a6b-7c8d9e0f1a2b';
+const SEALED_ENVELOPE = 'jwe.sealed.envelope.payload.0123456789abcdef';
 
 beforeEach(() => {
   clearRefreshCache();
@@ -40,7 +41,7 @@ beforeEach(() => {
 });
 
 describe('loginAction', () => {
-  it('logs in, stores the tokens in httpOnly cookies and returns only the user', async () => {
+  it('logs in via opaque envelope, stores tokens in httpOnly cookies and returns only the user', async () => {
     setSession();
     mockBackend({
       'POST /auth/login': () => ({
@@ -48,14 +49,14 @@ describe('loginAction', () => {
       }),
     });
 
-    const result = await loginAction({ login: 'ana@example.com', password: 'Secret123!' });
+    const result = await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
     expect(result).toEqual({ ok: true, data: { user } });
     const deviceId = cookieValue(DEVICE_COOKIE);
     expect(deviceId).toMatch(/^[\w-]{16,128}$/);
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/login', {
       method: 'POST',
-      body: { login: 'ana@example.com', password: 'Secret123!' },
+      body: { encryptedEnvelope: SEALED_ENVELOPE },
       headers: { 'x-device-id': deviceId, 'x-device-kind': 'unknown' },
     });
     expect(cookieValue(AUTH_COOKIE.accessToken)).toBe('acc');
@@ -78,7 +79,7 @@ describe('loginAction', () => {
       'POST /auth/login': () => ({ data: { user, accessToken: 'acc', refreshToken: 'ref' } }),
     });
 
-    await loginAction({ login: 'ana@example.com', password: 'Secret123!' });
+    await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
     expect(backendMock.backendFetch).toHaveBeenCalledWith(
       '/auth/login',
@@ -100,14 +101,17 @@ describe('loginAction', () => {
       'POST /auth/login': () => ({ data: { user, accessToken: 'acc', refreshToken: 'ref' } }),
     });
 
-    await loginAction({ login: 'ana@example.com', password: 'Secret123!' });
+    await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
     expect(cookieValue(DEVICE_COOKIE)).not.toBe('curto');
     expect(cookieValue(DEVICE_COOKIE)).toMatch(/^[\w-]{16,128}$/);
   });
 
-  it('rejects an invalid e-mail without calling the backend', async () => {
-    const result = await loginAction({ login: 'not-an-email', password: 'x' });
+  it('rejects plaintext login/password without calling the backend (Zero-Trust BFF)', async () => {
+    const result = await loginAction({
+      login: 'ana@example.com',
+      password: 'Secret123!',
+    } as unknown as Parameters<typeof loginAction>[0]);
 
     expect(result).toMatchObject({ ok: false, status: 422, message: 'Dados de login inválidos' });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
@@ -124,7 +128,7 @@ describe('loginAction', () => {
       },
     });
 
-    const result = await loginAction({ login: 'ana@example.com', password: 'errada' });
+    const result = await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
     expect(result).toMatchObject({ ok: false, status: 400, code: 'E_INVALID_CREDENTIALS' });
     expect(result.ok === false && result.message).not.toBe('Invalid user credentials');
@@ -135,9 +139,7 @@ describe('loginAction', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     backendMock.backendFetch.mockRejectedValue(new TypeError('fetch failed'));
 
-    await expect(
-      loginAction({ login: 'ana@example.com', password: 'Secret123!' })
-    ).resolves.toEqual({
+    await expect(loginAction({ encryptedEnvelope: SEALED_ENVELOPE })).resolves.toEqual({
       ok: false,
       status: 502,
       message: 'Não foi possível conectar ao servidor de autenticação',
@@ -208,10 +210,12 @@ describe('requestPasswordResetAction', () => {
   const SENT =
     'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.';
 
-  it('asks the backend and returns its message', async () => {
+  it('forwards the opaque envelope and returns the backend message', async () => {
     mockBackend({ 'POST /auth/forgot-password': () => ({ message: 'Enviado.' }) });
 
-    await expect(requestPasswordResetAction({ login: 'ana@example.com' })).resolves.toEqual({
+    await expect(
+      requestPasswordResetAction({ encryptedEnvelope: SEALED_ENVELOPE })
+    ).resolves.toEqual({
       ok: true,
       data: { message: 'Enviado.' },
     });
@@ -220,7 +224,9 @@ describe('requestPasswordResetAction', () => {
   it('uses the generic message when the backend answers without a body', async () => {
     mockBackend({ 'POST /auth/forgot-password': () => null });
 
-    await expect(requestPasswordResetAction({ login: 'ana@example.com' })).resolves.toEqual({
+    await expect(
+      requestPasswordResetAction({ encryptedEnvelope: SEALED_ENVELOPE })
+    ).resolves.toEqual({
       ok: true,
       data: { message: SENT },
     });
@@ -230,7 +236,9 @@ describe('requestPasswordResetAction', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     backendMock.backendFetch.mockRejectedValue(new TypeError('fetch failed'));
 
-    await expect(requestPasswordResetAction({ login: 'ana@example.com' })).resolves.toEqual({
+    await expect(
+      requestPasswordResetAction({ encryptedEnvelope: SEALED_ENVELOPE })
+    ).resolves.toEqual({
       ok: true,
       data: { message: SENT },
     });
@@ -244,25 +252,32 @@ describe('requestPasswordResetAction', () => {
       },
     });
 
-    await expect(requestPasswordResetAction({ login: 'ana@example.com' })).resolves.toMatchObject({
+    await expect(
+      requestPasswordResetAction({ encryptedEnvelope: SEALED_ENVELOPE })
+    ).resolves.toMatchObject({
       ok: false,
       status: 429,
     });
   });
 
-  it('rejects an invalid e-mail', async () => {
-    await expect(requestPasswordResetAction({ login: 'x' })).resolves.toMatchObject({
+  it('rejects plaintext login or invalid envelope', async () => {
+    await expect(
+      requestPasswordResetAction({ login: 'ana@example.com' } as unknown as Parameters<
+        typeof requestPasswordResetAction
+      >[0])
+    ).resolves.toMatchObject({
       ok: false,
       status: 422,
       message: 'Informe um e-mail válido',
     });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 });
 
 describe('resetPasswordAction', () => {
-  const input = { token: 'tok', password: 'NovaSenha1!', passwordConfirmation: 'NovaSenha1!' };
+  const input = { encryptedEnvelope: SEALED_ENVELOPE };
 
-  it('sends the backend field names and returns its message', async () => {
+  it('forwards the opaque envelope and returns the backend message', async () => {
     mockBackend({ 'PATCH /auth/reset-password': () => ({ message: 'Pronto.' }) });
 
     await expect(resetPasswordAction(input)).resolves.toEqual({
@@ -271,17 +286,21 @@ describe('resetPasswordAction', () => {
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/reset-password', {
       method: 'PATCH',
-      body: { token: 'tok', newPassword: 'NovaSenha1!', newPasswordConfirmation: 'NovaSenha1!' },
+      body: input,
     });
   });
 
-  it('checks the confirmation before calling the backend', async () => {
-    const result = await resetPasswordAction({ ...input, passwordConfirmation: 'Outra1!aa' });
+  it('rejects plaintext token and password at the BFF boundary', async () => {
+    const result = await resetPasswordAction({
+      token: 'tok',
+      password: 'NovaSenha1!',
+      passwordConfirmation: 'NovaSenha1!',
+    } as unknown as Parameters<typeof resetPasswordAction>[0]);
 
     expect(result).toMatchObject({
       ok: false,
       status: 422,
-      fieldErrors: { passwordConfirmation: 'As senhas não coincidem' },
+      message: 'Dados inválidos para redefinição de senha',
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });

@@ -28,6 +28,8 @@ vi.mock('next/headers', async () => (await import('@/test/actionHarness')).heade
 vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
+const SEALED_ENVELOPE = 'jwe.sealed.envelope.payload.0123456789abcdef';
+
 beforeEach(() => {
   clearRefreshCache();
   resetActionHarness();
@@ -37,15 +39,12 @@ describe('registerAccountAction', () => {
   const input = {
     fullName: 'Ana Souza',
     username: 'ana_souza',
-    phoneNumber: '+5521987654321',
     gender: 'FEMALE' as const,
-    email: 'ana@example.com',
-    password: 'Secret123!',
-    passwordConfirmation: 'Secret123!',
+    encryptedEnvelope: SEALED_ENVELOPE,
   };
-  const user = { id: 'usr-9', fullName: 'Ana Souza', email: 'ana@example.com', role: 'SUPPORTER' };
+  const user = { id: 'usr-9', fullName: 'Ana Souza', email: null, role: 'SUPPORTER' };
 
-  it('creates the account and logs the user in', async () => {
+  it('creates the account with sealed PII and logs the user in', async () => {
     mockBackend({
       'POST /accounts': () => ({ data: { user, accessToken: 'acc', refreshToken: 'ref' } }),
     });
@@ -68,13 +67,34 @@ describe('registerAccountAction', () => {
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
-  it('rejects mismatched passwords with a clear message', async () => {
-    await expect(
-      registerAccountAction({ ...input, passwordConfirmation: 'Outra123!' })
-    ).resolves.toEqual({ ok: false, status: 422, message: 'As senhas não coincidem' });
+  it('rejects plaintext confidential fields at the Zero-Trust BFF boundary', async () => {
+    const leakyInput = {
+      ...input,
+      email: 'ana@example.com',
+      phoneNumber: '+5521987654321',
+      password: 'Secret123!',
+    } as unknown as Parameters<typeof registerAccountAction>[0];
+
+    await expect(registerAccountAction(leakyInput)).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Dados de cadastro inválidos',
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
-  it('maps a taken e-mail and sets no cookie', async () => {
+  it('rejects a missing or malformed encryptedEnvelope', async () => {
+    await expect(
+      registerAccountAction({ ...input, encryptedEnvelope: 'short' })
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Dados de cadastro inválidos',
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
+  it('maps a taken e-mail from the backend and sets no cookie', async () => {
     mockBackend({
       'POST /accounts': () => {
         throw backendError(422, {
@@ -99,19 +119,14 @@ describe('registerMissionaryAction', () => {
   const input = {
     fullName: 'João Missionário',
     username: 'joao_missao',
-    phoneNumber: '+5511999999999',
     gender: 'MALE' as const,
-    email: 'joao@example.com',
-    password: 'Secret123!',
-    passwordConfirmation: 'Secret123!',
-    birthDate: '1990-12-25',
     identityType: 'CPF' as const,
-    identityDocument: '52998224725',
     aboutMe: 'Evangelismo no interior',
     missionaryAgencyId: AGENCY_ID,
     faithCommunityId: COMMUNITY_ID,
+    encryptedEnvelope: SEALED_ENVELOPE,
   };
-  const user = { id: 'usr-7', fullName: 'João', email: 'joao@example.com', role: 'MISSIONARY' };
+  const user = { id: 'usr-7', fullName: 'João', email: null, role: 'MISSIONARY' };
   const profile = {
     missionary: { id: 'mis-7', missionaryAgencyId: AGENCY_ID },
     workAddress: null,
@@ -119,7 +134,7 @@ describe('registerMissionaryAction', () => {
     faithCommunity: { id: COMMUNITY_ID, name: 'Igreja Batista Central' },
   };
 
-  it('signs up in one request and keeps the MISSIONARY session it returns', async () => {
+  it('signs up in one request with sealed PII and keeps the MISSIONARY session it returns', async () => {
     mockBackend({
       'POST /accounts/missionaries': () => ({
         data: { user, ...profile, accessToken: 'acc-m', refreshToken: 'ref-m' },
@@ -160,6 +175,7 @@ describe('registerMissionaryAction', () => {
     expect(backendMock.backendFetch.mock.calls[0][1].body).toMatchObject({
       missionaryAgency: { name: 'Nova Agência', city: 'Recife' },
       faithCommunity: { name: 'Nova Igreja', pastorName: 'Pr. Ana', pastorPhone: '+5521912345678' },
+      encryptedEnvelope: SEALED_ENVELOPE,
     });
     expect(cacheMock.updateTag.mock.calls).toEqual([
       ['catalog:missionaryAgencies'],
@@ -179,8 +195,6 @@ describe('registerMissionaryAction', () => {
       { faithCommunity: { name: 'Outra' } },
       'faithCommunityId',
     ],
-    ['a document without its type', { identityType: undefined }, 'identityDocument'],
-    ['a birth date outside YYYY-MM-DD', { birthDate: '25/12/1990' }, 'birthDate'],
     [
       'a pastor phone without the name',
       {
@@ -201,10 +215,20 @@ describe('registerMissionaryAction', () => {
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
-  it('rejects mismatched passwords', async () => {
-    await expect(
-      registerMissionaryAction({ ...input, passwordConfirmation: 'Outra123!' })
-    ).resolves.toEqual({ ok: false, status: 422, message: 'As senhas não coincidem' });
+  it('rejects plaintext birthDate, identityDocument or email at the BFF boundary', async () => {
+    const leakyInput = {
+      ...input,
+      email: 'joao@example.com',
+      birthDate: '1990-12-25',
+      identityDocument: '52998224725',
+    } as unknown as Parameters<typeof registerMissionaryAction>[0];
+
+    await expect(registerMissionaryAction(leakyInput)).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Dados de cadastro inválidos',
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
   it('maps the field errors of the transaction and sets no cookie', async () => {
@@ -250,22 +274,21 @@ describe('registerMissionaryAction', () => {
 
 describe('changeEmailAction', () => {
   const input = {
-    email: 'novo@example.com',
-    currentPassword: 'Senha123!',
+    encryptedEnvelope: SEALED_ENVELOPE,
   };
 
-  it('updates the email, expires the public profile and refreshes the page', async () => {
+  it('forwards the opaque envelope, expires the public profile and refreshes the page', async () => {
     mockBackend({
       'PATCH /account/email': () => ({
         data: {
-          user: { id: 'usr-1', fullName: 'Ana', username: 'ana', email: 'novo@example.com' },
+          user: { id: 'usr-1', fullName: 'Ana', username: 'ana', email: null },
         },
       }),
     });
 
     await expect(changeEmailAction(input)).resolves.toEqual({
       ok: true,
-      data: { user: { id: 'usr-1', fullName: 'Ana', username: 'ana', email: 'novo@example.com' } },
+      data: { user: { id: 'usr-1', fullName: 'Ana', username: 'ana', email: null } },
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/account/email', {
       method: 'PATCH',
@@ -276,16 +299,23 @@ describe('changeEmailAction', () => {
     expect(cacheMock.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('validates the email format and current password on the server', async () => {
-    const result = await changeEmailAction({ email: 'invalido', currentPassword: '' });
+  it('rejects plaintext email/currentPassword or malformed envelope on the server', async () => {
+    const plaintextResult = await changeEmailAction({
+      email: 'novo@example.com',
+      currentPassword: 'Senha123!',
+    } as unknown as Parameters<typeof changeEmailAction>[0]);
 
-    expect(result).toMatchObject({
+    expect(plaintextResult).toMatchObject({
       ok: false,
       status: 422,
-      fieldErrors: {
-        email: 'Informe um endereço de e-mail válido.',
-        currentPassword: 'A senha atual é obrigatória para confirmar a alteração.',
-      },
+      message: 'Envelope de e-mail inválido',
+    });
+
+    const shortResult = await changeEmailAction({ encryptedEnvelope: 'curto' });
+    expect(shortResult).toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Envelope de e-mail inválido',
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
@@ -313,12 +343,10 @@ describe('changeEmailAction', () => {
 
 describe('changePasswordAction', () => {
   const input = {
-    currentPassword: 'Velha123!',
-    newPassword: 'Nova1234!',
-    newPasswordConfirmation: 'Nova1234!',
+    encryptedEnvelope: SEALED_ENVELOPE,
   };
 
-  it('changes the password and clears the cookies, since every session ends', async () => {
+  it('changes the password via opaque envelope and clears the cookies, since every session ends', async () => {
     mockBackend({ 'PATCH /account/password': () => null });
 
     await expect(changePasswordAction(input)).resolves.toEqual({
@@ -344,32 +372,17 @@ describe('changePasswordAction', () => {
     expect(cookieValue(AUTH_COOKIE.refreshToken)).toBeUndefined();
   });
 
-  it('validates the new password and its confirmation', async () => {
+  it('rejects plaintext passwords at the BFF boundary', async () => {
     const result = await changePasswordAction({
-      ...input,
-      newPassword: 'curta',
-      newPasswordConfirmation: 'outra',
-    });
+      currentPassword: 'Velha123!',
+      newPassword: 'Nova1234!',
+      newPasswordConfirmation: 'Nova1234!',
+    } as unknown as Parameters<typeof changePasswordAction>[0]);
 
     expect(result).toMatchObject({
       ok: false,
       status: 422,
-      fieldErrors: {
-        newPassword:
-          'Senha fraca: inclua pelo menos 8 caracteres, uma letra maiúscula, um número, um caractere especial (!@#$…)',
-        newPasswordConfirmation: 'As senhas não coincidem.',
-      },
-    });
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
-  });
-
-  it('refuses a weak new password the backend would accept', async () => {
-    const weak = { ...input, newPassword: 'semnumero', newPasswordConfirmation: 'semnumero' };
-
-    await expect(changePasswordAction(weak)).resolves.toMatchObject({
-      ok: false,
-      status: 422,
-      fieldErrors: { newPassword: expect.stringMatching(/^Senha fraca/) },
+      message: 'Dados de senha inválidos',
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
@@ -396,18 +409,18 @@ describe('changePasswordAction', () => {
 describe('closeAccountAction', () => {
   const profile = () => ({ data: { user: { username: 'ana' } } });
 
-  it('deactivates a missionary account, ends the session and expires the public profile', async () => {
+  it('deactivates a missionary account with sealed password, ends the session and expires the public profile', async () => {
     mockBackend({
       'GET /account/profile': profile,
       'DELETE /account': () => ({ data: { closure: 'DEACTIVATED' } }),
     });
 
     await expect(
-      closeAccountAction({ role: 'missionary', currentPassword: 'Senha123!' })
+      closeAccountAction({ role: 'missionary', encryptedEnvelope: SEALED_ENVELOPE })
     ).resolves.toEqual({ ok: true, data: { closure: 'DEACTIVATED' } });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/account', {
       method: 'DELETE',
-      body: { currentPassword: 'Senha123!' },
+      body: { encryptedEnvelope: SEALED_ENVELOPE },
       accessToken: ACCESS,
     });
     expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:ana');
@@ -421,35 +434,43 @@ describe('closeAccountAction', () => {
     });
 
     await expect(
-      closeAccountAction({ role: 'supporter', currentPassword: 'Senha123!', confirmation: 'sim' })
+      closeAccountAction({
+        role: 'supporter',
+        encryptedEnvelope: SEALED_ENVELOPE,
+        confirmation: 'sim',
+      })
     ).resolves.toMatchObject({
       ok: false,
       status: 422,
-      fieldErrors: { confirmation: 'Digite EXCLUIR para confirmar.' },
+      fieldErrors: { confirmation: 'Digite EXCLUIR para confirmar a exclusão permanente.' },
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
 
     await expect(
       closeAccountAction({
         role: 'supporter',
-        currentPassword: 'Senha123!',
+        encryptedEnvelope: SEALED_ENVELOPE,
         confirmation: 'EXCLUIR',
       })
     ).resolves.toEqual({ ok: true, data: { closure: 'DELETED' } });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/account', {
       method: 'DELETE',
-      body: { currentPassword: 'Senha123!' },
+      body: { encryptedEnvelope: SEALED_ENVELOPE },
       accessToken: ACCESS,
     });
   });
 
-  it('asks for the current password without calling the backend', async () => {
+  it('rejects plaintext currentPassword without calling the backend', async () => {
     await expect(
-      closeAccountAction({ role: 'missionary', currentPassword: '' })
+      closeAccountAction({
+        role: 'missionary',
+        currentPassword: 'Senha123!',
+        encryptedEnvelope: SEALED_ENVELOPE,
+      } as unknown as Parameters<typeof closeAccountAction>[0])
     ).resolves.toMatchObject({
       ok: false,
       status: 422,
-      fieldErrors: { currentPassword: 'Informe a senha atual para confirmar.' },
+      message: 'Confirme o encerramento da conta',
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
@@ -469,7 +490,7 @@ describe('closeAccountAction', () => {
     });
 
     await expect(
-      closeAccountAction({ role: 'missionary', currentPassword: 'errada' })
+      closeAccountAction({ role: 'missionary', encryptedEnvelope: SEALED_ENVELOPE })
     ).resolves.toMatchObject({
       ok: false,
       status: 422,

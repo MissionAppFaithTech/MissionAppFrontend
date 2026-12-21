@@ -6,8 +6,10 @@ export type BackendUser = {
   id: string;
   fullName: string;
   username: string;
-  email: string;
-  phoneNumber: string;
+  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0045). */
+  email: string | null;
+  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0045). */
+  phoneNumber: string | null;
   biography: string | null;
   profilePictureId: string | null;
   /** Public photo URL; `null` without a photo or while the upload is processed. */
@@ -42,8 +44,8 @@ export type BackendMissionary = {
 export type BackendWorkAddress = {
   id?: string;
   missionaryId?: string;
-  zip: string;
-  district: string;
+  zip: string | null;
+  district: string | null;
   city: string;
   state: string;
   country: string;
@@ -149,6 +151,58 @@ export type SessionInfo = {
   authenticated: true;
   userId: string | null;
   role: BackendRole | null;
+};
+
+export type BackendPixKeyType = 'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'RANDOM';
+export type BackendBankAccountType = 'CHECKING' | 'SAVINGS' | 'PAYMENT';
+export type BackendDonationMethodStatus = 'ACTIVE' | 'PENDING';
+
+/** `GET / PATCH /api/v1/missionaries/donation-settings` (missionary / admin). */
+export type BackendDonationSettings = {
+  missionaryId: string;
+  donationMessage: string | null;
+  pix: {
+    status: BackendDonationMethodStatus;
+    keyType: BackendPixKeyType | null;
+    key: string | null;
+  };
+  bankTransfer: {
+    status: BackendDonationMethodStatus;
+    bankName: string | null;
+    bankNumber: string | null;
+    agency: string | null;
+    accountNumber: string | null;
+    accountType: BackendBankAccountType | null;
+    holderName: string | null;
+    holderDocument: string | null;
+  };
+};
+
+/** `GET /api/v1/public/missionaries/:username/donation` (anonymous, CPF masked). */
+export type BackendPublicDonation = {
+  donationMessage: string | null;
+  pix: {
+    keyType: BackendPixKeyType;
+    key: string;
+  } | null;
+  bankTransfer: {
+    bankName: string;
+    bankNumber: string;
+    agency: string;
+    accountNumber: string;
+    accountType: BackendBankAccountType;
+    holderName: string;
+    holderDocument: string;
+  } | null;
+};
+
+/** `GET /api/v1/security/envelope-key` (ADR-0045). */
+export type BackendSecurityEnvelopeKey = {
+  kid: string;
+  alg: 'RSA-OAEP-256';
+  enc: 'A256GCM';
+  jwk: JsonWebKey;
+  spkiSha256: string;
 };
 
 /**

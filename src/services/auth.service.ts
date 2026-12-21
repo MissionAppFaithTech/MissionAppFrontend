@@ -16,6 +16,7 @@ import {
 } from '@/app/actions/auth';
 import { callAction } from '@/lib/api/callAction';
 import { bffRequest } from '@/lib/api/client';
+import { callSealedAction } from '@/lib/crypto/sealedClient';
 
 export { USE_AUTH_MOCKS, RESET_PASSWORD_TOKEN_TTL_MINUTES };
 
@@ -26,7 +27,14 @@ export type LoginPayload = {
 
 export async function login(data: LoginPayload): Promise<{ user: AuthUser }> {
   return callAction(() =>
-    loginAction({ login: data.login.trim().toLowerCase(), password: data.password })
+    callSealedAction({
+      purpose: 'auth.login',
+      confidential: {
+        login: data.login.trim().toLowerCase(),
+        password: data.password,
+      },
+      action: loginAction,
+    })
   );
 }
 
@@ -58,7 +66,13 @@ export async function requestPasswordReset(data: { login: string }): Promise<For
     };
   }
 
-  const { message } = await callAction(() => requestPasswordResetAction(data));
+  const { message } = await callAction(() =>
+    callSealedAction({
+      purpose: 'auth.forgot_password',
+      confidential: { login: data.login.trim().toLowerCase() },
+      action: requestPasswordResetAction,
+    })
+  );
   return { found: true, message };
 }
 
@@ -99,7 +113,17 @@ export async function resetPassword(data: {
     return { message: 'Senha redefinida com sucesso.' };
   }
 
-  return callAction(() => resetPasswordAction(data));
+  return callAction(() =>
+    callSealedAction({
+      purpose: 'auth.reset_password',
+      confidential: {
+        token: data.token,
+        newPassword: data.password,
+        newPasswordConfirmation: data.passwordConfirmation,
+      },
+      action: resetPasswordAction,
+    })
+  );
 }
 
 /** Ends every session, this one included: the caller sends the user to login. */

@@ -149,6 +149,32 @@ test.describe('Public missionary profile', () => {
 
     await expect(page).toHaveURL(/\/user\/samuel_missionary$/);
   });
+
+  test('an anonymous visitor opens the public DonationModal directly from the header "Ofertar" (RF 1.4 / RF 12.2)', async ({
+    page,
+  }) => {
+    await page.goto('/user/samuel_missionary');
+
+    await page
+      .getByRole('button', { name: /^Ofertar$/ })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: /ofertar na missão/i })).toBeVisible();
+    await expect(dialog.getByText('samuel@missao.org')).toBeVisible();
+
+    await dialog.getByRole('tab', { name: /transferência bancária/i }).click();
+    await expect(dialog.getByText('***.982.247-**')).toBeVisible();
+    await expect(dialog.getByText('529.982.247-25')).toHaveCount(0);
+
+    const axeResults = await new AxeBuilder({ page })
+      .include('[role="dialog"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeResults.violations).toEqual([]);
+  });
 });
 
 test.describe('Route access (deny by default)', () => {

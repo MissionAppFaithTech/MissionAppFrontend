@@ -19,6 +19,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import PillButton from '@/components/common/PillButton';
 import ThemeModeSwitch from '@/components/common/ThemeModeSwitch';
 import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
+import { useOwnerSensitivePii } from '@/hooks/useOwnerSensitivePii';
 import AccountClosureSection from '@/components/profile/settings/AccountClosureSection';
 import ActiveSessionsSection from '@/components/profile/settings/ActiveSessionsSection';
 import CatalogLinkSection from '@/components/profile/settings/CatalogLinkSection';
@@ -181,8 +182,11 @@ export default function AccountSettingsView({ role }: AccountSettingsViewProps) 
   const owner = useOwnerProfile();
   const notify = useFeedbackStore((s) => s.notify);
 
-  // The saved e-mail, until the server sends another one (refresh, another account).
-  const serverEmail = owner.contact?.accountEmail || undefined;
+  // Em Zero-Trust BFF, o SSR não recebe e-mail privado em claro: decifra apenas no browser.
+  const sensitivePii = useOwnerSensitivePii(
+    Boolean(owner.username && !owner.contact?.accountEmail)
+  );
+  const serverEmail = owner.contact?.accountEmail || sensitivePii.data?.email || undefined;
   const [savedEmail, setSavedEmail] = useState<{ from?: string; email?: string }>({});
   const currentEmail = savedEmail.from === serverEmail ? savedEmail.email : serverEmail;
 

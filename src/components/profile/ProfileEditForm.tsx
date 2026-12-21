@@ -30,6 +30,7 @@ import {
 import type { UpdateHeaderPayload, UpdatePublicContactsPayload } from '@/services/profile.service';
 import { saveProfileEdits } from '@/services/profileSave.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { useOwnerSensitivePii } from '@/hooks/useOwnerSensitivePii';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 import type { ProfileData } from '@/types/profile';
 
@@ -95,6 +96,9 @@ export function buildPayloads(
 export default function ProfileEditForm({ profile }: ProfileEditFormProps) {
   const router = useRouter();
   const notify = useFeedbackStore((s) => s.notify);
+  const sensitivePii = useOwnerSensitivePii(
+    Boolean(profile.username && (!profile.contact?.accountEmail || !profile.contact?.accountPhone))
+  );
   const [usernameStatus, setUsernameStatus] = useState<UsernameAvailabilityStatus>('idle');
   const [submitError, setSubmitError] = useState<string | null>(null);
   // Saved on its own, right away: not part of Salvar, Cancelar or Voltar.
@@ -320,8 +324,9 @@ export default function ProfileEditForm({ profile }: ProfileEditFormProps) {
                 visibilityToggles={false}
                 whatsappToggle
                 accountContact={{
-                  email: profile.contact?.accountEmail,
-                  phone: profile.contact?.accountPhone,
+                  email: profile.contact?.accountEmail || sensitivePii.data?.email || undefined,
+                  phone:
+                    profile.contact?.accountPhone || sensitivePii.data?.phoneNumber || undefined,
                 }}
               />
 

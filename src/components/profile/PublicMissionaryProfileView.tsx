@@ -138,7 +138,11 @@ export default function PublicMissionaryProfileView({
       {activeTab === 'sobre' && <MissionaryAboutSection data={profile.about} />}
 
       {activeTab === 'projetos' && (
-        <PublicImpactProject project={impactProject} missionaryName={profile.displayName} />
+        <PublicImpactProject
+          project={impactProject}
+          missionaryName={profile.displayName}
+          username={profile.username}
+        />
       )}
 
       {activeTab === 'postagens' && (

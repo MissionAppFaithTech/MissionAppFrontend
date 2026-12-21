@@ -10,8 +10,187 @@
  * Runs on its own port (3335 by default) so it never touches a real backend.
  */
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import {
+  constants,
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  privateDecrypt,
+  publicEncrypt,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto';
 import missionaryProfile from './missionary-profile.json' with { type: 'json' };
+
+const { publicKey: e2eRsaPublicKey, privateKey: e2eRsaPrivateKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+});
+const e2ePublicJwk = e2eRsaPublicKey.export({ format: 'jwk' });
+const e2ePublicSpkiSha256 = createHash('sha256')
+  .update(e2eRsaPublicKey.export({ type: 'spki', format: 'der' }))
+  .digest('hex');
+
+function deepMergePlain(base, incoming) {
+  const result = { ...base };
+  for (const [k, v] of Object.entries(incoming ?? {})) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    if (
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      result[k] &&
+      typeof result[k] === 'object' &&
+      !Array.isArray(result[k])
+    ) {
+      result[k] = deepMergePlain(result[k], v);
+    } else {
+      result[k] = v;
+    }
+  }
+  return result;
+}
+
+function sealForClientHeader(clientKeyHeader, data, purpose) {
+  const jwk = JSON.parse(Buffer.from(clientKeyHeader.trim(), 'base64url').toString('utf8'));
+  const pubKey = createPublicKey({ key: jwk, format: 'jwk' });
+  const cek = randomBytes(32);
+  const iv = randomBytes(12);
+  const encryptedKey = publicEncrypt(
+    { key: pubKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+    cek
+  );
+  const protectedHeader = Buffer.from(
+    JSON.stringify({ alg: 'RSA-OAEP-256', enc: 'A256GCM', typ: 'missionapp-pii+jwe' }),
+    'utf8'
+  ).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const plaintext = Buffer.from(
+    JSON.stringify({ purpose, iat: now, exp: now + 300, data }),
+    'utf8'
+  );
+  const cipher = createCipheriv('aes-256-gcm', cek, iv);
+  cipher.setAAD(Buffer.from(protectedHeader, 'utf8'));
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [
+    protectedHeader,
+    encryptedKey.toString('base64url'),
+    iv.toString('base64url'),
+    ciphertext.toString('base64url'),
+    tag.toString('base64url'),
+  ].join('.');
+}
+
+function unsealEnvelopeBody(body) {
+  if (!body || typeof body.encryptedEnvelope !== 'string') return body;
+  const parts = body.encryptedEnvelope.split('.');
+  if (parts.length !== 5) {
+    throw new Error('Malformed encryptedEnvelope');
+  }
+  const [encodedHeader, encodedKey, encodedIv, encodedCiphertext, encodedTag] = parts;
+  const cek = privateDecrypt(
+    {
+      key: e2eRsaPrivateKey,
+      padding: constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256',
+    },
+    Buffer.from(encodedKey, 'base64url')
+  );
+  const decipher = createDecipheriv('aes-256-gcm', cek, Buffer.from(encodedIv, 'base64url'));
+  decipher.setAAD(Buffer.from(encodedHeader, 'utf8'));
+  decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(encodedCiphertext, 'base64url')),
+    decipher.final(),
+  ]).toString('utf8');
+  const parsed = JSON.parse(plaintext);
+  const { encryptedEnvelope: _omitted, ...rest } = body;
+  return deepMergePlain(rest, parsed.data ?? {});
+}
+
+function redactUserForWeb(user) {
+  return { ...user, email: null, phoneNumber: null, birthDate: null };
+}
+
+function redactDonationForWeb(settings) {
+  return {
+    ...settings,
+    pix: { ...settings.pix, key: null },
+    bankTransfer: {
+      ...settings.bankTransfer,
+      agency: null,
+      accountNumber: null,
+      holderName: null,
+      holderDocument: null,
+    },
+  };
+}
+
+function maskDocument(raw) {
+  if (!raw) return '';
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.length === 11) {
+    return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
+  }
+  if (digits.length === 14) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+  }
+  return raw;
+}
+
+const donationSettingsByUser = new Map();
+function defaultDonationSettings() {
+  return {
+    donationMessage:
+      'Sua oferta voluntária sustenta nossa atuação missionária e projetos sociais. Que Deus abençoe sua generosidade!',
+    pix: {
+      status: 'ACTIVE',
+      keyType: 'EMAIL',
+      key: 'samuel@missao.org',
+    },
+    bankTransfer: {
+      status: 'ACTIVE',
+      bankName: 'Banco do Brasil',
+      bankNumber: '001',
+      agency: '1234-5',
+      accountNumber: '98765-4',
+      accountType: 'CHECKING',
+      holderName: 'Samuel Mendonça',
+      holderDocument: '529.982.247-25',
+    },
+  };
+}
+function donationSettingsOf(sub) {
+  if (!donationSettingsByUser.has(sub)) {
+    donationSettingsByUser.set(sub, structuredClone(defaultDonationSettings()));
+  }
+  return donationSettingsByUser.get(sub);
+}
+function publicDonationFor(settings) {
+  return {
+    donationMessage: settings.donationMessage,
+    pix:
+      settings.pix.status === 'ACTIVE' && settings.pix.keyType && settings.pix.key
+        ? { keyType: settings.pix.keyType, key: settings.pix.key }
+        : null,
+    bankTransfer:
+      settings.bankTransfer.status === 'ACTIVE' &&
+      settings.bankTransfer.bankName &&
+      settings.bankTransfer.accountNumber
+        ? {
+            bankName: settings.bankTransfer.bankName,
+            bankNumber: settings.bankTransfer.bankNumber,
+            agency: settings.bankTransfer.agency,
+            accountNumber: settings.bankTransfer.accountNumber,
+            accountType: settings.bankTransfer.accountType,
+            holderName: settings.bankTransfer.holderName,
+            holderDocument: maskDocument(settings.bankTransfer.holderDocument),
+          }
+        : null,
+  };
+}
 
 const port = Number(process.env.E2E_MOCK_API_PORT || 3335);
 
@@ -230,12 +409,25 @@ function emailTaken(response) {
 }
 
 async function signUp(request, response) {
-  const body = await readBody(request);
+  let body;
+  try {
+    body = unsealEnvelopeBody(await readBody(request));
+  } catch {
+    return send(response, 422, {
+      message: 'Envelope criptográfico inválido',
+      code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+    });
+  }
   if (body.email === TAKEN_EMAIL) return emailTaken(response);
   const sub = `e2e-signup-${body.username}`;
   return send(response, 200, {
     data: {
-      user: { ...profileOf(sub).user, id: sub, email: body.email, username: body.username },
+      user: redactUserForWeb({
+        ...profileOf(sub).user,
+        id: sub,
+        email: body.email,
+        username: body.username,
+      }),
       accessToken: accessTokenFor(sub),
       refreshToken: `refresh-${sub}`,
     },
@@ -374,7 +566,16 @@ const authenticated = (handler) => async (request, response) => {
 
 const routes = {
   'POST /api/v1/auth/login': async (request, response) => {
-    const { login, password } = await readBody(request);
+    let body;
+    try {
+      body = unsealEnvelopeBody(await readBody(request));
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
+    const { login, password } = body;
     const match = typeof login === 'string' ? LOGIN.email.exec(login) : null;
     if (!match || password !== LOGIN.password) {
       return send(response, 400, {
@@ -386,7 +587,7 @@ const routes = {
     const session = startSession(sub, request.headers);
     return send(response, 200, {
       data: {
-        user: { ...profileOf(sub).user, id: sub },
+        user: redactUserForWeb({ ...profileOf(sub).user, id: sub }),
         accessToken: accessTokenFor(sub, session.id),
         refreshToken: `refresh-${sub}`,
       },
@@ -397,7 +598,15 @@ const routes = {
   // address is always taken, so the wizard has a field the API rejects at the end.
   'POST /api/v1/accounts': signUp,
   'POST /api/v1/accounts/missionaries': async (request, response) => {
-    const body = await readBody(request);
+    let body;
+    try {
+      body = unsealEnvelopeBody(await readBody(request));
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     if (body.email === TAKEN_EMAIL) return emailTaken(response);
     if (body.identityType === 'CPF' && body.identityDocument === TAKEN_CPF) {
       return send(response, 422, {
@@ -423,8 +632,8 @@ const routes = {
     };
     return send(response, 200, {
       data: {
-        user: profile.user,
-        missionary: profile.missionary,
+        user: redactUserForWeb(profile.user),
+        missionary: { ...profile.missionary, identityDocument: null },
         workAddress: null,
         missionaryAgency: body.missionaryAgency
           ? { id: 'ma-e2e-new', name: body.missionaryAgency.name }
@@ -454,9 +663,133 @@ const routes = {
     sessions.set(sub, []);
     return send(response, 204);
   },
-  'GET /api/v1/account/profile': authenticated((profile, _body, response) =>
-    send(response, 200, { data: { ...profile, user: withPicture(profile.user) } })
-  ),
+  'GET /api/v1/security/envelope-key': (_request, response) =>
+    send(response, 200, {
+      data: {
+        envelopeKey: {
+          kid: 'e2e-rsa-v1',
+          alg: 'RSA-OAEP-256',
+          enc: 'A256GCM',
+          spkiSha256: e2ePublicSpkiSha256,
+          jwk: e2ePublicJwk,
+        },
+      },
+    }),
+  'GET /api/v1/missionaries/donation-settings': (request, response) => {
+    const sub = userOf(request);
+    if (!sub) return unauthorized(response);
+    response.setHeader('Cache-Control', 'no-store, private');
+    const settings = donationSettingsOf(sub);
+    const clientKey = request.headers['x-client-encryption-key'];
+    const data = { donationSettings: redactDonationForWeb(settings) };
+    if (typeof clientKey === 'string' && clientKey) {
+      data.encryptedPii = sealForClientHeader(
+        clientKey,
+        {
+          pixKey: settings.pix.key,
+          agency: settings.bankTransfer.agency,
+          accountNumber: settings.bankTransfer.accountNumber,
+          holderName: settings.bankTransfer.holderName,
+          holderDocument: settings.bankTransfer.holderDocument,
+        },
+        'missionary.donation_settings.read'
+      );
+    }
+    return send(response, 200, { data });
+  },
+  'PATCH /api/v1/missionaries/donation-settings': async (request, response) => {
+    const sub = userOf(request);
+    if (!sub) return unauthorized(response);
+    let body;
+    try {
+      body = unsealEnvelopeBody(await readBody(request));
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
+    const current = donationSettingsOf(sub);
+    const touchesMethods = body.pix !== undefined || body.bankTransfer !== undefined;
+    if (touchesMethods && body.currentPassword !== LOGIN.password) {
+      return send(response, 400, {
+        message: 'A senha atual está incorreta.',
+        code: 'E_INVALID_CREDENTIALS',
+        errors: [
+          {
+            field: 'currentPassword',
+            rule: 'current_password',
+            message: 'A senha atual está incorreta.',
+          },
+        ],
+      });
+    }
+    if (body.donationMessage !== undefined) {
+      current.donationMessage = body.donationMessage;
+    }
+    if (body.pix !== undefined) {
+      current.pix =
+        body.pix === null
+          ? { status: 'PENDING', keyType: null, key: null }
+          : { status: 'ACTIVE', keyType: body.pix.keyType, key: body.pix.key };
+    }
+    if (body.bankTransfer !== undefined) {
+      current.bankTransfer =
+        body.bankTransfer === null
+          ? {
+              status: 'PENDING',
+              bankName: null,
+              bankNumber: null,
+              agency: null,
+              accountNumber: null,
+              accountType: null,
+              holderName: null,
+              holderDocument: null,
+            }
+          : {
+              status: 'ACTIVE',
+              bankName: body.bankTransfer.bankName,
+              bankNumber: body.bankTransfer.bankNumber,
+              agency: body.bankTransfer.agency,
+              accountNumber: body.bankTransfer.accountNumber,
+              accountType: body.bankTransfer.accountType,
+              holderName: body.bankTransfer.holderName,
+              holderDocument: body.bankTransfer.holderDocument,
+            };
+    }
+    response.setHeader('Cache-Control', 'no-store, private');
+    return send(response, 200, { data: { donationSettings: redactDonationForWeb(current) } });
+  },
+  'GET /api/v1/account/profile': (request, response) => {
+    const sub = userOf(request);
+    if (!sub) return unauthorized(response);
+    const profile = profileOf(sub);
+    const clientKey = request.headers['x-client-encryption-key'];
+    const data = {
+      ...profile,
+      user: redactUserForWeb(withPicture(profile.user)),
+      missionary: profile.missionary ? { ...profile.missionary, identityDocument: null } : null,
+      workAddress: profile.workAddress
+        ? { ...profile.workAddress, zip: null, district: null }
+        : null,
+    };
+    if (typeof clientKey === 'string' && clientKey) {
+      data.encryptedPii = sealForClientHeader(
+        clientKey,
+        {
+          email: profile.user.email,
+          phoneNumber: profile.user.phoneNumber,
+          birthDate: profile.user.birthDate ?? null,
+          identityDocument: profile.missionary?.identityDocument ?? null,
+          zip: profile.workAddress?.zip ?? null,
+          district: profile.workAddress?.district ?? null,
+        },
+        'account.profile.read'
+      );
+    }
+    response.setHeader('Cache-Control', 'no-store, private');
+    return send(response, 200, { data });
+  },
   'PATCH /api/v1/account/profile': authenticated((profile, body, response) => {
     if (body.profilePictureId && !mediaAssets.has(body.profilePictureId)) {
       return send(response, 422, {
@@ -467,7 +800,16 @@ const routes = {
     Object.assign(profile.user, body);
     return send(response, 200, { data: { user: withPicture(profile.user) } });
   }),
-  'PATCH /api/v1/account/email': authenticated((profile, body, response) => {
+  'PATCH /api/v1/account/email': authenticated((profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     if (body.currentPassword !== LOGIN.password) {
       return send(response, 422, {
         message: 'Validation failure',
@@ -496,9 +838,18 @@ const routes = {
       });
     }
     profile.user.email = body.email;
-    return send(response, 200, { data: { user: withPicture(profile.user) } });
+    return send(response, 200, { data: { user: redactUserForWeb(withPicture(profile.user)) } });
   }),
-  'PATCH /api/v1/account/password': authenticated((_profile, body, response) => {
+  'PATCH /api/v1/account/password': authenticated((_profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     if (body.currentPassword !== LOGIN.password) {
       return send(response, 422, {
         message: 'Validation failure',
@@ -515,7 +866,16 @@ const routes = {
     return send(response, 200, { message: 'Password changed successfully' });
   }),
   // RF 15.5: a missionary is deactivated (soft delete), a supporter deleted.
-  'DELETE /api/v1/account': authenticated((profile, body, response) => {
+  'DELETE /api/v1/account': authenticated((profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     if (body.currentPassword !== LOGIN.password) {
       return send(response, 422, {
         message: 'Validation failure',
@@ -532,11 +892,31 @@ const routes = {
     const closure = profile.user.role === 'SUPPORTER' ? 'DELETED' : 'DEACTIVATED';
     return send(response, 200, { data: { closure } });
   }),
-  'POST /api/v1/auth/forgot-password': (_request, response) =>
-    send(response, 200, {
+  'POST /api/v1/auth/forgot-password': async (request, response) => {
+    try {
+      unsealEnvelopeBody(await readBody(request));
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
+    return send(response, 200, {
       message:
         'Se o email informado estiver cadastrado, você receberá instruções de redefinição de senha.',
-    }),
+    });
+  },
+  'PATCH /api/v1/auth/reset-password': async (request, response) => {
+    try {
+      unsealEnvelopeBody(await readBody(request));
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
+    return send(response, 200, { message: 'Senha redefinida com sucesso.' });
+  },
   'POST /api/v1/media-assets/uploads': authenticated((profile, body, response) => {
     if (
       body.purpose === 'POST_IMAGE' &&
@@ -573,7 +953,16 @@ const routes = {
     Object.assign(profile.missionary, body);
     return send(response, 200, { data: { missionary: profile.missionary } });
   }),
-  'PATCH /api/v1/missionaries/about': authenticated((profile, body, response) => {
+  'PATCH /api/v1/missionaries/about': authenticated((profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     const { workAddress, ...about } = body;
     Object.assign(profile.missionary, about);
     if (workAddress) profile.workAddress = { ...workAddress };
@@ -596,14 +985,25 @@ const routes = {
     }
     return send(response, 200, {
       data: {
-        missionary: profile.missionary,
-        workAddress: profile.workAddress,
+        missionary: { ...profile.missionary, identityDocument: null },
+        workAddress: profile.workAddress
+          ? { ...profile.workAddress, zip: null, district: null }
+          : null,
         missionaryAgency: profile.missionaryAgency,
         faithCommunity: profile.faithCommunity,
       },
     });
   }),
-  'PATCH /api/v1/missionaries/work-address': authenticated((profile, body, response) => {
+  'PATCH /api/v1/missionaries/work-address': authenticated((profile, rawBody, response) => {
+    let body;
+    try {
+      body = unsealEnvelopeBody(rawBody);
+    } catch {
+      return send(response, 422, {
+        message: 'Envelope criptográfico inválido',
+        code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+      });
+    }
     profile.workAddress = { ...body };
     return send(response, 200, { data: { workAddress: profile.workAddress } });
   }),
@@ -878,6 +1278,7 @@ async function postTestControl(request, response, sub) {
 }
 
 const PUBLIC_PROFILE = /^\/api\/v1\/public\/missionaries\/([^/]+)$/;
+const PUBLIC_DONATION = /^\/api\/v1\/public\/missionaries\/([^/]+)\/donation$/;
 
 /** The fixture missionary's impact project, as the public listing returns it. */
 const PUBLIC_IMPACT_PROJECT = {
@@ -1004,6 +1405,20 @@ const server = createServer((request, response) => {
       send(response, 500, { message: 'Post mock failure' });
     });
   if (path === '/health') return send(response, 200, { ok: true });
+
+  const publicDonationMatch = request.method === 'GET' && PUBLIC_DONATION.exec(path);
+  if (publicDonationMatch) {
+    response.setHeader('Cache-Control', 'no-store, private');
+    return decodeURIComponent(publicDonationMatch[1]).toLowerCase() ===
+      missionaryProfile.user.username.toLowerCase()
+      ? send(response, 200, {
+          data: { donation: publicDonationFor(defaultDonationSettings()) },
+        })
+      : send(response, 404, {
+          message: 'Missionary profile not found',
+          code: 'E_MISSIONARY_PROFILE_NOT_FOUND',
+        });
+  }
 
   const publicMatch = request.method === 'GET' && PUBLIC_PROFILE.exec(path);
   if (publicMatch) {

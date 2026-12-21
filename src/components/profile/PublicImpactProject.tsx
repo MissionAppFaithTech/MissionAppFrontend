@@ -9,7 +9,9 @@ type PublicImpactProjectProps = {
   /** The missionary's project from the API; `null` when there is none to show. */
   project: ImpactProjectData | null;
   missionaryName: string;
-  /** Pix and bank details for "Ofertar"; not wired to the API yet. */
+  /** Handle of the missionary so "Ofertar" loads real public donation details. */
+  username?: string;
+  /** Pix and bank details for "Ofertar"; overrides API lookup when provided. */
   financialConfig?: FinancialConfigData;
 };
 
@@ -21,6 +23,7 @@ type PublicImpactProjectProps = {
 export default function PublicImpactProject({
   project,
   missionaryName,
+  username,
   financialConfig,
 }: PublicImpactProjectProps) {
   if (!project) {
@@ -39,6 +42,7 @@ export default function PublicImpactProject({
       project={project}
       isOwnProfile={false}
       missionaryName={missionaryName}
+      missionaryUsername={username}
       financialConfig={financialConfig}
     />
   );

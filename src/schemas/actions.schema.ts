@@ -5,6 +5,11 @@ import { BIO_MAX_LENGTH } from '@/schemas/profile.schema';
 /**
  * Input of the Server Actions (ADR-0006). They are public POST endpoints, so
  * every input is validated on the server too, with the backend's limits.
+ *
+ * Confidential fields (email, phoneNumber, password, identityDocument,
+ * birthDate, workAddress.zip, workAddress.district) are NEVER accepted in
+ * plaintext at the BFF boundary — they arrive sealed inside `encryptedEnvelope`
+ * (backend ADR-0045).
  */
 
 // Messages reach the UI as `fieldErrors`: keep them in Portuguese.
@@ -18,43 +23,29 @@ const username = z
   .max(32)
   .regex(/^[a-z0-9_]+$/);
 
-export const loginInputSchema = z.object({
-  login: z.email(),
-  password: z.string().min(1).max(128),
+const encryptedEnvelope = z.string().min(20, 'Envelope criptografado inválido.');
+
+export const sealedEnvelopeInputSchema = z.strictObject({
+  encryptedEnvelope,
 });
+
+export const loginInputSchema = sealedEnvelopeInputSchema;
 
 /** Session family id from `GET /auth/sessions` (UUID v7). */
 export const sessionIdSchema = z.uuid();
 
-export const forgotPasswordInputSchema = z.object({
-  login: z.email(),
-});
+export const forgotPasswordInputSchema = sealedEnvelopeInputSchema;
 
-export const resetPasswordInputSchema = z
-  .object({
-    token: z.string().min(1),
-    password: z
-      .string()
-      .min(8, 'A senha deve ter pelo menos 8 caracteres')
-      .max(32, 'A senha deve ter no máximo 32 caracteres'),
-    passwordConfirmation: z.string(),
-  })
-  .refine((data) => data.password === data.passwordConfirmation, {
-    message: 'As senhas não coincidem',
-    path: ['passwordConfirmation'],
-  });
+export const resetPasswordInputSchema = sealedEnvelopeInputSchema;
 
-const signupFields = {
+const signupPublicFields = {
   fullName: z.string().trim().min(1).max(255),
   username,
-  phoneNumber: z.string().regex(E164),
   gender: z.enum(['MALE', 'FEMALE']),
-  email: z.email(),
-  password: z.string().min(8).max(32),
-  passwordConfirmation: z.string().min(8).max(32),
+  encryptedEnvelope,
 };
 
-export const signupInputSchema = z.object(signupFields);
+export const signupInputSchema = z.strictObject(signupPublicFields);
 
 export const updateAccountProfileInputSchema = z.object({
   fullName: z.string().trim().min(1).max(255).optional(),
@@ -77,10 +68,11 @@ export const updatePublicContactsInputSchema = z.object({
 
 const required = (max: number) => z.string().trim().min(1).max(max);
 
-/** Full replace (upsert): the backend requires every field. */
-export const updateWorkAddressInputSchema = z.object({
-  zip: required(20),
-  district: required(255),
+/**
+ * Public portion of `workAddress`: `zip` and `district` travel exclusively
+ * inside `encryptedEnvelope` (deep-merged on the backend).
+ */
+export const publicWorkAddressInputSchema = z.strictObject({
   city: required(255),
   state: required(255),
   country: required(255),
@@ -90,19 +82,25 @@ export const updateWorkAddressInputSchema = z.object({
 const longText = z.string().trim().max(5000).nullable().optional();
 const shortText = z.string().trim().min(1).max(255).nullable().optional();
 
-export const updateAboutInputSchema = z.object({
-  aboutMe: longText,
-  missionStorySummary: longText,
-  originLocation: shortText,
-  prayerRequest: longText,
-  lifeVerse: shortText,
-  /** `null` unlinks the faith community. */
-  faithCommunityId: z.uuid().nullable().optional(),
-  /** Replaces the agency; it cannot be cleared (the column is NOT NULL). */
-  missionaryAgencyId: z.uuid().optional(),
-  /** Replaces the whole work address in the same request. */
-  workAddress: updateWorkAddressInputSchema.optional(),
-});
+export const updateAboutInputSchema = z
+  .strictObject({
+    aboutMe: longText,
+    missionStorySummary: longText,
+    originLocation: shortText,
+    prayerRequest: longText,
+    lifeVerse: shortText,
+    /** `null` unlinks the faith community. */
+    faithCommunityId: z.uuid().nullable().optional(),
+    /** Replaces the agency; it cannot be cleared (the column is NOT NULL). */
+    missionaryAgencyId: z.uuid().optional(),
+    /** Public location fields; confidential `zip`/`district` ride in `encryptedEnvelope`. */
+    workAddress: publicWorkAddressInputSchema.optional(),
+    encryptedEnvelope: encryptedEnvelope.optional(),
+  })
+  .refine((data) => !data.workAddress || Boolean(data.encryptedEnvelope), {
+    message: 'Envelope criptografado obrigatório para atualizar o local de atuação.',
+    path: ['encryptedEnvelope'],
+  });
 
 const catalogItemFields = {
   name: z.string().trim().min(1).max(255),
@@ -153,24 +151,19 @@ const faithCommunityInput = z
   .refine(pastorNameWithPhone, PASTOR_NAME_REQUIRED);
 
 /**
- * `POST /accounts/missionaries`: account, missionary profile and, when missing
- * from the catalog, the new agency and faith community, in one transaction.
+ * `POST /accounts/missionaries`: public fields + `encryptedEnvelope` sealing
+ * `email`, `phoneNumber`, `password`, `passwordConfirmation`, `birthDate`,
+ * `identityDocument`.
  */
 export const missionarySignupInputSchema = z
-  .object({
-    ...signupFields,
-    birthDate: z.iso.date(),
+  .strictObject({
+    ...signupPublicFields,
     identityType: z.enum(['CPF', 'PASSPORT']).optional(),
-    identityDocument: z.string().trim().min(1).max(50).optional(),
     aboutMe: z.string().trim().max(5000).optional(),
     missionaryAgencyId: z.uuid().optional(),
     missionaryAgency: missionaryAgencyInput.optional(),
     faithCommunityId: z.uuid().optional(),
     faithCommunity: faithCommunityInput.optional(),
-  })
-  .refine((data) => Boolean(data.identityType) === Boolean(data.identityDocument), {
-    message: 'Informe o tipo e o número do documento',
-    path: ['identityDocument'],
   })
   .refine((data) => Boolean(data.missionaryAgencyId) !== Boolean(data.missionaryAgency), {
     message: 'Selecione uma agência missionária ou cadastre uma nova',
@@ -179,6 +172,22 @@ export const missionarySignupInputSchema = z
   .refine((data) => !(data.faithCommunityId && data.faithCommunity), {
     message: 'Selecione uma comunidade de fé ou cadastre uma nova, não as duas',
     path: ['faithCommunityId'],
+  });
+
+export const closeAccountEnvelopeInputSchema = z
+  .strictObject({
+    role: z.enum(['missionary', 'supporter']),
+    confirmation: z.string().optional(),
+    encryptedEnvelope,
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'supporter' && (data.confirmation ?? '').trim() !== 'EXCLUIR') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmation'],
+        message: 'Digite EXCLUIR para confirmar a exclusão permanente.',
+      });
+    }
   });
 
 export const profilePictureUploadInputSchema = z.object({

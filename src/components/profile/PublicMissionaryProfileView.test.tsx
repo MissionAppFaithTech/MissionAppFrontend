@@ -102,6 +102,23 @@ describe('PublicMissionaryProfileView', () => {
     expect(screen.getByRole('heading', { name: mockCampaign.title })).toBeVisible();
   });
 
+  it('opens DonationModal directly for anonymous visitors when clicking Ofertar (RF 1.4 / RF 12.2)', async () => {
+    const user = userEvent.setup();
+    await renderAsViewer(
+      <PublicMissionaryProfileView
+        profile={publicProfileFixture}
+        impactProject={project}
+        initialPosts={posts}
+      />
+    );
+
+    const offerBtn = screen.getByRole('button', { name: /^ofertar$/i });
+    expect(offerBtn).not.toHaveAttribute('href');
+
+    await user.click(offerBtn);
+    expect(await screen.findByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
+  });
+
   it('shows the empty campaign state, without the example badge, when given no campaign', async () => {
     const user = userEvent.setup();
     await renderProfile(authenticatedSession('SUPPORTER'), null);
