@@ -18,7 +18,7 @@ import {
 } from '@/schemas/actions.schema';
 import type { BackendUser, MissionaryProfilePayload } from '@/types/backend';
 
-/** Account mutations (ADR-0006 & Zero-Trust BFF ADR-0045). */
+/** Account mutations (ADR-0006 & Zero-Trust BFF ADR-0046). */
 
 export type SealedSignupInput = {
   fullName: string;
@@ -118,7 +118,7 @@ export async function registerAccountAction(
 /**
  * Signs up a missionary in one request (`POST /accounts/missionaries`).
  * Confidential PII (`email`, `phoneNumber`, `password`, `birthDate`,
- * `identityDocument`) arrives sealed in `encryptedEnvelope` (ADR-0045).
+ * `identityDocument`) arrives sealed in `encryptedEnvelope` (ADR-0046).
  */
 export async function registerMissionaryAction(
   input: SealedMissionarySignupInput
@@ -143,7 +143,7 @@ export async function registerMissionaryAction(
 
 /**
  * Updates the login email after verifying the current password (`PATCH /account/email`).
- * Aceita exclusivamente `{ encryptedEnvelope }` selado no browser (ADR-0045).
+ * Aceita exclusivamente `{ encryptedEnvelope }` selado no browser (ADR-0046).
  */
 export async function changeEmailAction(input: {
   encryptedEnvelope: string;
@@ -186,7 +186,7 @@ function withWrongCurrentPassword<T>(result: ActionResult<T>): ActionResult<T> {
 
 /**
  * Changes the password (`PATCH /account/password`, RF 15.2.2).
- * Credenciais trafegam exclusivamente dentro de `encryptedEnvelope` (ADR-0045).
+ * Credenciais trafegam exclusivamente dentro de `encryptedEnvelope` (ADR-0046).
  */
 export async function changePasswordAction(input: {
   encryptedEnvelope: string;
@@ -215,7 +215,7 @@ export type AccountClosure = 'DEACTIVATED' | 'DELETED';
 
 /**
  * Closes the account (`DELETE /account`, RF 15.5): `currentPassword` trafega
- * exclusivamente dentro de `encryptedEnvelope` (ADR-0045).
+ * exclusivamente dentro de `encryptedEnvelope` (ADR-0046).
  */
 export async function closeAccountAction(input: {
   role: 'missionary' | 'supporter';

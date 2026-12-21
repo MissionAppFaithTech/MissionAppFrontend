@@ -10,7 +10,7 @@ import type { BackendDonationSettings } from '@/types/backend';
 import type { FinancialConfigData } from '@/types/profile';
 
 /**
- * Schema Zero-Trust BFF (ADR-0045): `currentPassword`, chave PIX e dados
+ * Schema Zero-Trust BFF (ADR-0046): `currentPassword`, chave PIX e dados
  * bancários trafegam exclusivamente selados dentro de `encryptedEnvelope`.
  * Apenas `donationMessage` (público) trafega fora do envelope.
  */

@@ -88,7 +88,7 @@ const updateWorkAddressEnvelopeSchema = z.strictObject({
 
 /**
  * Atualiza endereço de atuação com `zip` e `district` selados no browser via
- * JWE (`encryptedEnvelope`), impedindo que o BFF veja a localização exata (ADR-0045).
+ * JWE (`encryptedEnvelope`), impedindo que o BFF veja a localização exata (ADR-0046).
  */
 export async function updateWorkAddressAction(input: {
   city: string;

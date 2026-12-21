@@ -6,9 +6,9 @@ export type BackendUser = {
   id: string;
   fullName: string;
   username: string;
-  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0045). */
+  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0046). */
   email: string | null;
-  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0045). */
+  /** Redacted (`null`) on BFF web responses; loaded via ephemeral JWE in browser (ADR-0046). */
   phoneNumber: string | null;
   biography: string | null;
   profilePictureId: string | null;
@@ -196,7 +196,7 @@ export type BackendPublicDonation = {
   } | null;
 };
 
-/** `GET /api/v1/security/envelope-key` (ADR-0045). */
+/** `GET /api/v1/security/envelope-key` (ADR-0046). */
 export type BackendSecurityEnvelopeKey = {
   kid: string;
   alg: 'RSA-OAEP-256';

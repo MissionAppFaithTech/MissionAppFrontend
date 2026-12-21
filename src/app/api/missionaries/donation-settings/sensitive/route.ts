@@ -4,7 +4,7 @@ import type { BackendDonationSettings } from '@/types/backend';
 /**
  * Proxy opaco (`no-store`) para leitura das configurações financeiras privadas
  * do missionário: devolve os metadados redigidos + `encryptedPii` (JWE) selado
- * para a chave pública efêmera do browser (ADR-0045).
+ * para a chave pública efêmera do browser (ADR-0046).
  */
 export async function GET(request: Request) {
   return proxySealedRead<{

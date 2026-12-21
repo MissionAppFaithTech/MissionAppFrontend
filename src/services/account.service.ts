@@ -41,7 +41,7 @@ export function toApiGender(gender: Gender | '' | undefined): 'MALE' | 'FEMALE' 
 /**
  * Registers a supporter account. Confidential PII (`email`, `phoneNumber`,
  * `password`, `passwordConfirmation`) is sealed in the browser into
- * `encryptedEnvelope` so the Next.js BFF never sees plaintext PII (ADR-0045).
+ * `encryptedEnvelope` so the Next.js BFF never sees plaintext PII (ADR-0046).
  */
 export async function registerAccount(payload: SignupPayload): Promise<{ user: AuthUser }> {
   const { fullName, username, gender, email, phoneNumber, password, passwordConfirmation } =
@@ -59,7 +59,7 @@ export async function registerAccount(payload: SignupPayload): Promise<{ user: A
 /**
  * Signs up a missionary in one request; confidential PII (`email`, `phoneNumber`,
  * `password`, `passwordConfirmation`, `birthDate`, `identityDocument`) is sealed
- * in the browser into `encryptedEnvelope` (ADR-0045).
+ * in the browser into `encryptedEnvelope` (ADR-0046).
  */
 export async function registerMissionary(
   payload: MissionarySignupInput

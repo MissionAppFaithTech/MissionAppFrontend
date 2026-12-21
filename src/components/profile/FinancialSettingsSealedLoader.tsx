@@ -16,7 +16,7 @@ import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
  * Carrega no browser as configurações financeiras do missionário com chave
  * RSA-OAEP-256 efêmera (`GET /api/missionaries/donation-settings/sensitive`),
  * garantindo que o SSR/BFF Next.js nunca leia chave PIX nem dados bancários
- * privados do titular (ADR-0045).
+ * privados do titular (ADR-0046).
  */
 export default function FinancialSettingsSealedLoader() {
   const { financial, loading, error, reload } = useDonationSettingsSensitive(true);
