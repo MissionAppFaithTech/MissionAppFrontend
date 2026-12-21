@@ -41,7 +41,13 @@ for (const viewport of [
       await expect(page.getByLabel(/Escreva a razão da Denúncia/)).toBeVisible();
       await page.getByRole('radio', { name: 'Spam ou conteúdo indesejado' }).check();
       await expect(page.getByLabel(/Escreva a razão da Denúncia/)).toHaveCount(0);
+      await expect(submit).toBeEnabled();
 
+      // Audit the settled dialog: mid fade-in or mid color transition of the
+      // freshly enabled button, axe measures blended colors.
+      await page.waitForFunction(() =>
+        document.getAnimations().every((animation) => animation.playState !== 'running')
+      );
       const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
       expect(
         results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
