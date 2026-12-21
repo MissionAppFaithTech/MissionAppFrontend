@@ -59,6 +59,8 @@ minimumReleaseAgeExclude:
   - playwright@1.63.0
   - react-hook-form@7.88.0
   - '@hookform/resolvers@7.0.0'
+  # Allowed before 24 h on request (PR #185); remove after 2026-12-22T02:02Z.
+  - minimatch@11.0.20
   # Allowed before 24 h on request (PR #189); remove after 2026-12-22T08:26Z.
   - vite@8.4.5
 overrides:
@@ -80,4 +82,4 @@ overrides:
   'semver@^7': 7.8.6
   'semver@^6': 6.3.2
   # minimatch <11.0.8 (via eslint).
-  'minimatch@^10': 11.0.19
+  'minimatch@^10': 11.0.20
