@@ -19,7 +19,7 @@ type State =
 /**
  * Carrega no browser a PII confidencial do titular (`email`, `phoneNumber`,
  * `birthDate`, `identityDocument`, `zip`, `district`) via proxy opaco
- * `/api/account/profile/sensitive` + chave RSA efêmera em memória (ADR-0045).
+ * `/api/account/profile/sensitive` + chave RSA efêmera em memória (ADR-0046).
  * Nunca trafega texto plano pelo SSR ou BFF Next.js.
  */
 export function useOwnerSensitivePii(enabled = true) {

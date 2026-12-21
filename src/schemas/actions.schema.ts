@@ -9,7 +9,7 @@ import { BIO_MAX_LENGTH } from '@/schemas/profile.schema';
  * Confidential fields (email, phoneNumber, password, identityDocument,
  * birthDate, workAddress.zip, workAddress.district) are NEVER accepted in
  * plaintext at the BFF boundary — they arrive sealed inside `encryptedEnvelope`
- * (backend ADR-0045).
+ * (backend ADR-0046).
  */
 
 // Messages reach the UI as `fieldErrors`: keep them in Portuguese.

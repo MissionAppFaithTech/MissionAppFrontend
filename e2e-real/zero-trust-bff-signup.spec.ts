@@ -42,7 +42,7 @@ test.describe('Zero-Trust BFF — cadastro, login e persistência KMS (backend r
 
     await expect(visible(page.getByRole('heading', { level: 2 }))).toContainText('Dados de acesso');
 
-    // Verify sessionStorage stripped confidential PII (ADR-0045)
+    // Verify sessionStorage stripped confidential PII (ADR-0046)
     const rawSessionStorage = await page.evaluate(
       () => window.sessionStorage.getItem('missionapp_supporter_register_v1') ?? ''
     );

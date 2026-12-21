@@ -67,7 +67,7 @@ function sealForClientHeader(clientKeyHeader, data, purpose) {
   ).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   const plaintext = Buffer.from(
-    JSON.stringify({ purpose, iat: now, exp: now + 300, data }),
+    JSON.stringify({ purpose, jti: randomUUID(), iat: now, exp: now + 300, data }),
     'utf8'
   );
   const cipher = createCipheriv('aes-256-gcm', cek, iv);

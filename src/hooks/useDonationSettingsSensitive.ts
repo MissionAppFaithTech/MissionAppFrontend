@@ -21,7 +21,7 @@ type State =
 /**
  * Carrega no browser as configurações financeiras privadas do missionário
  * (`pix.key`, `agency`, `accountNumber`, `holderName`, `holderDocument`) via
- * chave RSA-OAEP-256 efêmera, sem que o BFF Next.js veja esses dados (ADR-0045).
+ * chave RSA-OAEP-256 efêmera, sem que o BFF Next.js veja esses dados (ADR-0046).
  */
 export function useDonationSettingsSensitive(enabled = true) {
   const [reloadNonce, setReloadNonce] = useState(0);

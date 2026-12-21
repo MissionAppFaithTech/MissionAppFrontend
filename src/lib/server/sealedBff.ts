@@ -18,7 +18,7 @@ export const opaqueEnvelopeSchema = z.strictObject({
  * Adapter BFF reutilizável para leituras confidenciais opacas (`no-store`):
  * exige `x-client-encryption-key` do browser, autentica a sessão httpOnly no
  * BFF e devolve o payload já redigido + `encryptedPii` do backend sem jamais
- * ter acesso a texto plano (ADR-0045).
+ * ter acesso a texto plano (ADR-0046).
  */
 export async function proxySealedRead<TBackendData extends { encryptedPii?: string }>(
   request: Request,

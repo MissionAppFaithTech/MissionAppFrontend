@@ -1,5 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { sealPiiEnvelope } from '../../src/lib/crypto/piiEnvelope';
+import type { BackendSecurityEnvelopeKey } from '../../src/types/backend';
 import { BACKEND_PORT, E2E_DATABASE, backendEnvFile, psql } from './stack.mjs';
 
 /**
@@ -49,10 +51,41 @@ function accountFields(prefix: string): TestAccount & Record<string, string> {
   };
 }
 
+let cachedEnvelopeKey: BackendSecurityEnvelopeKey | null = null;
+
+async function getBackendEnvelopeKey(
+  request: APIRequestContext
+): Promise<BackendSecurityEnvelopeKey> {
+  if (cachedEnvelopeKey) return cachedEnvelopeKey;
+  const res = await request.get(`${API}/security/envelope-key`);
+  expect(res.ok(), await res.text()).toBe(true);
+  const body = (await res.json()) as { data: { envelopeKey: BackendSecurityEnvelopeKey } };
+  cachedEnvelopeKey = body.data.envelopeKey;
+  return cachedEnvelopeKey;
+}
+
 export async function createSupporter(request: APIRequestContext): Promise<TestAccount> {
   const fields = accountFields('sup');
+  const envelopeKey = await getBackendEnvelopeKey(request);
+  const encryptedEnvelope = await sealPiiEnvelope(
+    envelopeKey,
+    'account.signup',
+    {
+      email: fields.email,
+      phoneNumber: fields.phoneNumber,
+      password: fields.password,
+      passwordConfirmation: fields.passwordConfirmation,
+    },
+    [],
+    { requirePins: false }
+  );
   const response = await request.post(`${API}/accounts`, {
-    data: fields,
+    data: {
+      fullName: fields.fullName,
+      username: fields.username,
+      gender: fields.gender,
+      encryptedEnvelope,
+    },
     headers: signupHeaders(),
   });
   expect(response.ok(), await response.text()).toBe(true);
@@ -61,11 +94,27 @@ export async function createSupporter(request: APIRequestContext): Promise<TestA
 
 export async function createMissionary(request: APIRequestContext): Promise<TestAccount> {
   const fields = accountFields('mis');
+  const envelopeKey = await getBackendEnvelopeKey(request);
+  const encryptedEnvelope = await sealPiiEnvelope(
+    envelopeKey,
+    'account.missionary_signup',
+    {
+      email: fields.email,
+      phoneNumber: fields.phoneNumber,
+      password: fields.password,
+      passwordConfirmation: fields.passwordConfirmation,
+      birthDate: '1990-05-17',
+    },
+    [],
+    { requirePins: false }
+  );
   const response = await request.post(`${API}/accounts/missionaries`, {
     headers: signupHeaders(),
     data: {
-      ...fields,
-      birthDate: '1990-05-17',
+      fullName: fields.fullName,
+      username: fields.username,
+      gender: fields.gender,
+      encryptedEnvelope,
       missionaryAgency: {
         name: `Agência ${fields.username}`,
         phoneNumber: phone(),

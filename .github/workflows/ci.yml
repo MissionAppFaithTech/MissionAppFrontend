@@ -46,6 +46,10 @@ jobs:
         run: pnpm test
 
       - name: Build
+        env:
+          # Mock E2E backend generates an ephemeral RSA key per run; real production builds
+          # must leave this unset and configure NEXT_PUBLIC_SECURITY_ENVELOPE_KEY_PINS (ADR-0046).
+          NEXT_PUBLIC_SECURITY_ENVELOPE_ALLOW_UNPINNED: 'true'
         run: pnpm build
 
       - name: Install Playwright Browsers

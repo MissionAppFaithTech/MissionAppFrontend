@@ -205,7 +205,7 @@ export type UpdateAboutPayload = {
 /**
  * Saves the "Sobre", catalog links and work address in one `PATCH /missionaries/about`.
  * When `workAddress` is present, confidential `zip`/`district` are sealed in
- * `encryptedEnvelope` so the BFF never reads exact missionary location (ADR-0045).
+ * `encryptedEnvelope` so the BFF never reads exact missionary location (ADR-0046).
  */
 export async function updateAbout(payload: UpdateAboutPayload): Promise<MissionaryProfilePayload> {
   if (!payload.workAddress) {
@@ -243,7 +243,7 @@ export type ChangeAccountEmailPayload = {
 /**
  * Updates the login email after verifying the current password (`PATCH /account/email`).
  * Sela `{ email, currentPassword }` em JWE (`RSA-OAEP-256` + `A256GCM`) no browser
- * para que o BFF Next.js nunca leia credenciais/e-mail em claro (backend ADR-0045).
+ * para que o BFF Next.js nunca leia credenciais/e-mail em claro (backend ADR-0046).
  */
 export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<BackendUser> {
   const { user } = await callAction(() =>

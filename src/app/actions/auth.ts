@@ -15,7 +15,7 @@ import {
   sessionIdSchema,
 } from '@/schemas/actions.schema';
 
-/** Authentication mutations (ADR-0006 & Zero-Trust BFF ADR-0045). */
+/** Authentication mutations (ADR-0006 & Zero-Trust BFF ADR-0046). */
 
 const FORGOT_PASSWORD_SENT =
   'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.';

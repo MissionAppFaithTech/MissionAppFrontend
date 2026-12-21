@@ -210,7 +210,7 @@ export const useMissionaryRegisterStore = create<MissionaryRegisterState>()(
           };
         }
 
-        // Strip sensitive credentials and confidential PII from sessionStorage (ADR-0045)
+        // Strip sensitive credentials and confidential PII from sessionStorage (ADR-0046)
         const sanitizedFormData = { ...state.formData };
         delete (sanitizedFormData as Record<string, unknown>).password;
         delete (sanitizedFormData as Record<string, unknown>).confirmPassword;
