@@ -101,7 +101,7 @@ export default function ImpactProjectCard({
               fill
               unoptimized={bannerImage.startsWith('http')}
               sizes="(max-width: 600px) 100vw, (max-width: 1200px) 80vw, 70vw"
-              priority
+              preload
               style={{ objectFit: 'cover' }}
             />
           ) : (
@@ -397,7 +397,7 @@ export default function ImpactProjectCard({
                       alt={`${project.title} - Foto ${carouselIndex + 1}`}
                       fill
                       sizes="(max-width: 600px) 100vw, 800px"
-                      priority={carouselIndex === 0}
+                      preload={carouselIndex === 0}
                       style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
                     />
 

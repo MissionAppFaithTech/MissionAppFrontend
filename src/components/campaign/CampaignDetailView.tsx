@@ -78,7 +78,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
           // Decorative backdrop: the <h1> right on top already names the campaign.
           alt=""
           fill
-          priority
+          preload
           sizes="100vw"
           style={{ objectFit: 'cover', objectPosition: 'center 35%' }}
         />

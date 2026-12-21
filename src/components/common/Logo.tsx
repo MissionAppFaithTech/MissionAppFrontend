@@ -76,7 +76,7 @@ function LogoMark({ href, size, variant = 'auto' }: LogoProps & { href: string }
       alt="Mission App"
       width={280}
       height={280}
-      priority={resolvedSize !== 'sm'}
+      preload={resolvedSize !== 'sm'}
       style={imageStyle}
     />
   );
