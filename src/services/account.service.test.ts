@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerAccountAction, registerMissionaryAction } from '@/app/actions/account';
 import { ApiError } from '@/lib/api/client';
+import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import {
   registerAccount,
   registerMissionary,
@@ -15,6 +16,18 @@ vi.mock('@/app/actions/account', () => ({
 }));
 
 describe('account.service', () => {
+  let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    envelopeHelper = await mockEnvelopeKeyFetch();
+  });
+
+  afterEach(() => {
+    envelopeHelper?.restore();
+    envelopeHelper = null;
+  });
+
   it('maps UI gender to API gender', () => {
     expect(toApiGender('feminino')).toBe('FEMALE');
     expect(toApiGender('masculino')).toBe('MALE');
@@ -33,8 +46,8 @@ describe('account.service', () => {
     expect(() => toApiBirthDate('1990-12-25')).toThrow('DD/MM/AAAA');
   });
 
-  it('signs up a missionary through the single Server Action', async () => {
-    const user = { id: '2', fullName: 'João', email: 'joao@example.com', role: 'MISSIONARY' };
+  it('signs up a missionary sealing all confidential PII into encryptedEnvelope before calling the BFF action', async () => {
+    const user = { id: '2', fullName: 'João', email: null, role: 'MISSIONARY' };
     vi.mocked(registerMissionaryAction).mockResolvedValue({
       ok: true,
       data: {
@@ -54,17 +67,49 @@ describe('account.service', () => {
       password: 'Secret123!',
       passwordConfirmation: 'Secret123!',
       birthDate: '1990-12-25',
+      identityType: 'CPF' as const,
+      identityDocument: '52998224725',
       missionaryAgencyId: 'a',
     };
 
     await expect(registerMissionary(payload)).resolves.toEqual({ user });
-    expect(registerMissionaryAction).toHaveBeenCalledWith(payload);
+
+    expect(registerMissionaryAction).toHaveBeenCalledTimes(1);
+    const sent = vi.mocked(registerMissionaryAction).mock.calls[0][0] as Record<string, unknown>;
+    // Public fields remain readable by the BFF; confidential fields NEVER appear in plaintext.
+    expect(sent).toMatchObject({
+      fullName: 'João',
+      username: 'joao',
+      gender: 'MALE',
+      identityType: 'CPF',
+      missionaryAgencyId: 'a',
+    });
+    expect(sent.email).toBeUndefined();
+    expect(sent.phoneNumber).toBeUndefined();
+    expect(sent.password).toBeUndefined();
+    expect(sent.passwordConfirmation).toBeUndefined();
+    expect(sent.birthDate).toBeUndefined();
+    expect(sent.identityDocument).toBeUndefined();
+    expect(typeof sent.encryptedEnvelope).toBe('string');
+
+    const unsealed = await envelopeHelper!.unseal(
+      String(sent.encryptedEnvelope),
+      'account.missionary_signup'
+    );
+    expect(unsealed).toEqual({
+      email: 'joao@example.com',
+      phoneNumber: '+5511999998888',
+      password: 'Secret123!',
+      passwordConfirmation: 'Secret123!',
+      birthDate: '1990-12-25',
+      identityDocument: '52998224725',
+    });
   });
 
-  it('registers an account through the Server Action', async () => {
+  it('registers a supporter account sealing email, phone and password into encryptedEnvelope', async () => {
     vi.mocked(registerAccountAction).mockResolvedValue({
       ok: true,
-      data: { user: { id: '1', fullName: 'Ana', email: 'ana@example.com' } as never },
+      data: { user: { id: '1', fullName: 'Ana', email: null } as never },
     });
 
     const result = await registerAccount({
@@ -77,7 +122,23 @@ describe('account.service', () => {
       passwordConfirmation: 'Senha@123',
     });
 
-    expect(result.user.email).toBe('ana@example.com');
+    expect(result.user.id).toBe('1');
+    const sent = vi.mocked(registerAccountAction).mock.calls[0][0] as Record<string, unknown>;
+    expect(sent.fullName).toBe('Ana');
+    expect(sent.username).toBe('ana');
+    expect(sent.gender).toBe('FEMALE');
+    expect(sent.email).toBeUndefined();
+    expect(sent.phoneNumber).toBeUndefined();
+    expect(sent.password).toBeUndefined();
+    expect(sent.passwordConfirmation).toBeUndefined();
+
+    const unsealed = await envelopeHelper!.unseal(String(sent.encryptedEnvelope), 'account.signup');
+    expect(unsealed).toEqual({
+      email: 'ana@example.com',
+      phoneNumber: '+5511999998888',
+      password: 'Senha@123',
+      passwordConfirmation: 'Senha@123',
+    });
   });
 
   it('passes on the pt-BR message and field errors the action built from the backend code', async () => {

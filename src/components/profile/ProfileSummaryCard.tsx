@@ -409,6 +409,7 @@ export default function ProfileSummaryCard({
         open={donationModalOpen}
         onClose={() => setDonationModalOpen(false)}
         missionaryName={displayName}
+        username={profile.username}
         isOwnProfile={isOwnProfile}
         financialConfig={profile.financial}
       />

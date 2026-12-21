@@ -28,6 +28,7 @@ type ImpactProjectCardProps = {
   project?: ImpactProjectData;
   isOwnProfile?: boolean;
   missionaryName?: string;
+  missionaryUsername?: string;
   onEdit?: () => void;
   /**
    * The missionary's Pix and bank details for "Ofertar", open to visitors too.
@@ -58,6 +59,7 @@ export default function ImpactProjectCard({
   project = defaultProject,
   isOwnProfile = true,
   missionaryName = 'Samuel Mendonça',
+  missionaryUsername,
   onEdit,
   financialConfig,
 }: ImpactProjectCardProps) {
@@ -540,6 +542,7 @@ export default function ImpactProjectCard({
         open={donationModalOpen}
         onClose={() => setDonationModalOpen(false)}
         missionaryName={missionaryName}
+        username={missionaryUsername}
         isOwnProfile={isOwnProfile}
         financialConfig={financialConfig}
       />
