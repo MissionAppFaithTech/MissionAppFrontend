@@ -71,7 +71,7 @@ overrides:
   # advisories). Each pins the first patched release older than 24 h; drop an
   # entry once its parent package ships the fix on its own.
   # cross-spawn <7.1.1: command/argument injection on Windows (eslint).
-  'cross-spawn@^7': 7.1.2
+  'cross-spawn@^7': 8.0.0
   # vite 8.3.0–8.3.6 (via vitest's mocker).
   'vite@>=8.3.0 <8.3.7': 8.4.5
   # ws <8.23.0 (via puppeteer-core).
