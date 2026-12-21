@@ -59,6 +59,8 @@ minimumReleaseAgeExclude:
   - playwright@1.63.0
   - react-hook-form@7.88.0
   - '@hookform/resolvers@7.0.0'
+  # Allowed before 24 h on request (PR #189); remove after 2026-12-22T08:26Z.
+  - vite@8.4.5
 overrides:
   # typed-rest-client (via @stryker-mutator/core) pins qs@6.15.1, affected by
   # GHSA advisories fixed in 6.16.1 (same major). Drop once it ships a newer qs.
