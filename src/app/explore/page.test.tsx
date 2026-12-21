@@ -1,9 +1,24 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import NavigationPageContent from './NavigationPageContent';
 import NavigationPage from './page';
+
+// The mobile bottom bar is `display: none` at jsdom's fixed 1024px-wide screen (`md` up): it is
+// found by its label (a hidden element has no accessible name) and its links with `hidden: true`.
+
+const session = vi.hoisted(() => ({
+  status: 'anonymous',
+  role: null as string | null,
+  userId: null,
+}));
+vi.mock('@/components/auth/SessionProvider', () => ({ useSession: () => session }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  session.status = 'anonymous';
+  session.role = null;
+});
 
 // Mock next/navigation
 vi.mock('next/navigation', () => ({
@@ -42,11 +57,17 @@ describe('NavigationPage route (/explore)', () => {
     expect(screen.getByRole('button', { name: /tradução & bíblias/i })).toBeInTheDocument();
 
     // Bottom navigation bar present with default visitor view (3 icons)
-    const visitorNav = screen.getByRole('navigation', { name: /navegação móvel do visitante/i });
+    const visitorNav = screen.getByLabelText(/navegação móvel do visitante/i, { selector: 'nav' });
     expect(visitorNav).toBeInTheDocument();
-    expect(within(visitorNav).getByRole('link', { name: /explorar/i })).toBeInTheDocument();
-    expect(within(visitorNav).getByRole('link', { name: /navegar/i })).toBeInTheDocument();
-    expect(within(visitorNav).getByRole('link', { name: /entrar/i })).toBeInTheDocument();
+    expect(
+      within(visitorNav).getByRole('link', { hidden: true, name: /explorar/i })
+    ).toBeInTheDocument();
+    expect(
+      within(visitorNav).getByRole('link', { hidden: true, name: /navegar/i })
+    ).toBeInTheDocument();
+    expect(
+      within(visitorNav).getByRole('link', { hidden: true, name: /entrar/i })
+    ).toBeInTheDocument();
   });
 
   it('filters initiatives dynamically by text query', async () => {
@@ -141,6 +162,8 @@ describe('NavigationPage route (/explore)', () => {
 
   it('dynamically switches Top Nav Bar and Bottom Nav Bar between Non-Registered, Missionary, and Supporter views', async () => {
     const user = userEvent.setup();
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_DEMO', 'true');
     render(<NavigationPageContent />);
 
     // Default view: Não Registrado (Visitante)
@@ -149,9 +172,11 @@ describe('NavigationPage route (/explore)', () => {
     expect(within(topNav).getByRole('link', { name: /^entrar$/i })).toBeInTheDocument();
     expect(within(topNav).getByRole('link', { name: /cadastre-se/i })).toBeInTheDocument();
     // Bottom Bar has 3 visitor icons
-    const visitorNav = screen.getByRole('navigation', { name: /navegação móvel do visitante/i });
+    const visitorNav = screen.getByLabelText(/navegação móvel do visitante/i, { selector: 'nav' });
     expect(visitorNav).toBeInTheDocument();
-    expect(within(visitorNav).getByRole('link', { name: /^entrar$/i })).toBeInTheDocument();
+    expect(
+      within(visitorNav).getByRole('link', { hidden: true, name: /^entrar$/i })
+    ).toBeInTheDocument();
 
     // Switch to Missionary view
     const missionaryChip = screen.getByRole('button', { name: 'Missionário' });
@@ -167,78 +192,79 @@ describe('NavigationPage route (/explore)', () => {
     expect(within(topNav).queryByRole('link', { name: /^entrar$/i })).not.toBeInTheDocument();
 
     // Bottom Bar now has 4 missionary icons (Perfil, Navegar, Explorar, Feed)
-    const missionaryNav = screen.getByRole('navigation', {
-      name: /navegação móvel do missionário/i,
+    const missionaryNav = screen.getByLabelText(/navegação móvel do missionário/i, {
+      selector: 'nav',
     });
     expect(missionaryNav).toBeInTheDocument();
-    expect(within(missionaryNav).getByRole('link', { name: /^perfil$/i })).toHaveAttribute(
-      'href',
-      '/profile'
-    );
-    expect(within(missionaryNav).getByRole('link', { name: /navegar/i })).toHaveAttribute(
-      'href',
-      '/explore'
-    );
-    expect(within(missionaryNav).getByRole('link', { name: /^projeto$/i })).toHaveAttribute(
-      'href',
-      '/profile/impact-projects'
-    );
-    expect(within(missionaryNav).getByRole('link', { name: /feed/i })).toHaveAttribute(
-      'href',
-      '/profile/posts'
-    );
+    expect(
+      within(missionaryNav).getByRole('link', { hidden: true, name: /^perfil$/i })
+    ).toHaveAttribute('href', '/profile');
+    expect(
+      within(missionaryNav).getByRole('link', { hidden: true, name: /navegar/i })
+    ).toHaveAttribute('href', '/explore');
+    expect(
+      within(missionaryNav).getByRole('link', { hidden: true, name: /^projeto$/i })
+    ).toHaveAttribute('href', '/profile/impact-projects');
+    expect(
+      within(missionaryNav).getByRole('link', { hidden: true, name: /feed/i })
+    ).toHaveAttribute('href', '/profile/posts');
 
     // Switch to Usuário Comum (Supporter) view
     const supporterChip = screen.getByRole('button', { name: 'Usuário Comum' });
     await user.click(supporterChip);
 
     // Bottom Bar now has 4 supporter icons (Feed, Navegar, Campanha, Meu Perfil)
-    const supporterNav = screen.getByRole('navigation', { name: /navegação móvel do apoiador/i });
+    const supporterNav = screen.getByLabelText(/navegação móvel do apoiador/i, { selector: 'nav' });
     expect(supporterNav).toBeInTheDocument();
-    expect(within(supporterNav).getByRole('link', { name: /feed/i })).toHaveAttribute(
+    expect(within(supporterNav).getByRole('link', { hidden: true, name: /feed/i })).toHaveAttribute(
       'href',
       '/profile/supporter'
     );
-    expect(within(supporterNav).getByRole('link', { name: /campanha/i })).toHaveAttribute(
-      'href',
-      '/campaign/campanha-educacao-esperanca'
-    );
-    expect(within(supporterNav).getByRole('link', { name: /meu perfil/i })).toHaveAttribute(
-      'href',
-      '/profile/supporter/edit-profile'
-    );
+    expect(
+      within(supporterNav).getByRole('link', { hidden: true, name: /campanha/i })
+    ).toHaveAttribute('href', '/campaign/campanha-educacao-esperanca');
+    expect(
+      within(supporterNav).getByRole('link', { hidden: true, name: /meu perfil/i })
+    ).toHaveAttribute('href', '/profile/supporter/edit-profile');
+  });
+
+  it.each(['production', 'test', 'development'])('hides demo by default in %s', (environment) => {
+    vi.stubEnv('NODE_ENV', environment);
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_DEMO', 'false');
+    render(<NavigationPageContent />);
+    expect(
+      screen.queryByRole('region', { name: /controle de visualização/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('ignores explicit demo enablement in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_DEMO', 'true');
+    render(<NavigationPageContent />);
+    expect(
+      screen.queryByRole('region', { name: /controle de visualização/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/navegação móvel do visitante/i, { selector: 'nav' })
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['SUPPORTER', 'apoiador'],
+    ['MISSIONARY', 'missionário'],
+  ])('uses the existing %s session', (role, label) => {
+    session.status = 'authenticated';
+    session.role = role;
+    render(<NavigationPageContent />);
+    expect(
+      screen.getByLabelText(`Navegação móvel do ${label}`, { selector: 'nav' })
+    ).toBeInTheDocument();
   });
 
   it('renders root NavigationPage wrapper component inside Suspense', () => {
     render(<NavigationPage />);
     expect(
       screen.getByRole('heading', { level: 1, name: /navegação & descoberta/i })
-    ).toBeInTheDocument();
-  });
-
-  it('opens in the missionary or supporter view for a signed-in user', () => {
-    const { unmount } = render(
-      <NavigationPageContent initialIsAuthenticated initialRole="missionary" />
-    );
-    expect(
-      screen.getByRole('navigation', { name: /navegação móvel do missionário/i })
-    ).toBeInTheDocument();
-    unmount();
-
-    render(<NavigationPageContent initialIsAuthenticated initialRole="supporter" />);
-    expect(
-      screen.getByRole('navigation', { name: /navegação móvel do apoiador/i })
-    ).toBeInTheDocument();
-  });
-
-  it('switches back to the visitor view from a signed-in view', async () => {
-    const user = userEvent.setup();
-    render(<NavigationPageContent initialIsAuthenticated initialRole="missionary" />);
-
-    await user.click(screen.getByRole('button', { name: 'Não Registrado (Visitante)' }));
-
-    expect(
-      screen.getByRole('navigation', { name: /navegação móvel do visitante/i })
     ).toBeInTheDocument();
   });
 

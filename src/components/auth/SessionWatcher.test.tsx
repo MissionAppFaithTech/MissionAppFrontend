@@ -61,7 +61,10 @@ describe('SessionWatcher', () => {
   it('treats the public missionary view as unprotected', () => {
     expect(isProtectedPath('/profile')).toBe(true);
     expect(isProtectedPath('/profile/supporter')).toBe(true);
-    expect(isProtectedPath('/profile/missionary/samuel')).toBe(false);
-    expect(isProtectedPath('/profiles')).toBe(false);
+    expect(isProtectedPath('/admin')).toBe(true);
+    expect(isProtectedPath('/profiles')).toBe(true);
+    expect(isProtectedPath('/user/samuel')).toBe(false);
+    expect(isProtectedPath('/explore')).toBe(false);
+    expect(isProtectedPath('/')).toBe(false);
   });
 });

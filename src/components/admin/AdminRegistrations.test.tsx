@@ -73,8 +73,10 @@ describe('AdminRegistrations', () => {
   it('pages with the numbered pagination and steps back with "Página anterior"', async () => {
     const user = userEvent.setup();
     renderList();
-    const [desktopPagination, mobilePagination] = screen.getAllByRole('navigation', {
-      name: 'Páginas de cadastros',
+    // The phone pagination is `display: none` from `sm` up (jsdom's screen is 1024px wide), so
+    // it has no accessible name: both are found by their label, its buttons with `hidden: true`.
+    const [desktopPagination, mobilePagination] = screen.getAllByLabelText('Páginas de cadastros', {
+      selector: 'nav',
     });
 
     await user.click(within(desktopPagination).getByRole('button', { name: 'Ir para a página 2' }));
@@ -83,10 +85,12 @@ describe('AdminRegistrations', () => {
       within(desktopPagination).getByRole('button', { name: 'Página atual, 2' })
     ).toHaveAttribute('aria-current', 'page');
 
-    await user.click(within(mobilePagination).getByRole('button', { name: 'Página anterior' }));
+    await user.click(
+      within(mobilePagination).getByRole('button', { hidden: true, name: 'Página anterior' })
+    );
     expect(screen.getByText('Exibindo 1–8 de 12 missionários')).toBeInTheDocument();
     expect(
-      within(mobilePagination).getByRole('button', { name: 'Página anterior' })
+      within(mobilePagination).getByRole('button', { hidden: true, name: 'Página anterior' })
     ).toBeDisabled();
   });
 

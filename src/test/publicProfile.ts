@@ -3,6 +3,7 @@ import type { PublicMissionaryProfile } from '@/types/backend';
 
 /** What `GET /public/missionaries/:username` answers for an approved missionary. */
 export const publicMissionaryPayload: PublicMissionaryProfile = {
+  id: '01936f3e-1c2a-7b4d-8e5f-6a7b8c9d0e1f',
   username: 'samuel_missionary',
   fullName: 'Samuel Mendonça',
   biography: 'Missionário na África do Sul',

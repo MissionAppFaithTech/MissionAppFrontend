@@ -443,7 +443,9 @@ describe('RichTextEditor component', () => {
       localStorage.setItem('draft_discard', 'Rascunho velho');
       render(<RichTextEditor label="Mensagem" draftKey="discard" />);
 
-      fireEvent.click(screen.getAllByRole('button', { name: /descartar aviso de rascunho/i })[1]);
+      // The phone close icon is `display: none` from `sm` up (jsdom's screen is 1024px wide):
+      // only the desktop one is exposed.
+      fireEvent.click(screen.getByRole('button', { name: /descartar aviso de rascunho/i }));
 
       expect(screen.queryByRole('button', { name: /restaurar rascunho/i })).not.toBeInTheDocument();
       expect(localStorage.getItem('draft_discard')).toBeNull();

@@ -211,7 +211,8 @@ export type BackendSecurityEnvelopeKey = {
  * status, finances, zip or district.
  */
 export type PublicMissionaryProfile = {
-  id?: string;
+  /** The user's id (not the missionary profile's): the target of `users/:id/follow`. */
+  id: string;
   username: string;
   fullName: string;
   biography: string | null;

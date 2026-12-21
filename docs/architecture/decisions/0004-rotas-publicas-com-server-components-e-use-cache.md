@@ -88,3 +88,8 @@ A leitura de headers tornaria a rota dinâmica, e `use cache` nem permite essa c
 - [ADR-0032 do backend](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0032-ip-do-usuario-repassado-pelo-bff-com-segredo-compartilhado.md): IP do usuário e segredo do BFF
 - [ADR-0033 do backend](https://github.com/MissionAppFaithTech/MissionAppBackend/blob/main/docs/architecture/decisions/0033-paginacao-por-cursor-para-feeds-e-listas-incrementais.md): envelope da primeira página de posts
 - [Site de requisitos](https://mission-app-requirements-list.vercel.app/): RF 1.4, 7, 13; NF 2.2, 2.5
+
+**Notas de implementação (2026-12-20):**
+
+- `/profile/missionary/[username]` redireciona (308) para `/user/[username]`, que é o único perfil público, para visitante e membro (ADR-0009).
+- As postagens do perfil público também são lidas anonimamente (`GET /api/v1/posts?username=`, PR #199 do backend) por `getPublicPosts` (`src/lib/server/publicPosts.ts`), com a mesma tag `profile:<username>`. Publicar, editar ou excluir uma postagem expira essa tag (`expireOwnPublicProfile`).

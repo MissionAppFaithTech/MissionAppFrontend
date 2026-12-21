@@ -1,6 +1,6 @@
 'use client';
 import Image from 'next/image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -19,6 +19,8 @@ export default function PostCard({
   onDelete,
   loading,
   disabled,
+  headerAction,
+  actions,
 }: {
   post: Post;
   author?: { name: string; avatar?: string };
@@ -26,6 +28,10 @@ export default function PostCard({
   onDelete?: () => void;
   loading?: boolean;
   disabled?: boolean;
+  /** Next to the author, e.g. the report kebab others see. */
+  headerAction?: ReactNode;
+  /** Below the post, e.g. like, save, share and pray for others. */
+  actions?: ReactNode;
 }) {
   const link = postLink(post.highlightLink);
   const [play, setPlay] = useState(false);
@@ -43,12 +49,13 @@ export default function PostCard({
       <Stack spacing={2} useFlexGap>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', minWidth: 0 }}>
           <Avatar src={author?.avatar} alt="" />
-          <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography sx={{ fontWeight: 700 }}>{author?.name ?? 'Missionário'}</Typography>
             <Typography variant="caption" component="time" dateTime={post.createdAt}>
               {new Date(post.createdAt).toLocaleString('pt-BR')}
             </Typography>
           </Box>
+          {headerAction}
         </Stack>
         <Typography sx={{ whiteSpace: 'pre-wrap' }}>{post.content}</Typography>
         {post.images
@@ -112,6 +119,7 @@ export default function PostCard({
               Carregar vídeo do YouTube
             </PillButton>
           ))}
+        {actions}
         {onEdit && onDelete && (
           <Stack
             direction={{ xs: 'column', sm: 'row' }}

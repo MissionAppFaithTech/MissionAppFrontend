@@ -1,14 +1,18 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { renderWithQuery } from '@/test/query';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { notFound } from 'next/navigation';
 import userEvent from '@testing-library/user-event';
 import { getPublicImpactProject } from '@/lib/server/publicImpactProject';
+import { getPublicPosts } from '@/lib/server/publicPosts';
 import { getPublicProfile } from '@/lib/server/publicProfile';
 import { publicProfileFixture } from '@/test/publicProfile';
 import { UserProfileBody, UserProfileContent } from './UserProfileContent';
 
 vi.mock('@/lib/server/publicProfile', () => ({ getPublicProfile: vi.fn() }));
 vi.mock('@/lib/server/publicImpactProject', () => ({ getPublicImpactProject: vi.fn() }));
+vi.mock('@/lib/server/publicPosts', () => ({ getPublicPosts: vi.fn() }));
 
 const project = {
   id: '019a0000-0000-7000-8000-0000000000a1',
@@ -26,10 +30,15 @@ vi.mock('next/navigation', async () => ({
   }),
 }));
 
+const render = (ui: ReactElement) => renderWithQuery(ui);
+
 describe('UserProfileContent', () => {
   beforeEach(() => {
     vi.mocked(getPublicProfile).mockReset();
     vi.mocked(getPublicImpactProject).mockReset().mockResolvedValue(null);
+    vi.mocked(getPublicPosts)
+      .mockReset()
+      .mockResolvedValue({ data: { posts: [] }, meta: { nextCursor: null, hasMore: false } });
   });
 
   it("shows the missionary's real impact project in its tab (RF 9.3)", async () => {
@@ -53,7 +62,7 @@ describe('UserProfileContent', () => {
     expect(getPublicProfile).toHaveBeenCalledWith('Samuel_Missionary');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
     expect(screen.getByRole('heading', { level: 1, name: /samuel mendonça/i })).toBeInTheDocument();
-    expect(screen.getByText(/crie sua conta para acompanhar/i)).toBeInTheDocument();
+    expect(await screen.findByText(/crie sua conta para acompanhar/i)).toBeInTheDocument();
     const jsonLd = container.querySelector('script[type="application/ld+json"]')?.textContent;
     expect(jsonLd).toContain('Samuel Mendonça');
     expect(jsonLd).toContain('/user/samuel_missionary');

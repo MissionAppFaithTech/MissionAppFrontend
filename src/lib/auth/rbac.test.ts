@@ -15,19 +15,38 @@ describe('homePathForRole', () => {
 
 describe('accessAreaFor', () => {
   it.each([
+    // Public routes (RF 1.4): read-only for everyone.
     ['/', 'public'],
     ['/login', 'public'],
+    ['/forgot-password', 'public'],
+    ['/reset-password', 'public'],
+    ['/select-role', 'public'],
+    ['/register/missionaries', 'public'],
+    ['/register/supporters', 'public'],
+    ['/explore', 'public'],
+    ['/user/samuel', 'public'],
     ['/campaign/1', 'public'],
+    ['/bring-mission-app-to-your-church', 'public'],
+    ['/missionary-council', 'public'],
+    // Files from public/ the proxy matcher lets through (e.g. upper-case extensions).
+    ['/logos/logo_light.PNG', 'public'],
+    ['/landing-page/hero.JPG', 'public'],
+    ['/icons/icon.SVG', 'public'],
+    ['/images/a.JPEG', 'public'],
+    // Role areas.
     ['/profile', 'missionary'],
     ['/profile/about/edit', 'missionary'],
     ['/profile/supporter', 'supporter'],
     ['/profile/supporter/missionaries', 'supporter'],
-    ['/profile/missionary/samuel', 'public'],
-    ['/profile/missionary', 'public'],
     ['/profile/supporterx', 'missionary'],
     ['/admin', 'admin'],
     ['/admin/denuncias', 'admin'],
-    ['/administracao', 'public'],
+    // Deny by default: anything not listed needs an account.
+    ['/administracao', 'member'],
+    ['/qualquer-coisa', 'member'],
+    ['/explore/secret', 'member'],
+    ['/login-admin', 'member'],
+    ['/users/samuel', 'member'],
   ] as const)('%s → %s', (path, area) => {
     expect(accessAreaFor(path)).toBe(area);
   });
@@ -37,6 +56,14 @@ describe('canAccess', () => {
   it('opens public pages to everyone, visitors included', () => {
     expect(canAccess(null, 'public')).toBe(true);
     expect(canAccess('SUPPORTER', 'public')).toBe(true);
+  });
+
+  it('opens the member area to any logged-in role, never to a visitor', () => {
+    expect(canAccess('MISSIONARY', 'member')).toBe(true);
+    expect(canAccess('SUPPORTER', 'member')).toBe(true);
+    expect(canAccess('ADMIN', 'member')).toBe(true);
+    expect(canAccess(null, 'member')).toBe(false);
+    expect(canAccess(undefined, 'member')).toBe(false);
   });
 
   it('opens each private area only to its role', () => {
@@ -95,7 +122,16 @@ describe('accessDecision', () => {
 
   it('allows a role inside its area and anyone on public pages', () => {
     expect(accessDecision('MISSIONARY', '/profile/about')).toEqual({ allow: true });
-    expect(accessDecision(null, '/profile/missionary/samuel')).toEqual({ allow: true });
+    expect(accessDecision(null, '/user/samuel')).toEqual({ allow: true });
+  });
+
+  it('sends visitors on an unlisted path to login and lets any logged-in role through', () => {
+    expect(accessDecision(null, '/qualquer-coisa', '?a=1')).toEqual({
+      allow: false,
+      redirectTo: `/login?next=${encodeURIComponent('/qualquer-coisa?a=1')}`,
+    });
+    expect(accessDecision('SUPPORTER', '/qualquer-coisa')).toEqual({ allow: true });
+    expect(accessDecision('ADMIN', '/qualquer-coisa')).toEqual({ allow: true });
   });
 
   it('sends visitors to login with just the path when there is no query', () => {

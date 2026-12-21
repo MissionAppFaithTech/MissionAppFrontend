@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import ProfileSearchField from './ProfileSearchField';
 import { createAppTheme } from '@/theme/theme';
+import { resolvedStyle } from '@/test/resolvedStyle';
 
 describe('ProfileSearchField component', () => {
   it('is a link named by its placeholder text, not a read-only text box', () => {
@@ -79,8 +80,11 @@ describe('ProfileSearchField component', () => {
     );
 
     const link = screen.getByRole('link', { name: 'Pesquisar missionário' });
-    expect(getComputedStyle(link).backgroundColor).toBe(background);
-    expect(getComputedStyle(screen.getByTestId('SearchIcon')).color).toBe(icon);
+    expect(getComputedStyle(link).backgroundColor).toBe(
+      resolvedStyle('backgroundColor', background, link)
+    );
+    const searchIcon = screen.getByTestId('SearchIcon');
+    expect(getComputedStyle(searchIcon).color).toBe(resolvedStyle('color', icon, searchIcon));
   });
 
   it.each([
@@ -104,6 +108,7 @@ describe('ProfileSearchField component', () => {
 
     await user.click(link);
 
-    expect(getComputedStyle(link.querySelector('.MuiCircularProgress-root')!).color).toBe(color);
+    const spinner = link.querySelector('.MuiCircularProgress-root')!;
+    expect(getComputedStyle(spinner).color).toBe(resolvedStyle('color', color, spinner));
   });
 });

@@ -127,7 +127,7 @@ export function mapPublicProfile(missionary: PublicMissionaryProfile): ProfileDa
 
   return {
     ...emptyProfile,
-    userId: undefined,
+    userId: missionary.id,
     missionaryId: undefined,
     username: missionary.username,
     displayName: missionary.fullName,

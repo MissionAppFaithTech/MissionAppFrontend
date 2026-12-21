@@ -9,5 +9,7 @@ export const postFixture: Post = {
   highlightLink: null,
   slug: 'noticias',
   createdAt: '2026-11-15T12:00:00Z',
+  likesCount: 0,
+  isLiked: false,
   images: [],
 };

@@ -479,6 +479,8 @@ describe('profile.service saves (Server Actions)', () => {
 describe('mapPublicProfile', () => {
   it('maps the anonymous profile to the UI model', () => {
     expect(mapPublicProfile(publicMissionaryPayload)).toMatchObject({
+      // The user's id: what "Seguir" and a profile report target.
+      userId: '01936f3e-1c2a-7b4d-8e5f-6a7b8c9d0e1f',
       username: 'samuel_missionary',
       displayName: 'Samuel Mendonça',
       roleDescription: 'Missionário na África do Sul',
@@ -546,7 +548,7 @@ describe('mapPublicProfile', () => {
       publicPhone: '',
       allowWhatsappContact: false,
     });
-    expect(profile.userId).toBeUndefined();
+    expect(profile.missionaryId).toBeUndefined();
     expect(profile.contact).not.toHaveProperty('accountEmail');
   });
 });

@@ -1,8 +1,22 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { mockSession } from './support/session';
 
-test.describe('Visitor Profile E2E', () => {
-  test('loads public missionary profile, verifies tabs and locked content notice', async ({
+const PROFILE = '/user/samuel_missionary';
+
+async function axe(page: Page) {
+  await page.waitForFunction(
+    () => !document.querySelector('template[id^="B:"], div[hidden][id^="S:"]')
+  );
+  const results = await new AxeBuilder({ page })
+    .exclude('iframe')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
+test.describe('Public missionary profile', () => {
+  test('shows the real profile, project and posts, with only the campaign as example', async ({
     page,
   }) => {
     // The fake backend (e2e/support/mock-api.mjs) knows one approved missionary.
@@ -16,39 +30,32 @@ test.describe('Visitor Profile E2E', () => {
     await expect(
       page.getByText('@samuel_missionary', { exact: true }).filter({ visible: true })
     ).toBeVisible();
-
-    // Guest CTA Banner
     await expect(
       page.getByText(/crie sua conta para acompanhar/i).filter({ visible: true })
     ).toBeVisible();
 
-    // Tabs switching
-    const sobreTab = page.getByRole('tab', { name: /sobre/i });
-    await sobreTab.click();
     await expect(
       page.getByText('Comecei em 2015 no sertão nordestino.').filter({ visible: true })
     ).toBeVisible();
-    await expect(page.getByText('Dados de exemplo')).toHaveCount(0);
 
-    const postagensTab = page.getByRole('tab', { name: /postagens/i });
-    await postagensTab.click();
+    await page.getByRole('tab', { name: /postagens/i }).click();
+    await expect(page.getByRole('article')).toHaveCount(2);
     await expect(
-      page.getByText(/veja todas as postagens e orações/i).filter({ visible: true })
+      page.getByRole('button', { name: 'Curtir postagem · 3 curtidas' }).first()
     ).toBeVisible();
+    await expect(page.getByText(/dados de exemplo/i).filter({ visible: true })).toHaveCount(0);
 
-    // The impact project comes from the API (RF 9.3): no example badge on its tab.
-    const projetosTab = page.getByRole('tab', { name: /projetos/i });
-    await projetosTab.click();
+    await page.getByRole('tab', { name: /projetos/i }).click();
     await expect(
       page
         .getByRole('heading', { name: 'Escola Esperança na Comunidade' })
         .filter({ visible: true })
     ).toBeVisible();
-    await expect(page.getByText(/Dados de exemplo/).filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByText(/dados de exemplo/i).filter({ visible: true })).toHaveCount(0);
 
-    const campanhaTab = page.getByRole('tab', { name: /campanha/i });
-    await campanhaTab.click();
-    await expect(page.getByRole('button', { name: /ofertar na campanha/i })).toBeVisible();
+    await page.getByRole('tab', { name: /campanha/i }).click();
+    await expect(page.getByText(/dados de exemplo/i).filter({ visible: true })).toBeVisible();
+    await axe(page);
   });
 
   test('a username without a visible profile gets the 404 page', async ({ page }) => {
@@ -60,84 +67,76 @@ test.describe('Visitor Profile E2E', () => {
         .filter({ visible: true })
     ).toBeVisible();
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(results.violations).toEqual([]);
+    await axe(page);
   });
 
-  test('the supporter view shows the same real profile, accessibly', async ({ page }) => {
-    await page.goto('/profile/missionary/samuel_missionary');
+  test('a supporter follows, likes and reports for real, with the member bar', async ({ page }) => {
+    await mockSession(page, 'SUPPORTER', 'e2e-supporter-follows');
+    await page.goto(PROFILE);
 
-    await expect(
-      page.getByRole('heading', { level: 1, name: /samuel mendonça/i }).filter({ visible: true })
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole('button', { name: /ofertar/i })
-        .filter({ visible: true })
-        .first()
-    ).toBeVisible();
+    // The member's bar, not the visitor's; no sign-up invitation.
+    await expect(page.getByRole('button', { name: 'Abrir menu do perfil' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Cadastre-se' })).toHaveCount(0);
+    await expect(page.getByText(/crie sua conta para acompanhar/i)).toHaveCount(0);
 
-    await page.waitForFunction(
-      () => !document.querySelector('template[id^="B:"], div[hidden][id^="S:"]')
-    );
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(results.violations).toEqual([]);
-  });
+    const follow = page.getByRole('button', { name: 'Seguir', exact: true });
+    await expect(follow).toHaveAttribute('aria-pressed', 'false');
+    await follow.click();
+    const following = page.getByRole('button', { name: 'Seguindo', exact: true });
+    await expect(following).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Você agora segue Samuel Mendonça.')).toBeVisible();
 
-  test('an anonymous visitor reads the project, but "Ofertar" and "Denunciar" ask to log in', async ({
-    page,
-  }) => {
-    await page.goto('/user/samuel_missionary');
-    await page.getByRole('tab', { name: /projetos/i }).click();
-    const card = page.getByText('Escola Esperança na Comunidade').filter({ visible: true });
-    await expect(card).toBeVisible();
-    await expect(
-      page.getByText(/escola cristã para as crianças da comunidade/i).filter({ visible: true })
-    ).toBeVisible();
-    await expect(page.locator('iframe[title*="Vídeo de apresentação"]')).toHaveCount(1);
+    // Survives a reload: it was saved on the backend.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Seguindo', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Seguindo', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Seguir', exact: true })).toBeVisible();
+    await expect(page.getByText('Você deixou de seguir Samuel Mendonça.')).toBeVisible();
 
-    await page
-      .getByRole('button', { name: /^Ofertar$/ })
-      .filter({ visible: true })
-      .last()
-      .click();
-    const dialog = page.getByRole('dialog', { name: 'Entre para continuar' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('link', { name: 'Entrar' })).toBeFocused();
-    await expect(dialog.getByRole('link', { name: 'Entrar' })).toHaveAttribute(
-      'href',
-      '/login?next=%2Fuser%2Fsamuel_missionary'
-    );
-    await expect(dialog.getByRole('link', { name: 'Criar conta' })).toHaveAttribute(
-      'href',
-      '/select-role'
-    );
-    const axe = await new AxeBuilder({ page })
-      .include('[role="dialog"]')
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(axe.violations).toEqual([]);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
+    await page.getByRole('tab', { name: /postagens/i }).click();
+    const like = page
+      .getByRole('article')
+      .first()
+      .getByRole('button', { name: /curtir postagem/i });
+    await expect(like).toHaveAccessibleName('Curtir postagem · 3 curtidas');
+    await like.click();
+    await expect(like).toHaveAccessibleName('Curtir postagem · 4 curtidas');
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await page.getByRole('tab', { name: /postagens/i }).click();
+    const liked = page
+      .getByRole('article')
+      .first()
+      .getByRole('button', { name: /curtir postagem/i });
+    await expect(liked).toHaveAttribute('aria-pressed', 'true');
+    await liked.click();
+    await expect(liked).toHaveAccessibleName('Curtir postagem · 3 curtidas');
 
-    await page.getByRole('button', { name: 'Mais opções do projeto' }).click();
+    await page.getByRole('button', { name: 'Mais opções da postagem' }).first().click();
     await page.getByRole('menuitem', { name: 'Denunciar' }).click();
-    await expect(page.getByRole('dialog', { name: 'Entre para continuar' })).toBeVisible();
-    await expect(page.getByRole('dialog', { name: /denunciar/i })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Denunciar' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Entre para continuar' })).toHaveCount(0);
+    await axe(page);
+  });
+
+  test('the old supporter address redirects for good to the public profile', async ({
+    page,
+    request,
+  }) => {
+    const response = await request.get('/profile/missionary/samuel_missionary', {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(PROFILE);
+
+    await mockSession(page, 'SUPPORTER');
+    await page.goto('/profile/missionary/samuel_missionary');
+    await expect(page).toHaveURL(new RegExp(`${PROFILE}$`));
   });
 
   test('"Entrar" in the dialog logs in and comes back to the same profile', async ({ page }) => {
-    await page.goto('/user/samuel_missionary');
-    await page.getByRole('tab', { name: /projetos/i }).click();
-    await page
-      .getByRole('button', { name: /^Ofertar$/ })
-      .filter({ visible: true })
-      .last()
-      .click();
+    await page.goto(PROFILE);
+    await page.getByRole('button', { name: 'Seguir', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Entre para continuar' })
       .getByRole('link', { name: 'Entrar' })
@@ -170,10 +169,39 @@ test.describe('Visitor Profile E2E', () => {
     await expect(dialog.getByText('***.982.247-**')).toBeVisible();
     await expect(dialog.getByText('529.982.247-25')).toHaveCount(0);
 
-    const axe = await new AxeBuilder({ page })
+    const axeResults = await new AxeBuilder({ page })
       .include('[role="dialog"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();
-    expect(axe.violations).toEqual([]);
+    expect(axeResults.violations).toEqual([]);
+  });
+});
+
+test.describe('Route access (deny by default)', () => {
+  test('a visitor on a page that is not public goes to login, keeping the address', async ({
+    page,
+  }) => {
+    await page.goto('/qualquer-coisa?x=1');
+    await expect(page).toHaveURL(/\/login\?next=%2Fqualquer-coisa%3Fx%3D1$/);
+  });
+
+  test('a member on an unknown address gets the 404 page, not login', async ({ page }) => {
+    await mockSession(page, 'SUPPORTER');
+    await page.goto('/qualquer-coisa');
+    await expect(
+      page
+        .getByRole('heading', { level: 1, name: 'Página não encontrada' })
+        .filter({ visible: true })
+    ).toBeVisible();
+  });
+
+  test('public pages and their images stay open to a visitor', async ({ page, request }) => {
+    for (const path of ['/', '/explore', PROFILE, '/campaign/campanha-educacao-esperanca']) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(200);
+    }
+    expect((await request.get('/logos/logo_light.PNG', { maxRedirects: 0 })).status()).toBe(200);
+    await page.goto('/');
+    await expect(page.getByRole('main')).toBeVisible();
   });
 });
