@@ -61,6 +61,8 @@ minimumReleaseAgeExclude:
   - '@hookform/resolvers@7.0.0'
   # Allowed before 24 h on request (PR #185); remove after 2026-12-22T02:02Z.
   - minimatch@11.0.20
+  # Allowed before 24 h on request (PR #189); remove after 2026-12-22T08:26Z.
+  - vite@8.4.5
 overrides:
   # typed-rest-client (via @stryker-mutator/core) pins qs@6.15.1, affected by
   # GHSA advisories fixed in 6.16.1 (same major). Drop once it ships a newer qs.
@@ -71,7 +73,7 @@ overrides:
   # cross-spawn <7.1.1: command/argument injection on Windows (eslint).
   'cross-spawn@^7': 7.1.2
   # vite 8.3.0–8.3.6 (via vitest's mocker).
-  'vite@>=8.3.0 <8.3.7': 8.3.8
+  'vite@>=8.3.0 <8.3.7': 8.4.5
   # ws <8.23.0 (via puppeteer-core).
   'ws@^8': 8.23.4
   # css-what <8.1.0: ReDoS (via cheerio > cheerio-select, test only).
