@@ -6,6 +6,7 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
 import FinancialSettingsForm from '@/components/profile/FinancialSettingsForm';
 import { useDonationSettingsSensitive } from '@/hooks/useDonationSettingsSensitive';
@@ -36,7 +37,9 @@ export default function FinancialSettingsSealedLoader() {
       >
         <CardContent sx={{ p: { xs: 2, sm: 3, md: 4 } }}>
           <Stack spacing={2.5}>
-            <Skeleton variant="text" width="55%" height={36} />
+            <Typography variant="h5" component="h1" color="primary.main" sx={{ fontWeight: 700 }}>
+              Configurações Financeiras
+            </Typography>
             <Skeleton variant="rounded" height={72} />
             <Skeleton variant="rounded" height={140} />
             <Skeleton variant="rounded" height={160} />
@@ -60,6 +63,9 @@ export default function FinancialSettingsSealedLoader() {
       >
         <CardContent sx={{ p: { xs: 2, sm: 3, md: 4 } }}>
           <Stack spacing={2}>
+            <Typography variant="h5" component="h1" color="primary.main" sx={{ fontWeight: 700 }}>
+              Configurações Financeiras
+            </Typography>
             <Alert severity="error" role="alert" sx={{ borderRadius: 2 }}>
               {error ?? 'Não foi possível carregar suas configurações financeiras.'}
             </Alert>
