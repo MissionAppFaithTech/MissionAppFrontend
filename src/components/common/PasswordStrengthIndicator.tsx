@@ -5,7 +5,7 @@ import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
-import { colors, darkTokens } from '@/theme/theme';
+import { colors } from '@/theme/theme';
 import { getPasswordStrength, passwordRequirements } from '@/lib/passwordStrength';
 
 const strengthColor = {
@@ -90,14 +90,8 @@ export default function PasswordStrengthIndicator({
                 alignItems: 'center',
                 gap: 0.75,
                 minWidth: 0,
-                color: (t) =>
-                  met
-                    ? t.palette.mode === 'dark'
-                      ? '#4ADE80'
-                      : colors.success
-                    : t.palette.mode === 'dark'
-                      ? darkTokens.textSecondary
-                      : colors.textSecondary,
+                // Tokens, not the scheme: the auth card stays light in dark mode.
+                color: met ? 'success.main' : 'text.secondary',
               }}
             >
               {met ? (

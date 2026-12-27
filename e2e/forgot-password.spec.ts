@@ -10,7 +10,9 @@ async function requestLink(page: Page) {
     .getByRole('button', { name: /enviar link/i })
     .filter({ visible: true })
     .click();
-  await expect(page.getByText(/enviamos um link/i).filter({ visible: true })).toBeVisible();
+  await expect(
+    page.getByText(/se o email informado estiver cadastrado/i).filter({ visible: true })
+  ).toBeVisible();
 }
 
 const sendButton = (page: Page) =>

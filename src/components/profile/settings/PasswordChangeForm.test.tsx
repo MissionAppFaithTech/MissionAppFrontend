@@ -146,7 +146,7 @@ describe('PasswordChangeForm', () => {
   });
 
   it('sends the reset link to the saved e-mail and announces where it went', async () => {
-    vi.mocked(requestPasswordReset).mockResolvedValue({ found: true, message: 'ok' } as never);
+    vi.mocked(requestPasswordReset).mockResolvedValue({ message: 'ok' });
     const user = userEvent.setup();
     render(<PasswordChangeForm currentEmail="ana@missao.org" />);
 

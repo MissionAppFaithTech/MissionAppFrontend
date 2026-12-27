@@ -3,13 +3,17 @@ import {
   listActiveSessions,
   login,
   requestPasswordReset,
-  getResetTokenStatus,
   resetPassword,
   terminateAllSessions,
   endSession,
 } from './auth.service';
-import { MOCK_RESET_TOKEN, MOCK_EXPIRED_RESET_TOKEN } from '@/mocks/auth';
-import { endAllSessionsAction, endSessionAction, loginAction } from '@/app/actions/auth';
+import {
+  endAllSessionsAction,
+  endSessionAction,
+  loginAction,
+  requestPasswordResetAction,
+  resetPasswordAction,
+} from '@/app/actions/auth';
 import { ApiError } from '@/lib/api/client';
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 
@@ -75,156 +79,55 @@ describe('auth.service', () => {
     });
   });
 
-  describe('requestPasswordReset', () => {
-    it('returns found: true for existing mock email', async () => {
-      const res = await requestPasswordReset({ login: validUserEmail });
-      expect(res.found).toBe(true);
-      expect(res.resetPath).toBeDefined();
-    });
-
-    it('returns found: false for unknown email', async () => {
-      const res = await requestPasswordReset({ login: 'nobody@example.com' });
-      expect(res.found).toBe(false);
-    });
-  });
-
-  describe('getResetTokenStatus', () => {
-    it('returns invalid for null or empty token', () => {
-      expect(getResetTokenStatus(null)).toBe('invalid');
-      expect(getResetTokenStatus('')).toBe('invalid');
-    });
-
-    it('returns valid for MOCK_RESET_TOKEN', () => {
-      expect(getResetTokenStatus(MOCK_RESET_TOKEN)).toBe('valid');
-    });
-
-    it('returns expired for MOCK_EXPIRED_RESET_TOKEN', () => {
-      expect(getResetTokenStatus(MOCK_EXPIRED_RESET_TOKEN)).toBe('expired');
-    });
-  });
-
-  describe('resetPassword', () => {
-    it('successfully resets password with matching passwords and valid token', async () => {
-      const res = await resetPassword({
-        token: MOCK_RESET_TOKEN,
-        password: 'NewStrongPass1!',
-        passwordConfirmation: 'NewStrongPass1!',
-      });
-      expect(res.message).toContain('sucesso');
-    });
-
-    it('throws error when passwords do not match', async () => {
-      await expect(
-        resetPassword({
-          token: MOCK_RESET_TOKEN,
-          password: 'Password1!',
-          passwordConfirmation: 'DifferentPassword2!',
-        })
-      ).rejects.toThrow('As senhas não coincidem');
-    });
-
-    it('throws error when token is expired', async () => {
-      await expect(
-        resetPassword({
-          token: MOCK_EXPIRED_RESET_TOKEN,
-          password: 'Password1!',
-          passwordConfirmation: 'Password1!',
-        })
-      ).rejects.toThrow('Este link expirou');
-    });
-
-    it('throws error when the token is unknown', async () => {
-      await expect(
-        resetPassword({
-          token: 'not-a-token',
-          password: 'Password1!',
-          passwordConfirmation: 'Password1!',
-        })
-      ).rejects.toThrow('Link inválido. Solicite uma nova redefinição de senha.');
-    });
-  });
-
-  describe('with the real backend (mocks off)', () => {
+  describe('password reset', () => {
     let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
 
-    async function loadRealService() {
-      vi.resetModules();
-      vi.doMock('@/mocks/auth', async (importOriginal) => ({
-        ...(await importOriginal<typeof import('@/mocks/auth')>()),
-        USE_AUTH_MOCKS: false,
-      }));
-      const service = await import('./auth.service');
-      const actions = await import('@/app/actions/auth');
-      return { service, actions };
-    }
-
     beforeEach(async () => {
+      vi.clearAllMocks();
       envelopeHelper = await mockEnvelopeKeyFetch();
     });
 
     afterEach(() => {
       envelopeHelper?.restore();
       envelopeHelper = null;
-      vi.doUnmock('@/mocks/auth');
     });
 
-    it('seals forgot-password email into encryptedEnvelope and relays backend message', async () => {
-      const { service, actions } = await loadRealService();
-      vi.mocked(actions.requestPasswordResetAction).mockResolvedValue({
+    it('seals the e-mail and relays the answer of the API, which never tells if the account exists', async () => {
+      vi.mocked(requestPasswordResetAction).mockResolvedValue({
         ok: true,
         data: { message: 'Se o e-mail existir, enviaremos um link.' },
       });
 
-      await expect(service.requestPasswordReset({ login: '  Ana@Missao.org ' })).resolves.toEqual({
-        found: true,
+      await expect(requestPasswordReset({ login: '  Ana@Missao.org ' })).resolves.toEqual({
         message: 'Se o e-mail existir, enviaremos um link.',
       });
-      const sent = vi.mocked(actions.requestPasswordResetAction).mock.calls[0][0] as Record<
-        string,
-        unknown
-      >;
+      const sent = vi.mocked(requestPasswordResetAction).mock.calls[0][0];
       expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
-      const unsealed = await envelopeHelper!.unseal(
-        String(sent.encryptedEnvelope),
-        'auth.forgot_password'
-      );
-      expect(unsealed).toEqual({ login: 'ana@missao.org' });
+      await expect(
+        envelopeHelper!.unseal(sent.encryptedEnvelope, 'auth.forgot_password')
+      ).resolves.toEqual({ login: 'ana@missao.org' });
     });
 
-    it('cannot judge a token on the client', async () => {
-      const { service } = await loadRealService();
-
-      expect(service.getResetTokenStatus('any-token')).toBe('unknown');
-      expect(service.getResetTokenStatus(null)).toBe('invalid');
-    });
-
-    it('seals reset-password token and new password into encryptedEnvelope', async () => {
-      const { service, actions } = await loadRealService();
-      vi.mocked(actions.resetPasswordAction).mockResolvedValue({
+    it('seals the token and the new password, and relays a refused link', async () => {
+      vi.mocked(resetPasswordAction).mockResolvedValue({
         ok: false,
-        status: 400,
+        status: 401,
         message: 'Link inválido ou expirado.',
+        code: 'E_INVALID_PASSWORD_RESET_TOKEN',
       });
-      const input = {
-        token: 'server-token',
-        password: 'Password1!',
-        passwordConfirmation: 'Password1!',
-      };
 
-      await expect(service.resetPassword(input)).rejects.toMatchObject({
-        status: 400,
-        message: 'Link inválido ou expirado.',
-      });
-      const sent = vi.mocked(actions.resetPasswordAction).mock.calls[0][0] as Record<
-        string,
-        unknown
-      >;
+      await expect(
+        resetPassword({
+          token: 'server-token',
+          password: 'Password1!',
+          passwordConfirmation: 'Password1!',
+        })
+      ).rejects.toMatchObject({ status: 401, code: 'E_INVALID_PASSWORD_RESET_TOKEN' });
+      const sent = vi.mocked(resetPasswordAction).mock.calls[0][0];
       expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
-      const unsealed = await envelopeHelper!.unseal(
-        String(sent.encryptedEnvelope),
-        'auth.reset_password'
-      );
-      expect(unsealed).toEqual({
+      await expect(
+        envelopeHelper!.unseal(sent.encryptedEnvelope, 'auth.reset_password')
+      ).resolves.toEqual({
         token: 'server-token',
         newPassword: 'Password1!',
         newPasswordConfirmation: 'Password1!',

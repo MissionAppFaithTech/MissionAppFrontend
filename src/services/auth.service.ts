@@ -1,11 +1,3 @@
-import {
-  findMockUserByEmail,
-  getMockResetTokenStatus,
-  issueMockResetToken,
-  mockDelay,
-  RESET_PASSWORD_TOKEN_TTL_MINUTES,
-  USE_AUTH_MOCKS,
-} from '@/mocks/auth';
 import type { AuthUser } from '@/lib/api/auth-response';
 import {
   endAllSessionsAction,
@@ -18,7 +10,8 @@ import { callAction } from '@/lib/api/callAction';
 import { bffRequest } from '@/lib/api/client';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
 
-export { USE_AUTH_MOCKS, RESET_PASSWORD_TOKEN_TTL_MINUTES };
+/** Validity of the link in the reset e-mail; same value as the backend. */
+export const RESET_PASSWORD_TOKEN_TTL_MINUTES = 60;
 
 export type LoginPayload = {
   login: string;
@@ -38,81 +31,26 @@ export async function login(data: LoginPayload): Promise<{ user: AuthUser }> {
   );
 }
 
-export type ForgotPasswordResult = {
-  found: boolean;
-  message: string;
-  resetPath?: string;
-};
-
-export async function requestPasswordReset(data: { login: string }): Promise<ForgotPasswordResult> {
-  if (USE_AUTH_MOCKS) {
-    await mockDelay();
-    const user = findMockUserByEmail(data.login);
-
-    if (!user) {
-      return {
-        found: false,
-        message: 'Não encontramos uma conta com este e-mail.',
-      };
-    }
-
-    const issued = issueMockResetToken();
-
-    return {
-      found: true,
-      message: `Enviamos um link para redefinir sua senha. O link expira em ${RESET_PASSWORD_TOKEN_TTL_MINUTES} minutos.`,
-      /** Só em mock: link local para abrir a tela sem e-mail. */
-      resetPath: `/reset-password?token=${issued.token}`,
-    };
-  }
-
-  const { message } = await callAction(() =>
+/**
+ * Asks for the reset link. The API answers the same for every address, so
+ * nobody learns whether an account exists.
+ */
+export async function requestPasswordReset(data: { login: string }): Promise<{ message: string }> {
+  return callAction(() =>
     callSealedAction({
       purpose: 'auth.forgot_password',
       confidential: { login: data.login.trim().toLowerCase() },
       action: requestPasswordResetAction,
     })
   );
-  return { found: true, message };
 }
 
-export type ResetPasswordResult = {
-  message: string;
-};
-
-export type ResetTokenStatus = 'valid' | 'expired' | 'invalid' | 'unknown';
-
-/** No mock valida no cliente; com back real só o submit confirma. */
-export function getResetTokenStatus(token: string | null): ResetTokenStatus {
-  if (!token) return 'invalid';
-  if (!USE_AUTH_MOCKS) return 'unknown';
-  return getMockResetTokenStatus(token);
-}
-
+/** Saves the new password. Only the API can tell whether the link still works. */
 export async function resetPassword(data: {
   token: string;
   password: string;
   passwordConfirmation: string;
-}): Promise<ResetPasswordResult> {
-  if (USE_AUTH_MOCKS) {
-    await mockDelay();
-    const status = getMockResetTokenStatus(data.token);
-
-    if (status === 'expired') {
-      throw new Error('Este link expirou. Solicite uma nova redefinição de senha.');
-    }
-
-    if (status === 'invalid') {
-      throw new Error('Link inválido. Solicite uma nova redefinição de senha.');
-    }
-
-    if (data.password !== data.passwordConfirmation) {
-      throw new Error('As senhas não coincidem');
-    }
-
-    return { message: 'Senha redefinida com sucesso.' };
-  }
-
+}): Promise<{ message: string }> {
   return callAction(() =>
     callSealedAction({
       purpose: 'auth.reset_password',
