@@ -1,13 +1,13 @@
 import { BackendApiError } from '@/lib/api/backend';
-import { BFF_SECRET_HEADER } from '@/lib/api/clientIp';
+import { BFF_SECRET_HEADER, SHARED_READ_HEADER } from '@/lib/api/clientIp';
 import { getBackendApiBase } from '@/lib/api/config';
 
 /**
  * Anonymous read of a public backend endpoint, for `'use cache'` functions
  * (ADR-0004). It never reads cookies or request headers and never sends a
- * token, so the result can be shared by every visitor. The BFF secret without
- * an end-user IP puts these reads in the Next.js server's own rate-limit budget
- * (backend ADR-0036).
+ * token, so the result can be shared by every visitor. The BFF secret with the
+ * shared-read header puts these reads in the Next.js server's own rate-limit
+ * budget (backend ADR-0047).
  */
 export async function publicBackendFetch<T>(path: string): Promise<T> {
   const secret = process.env.BFF_SHARED_SECRET;
@@ -15,7 +15,7 @@ export async function publicBackendFetch<T>(path: string): Promise<T> {
     headers: {
       Accept: 'application/json',
       'x-client-type': 'web',
-      ...(secret ? { [BFF_SECRET_HEADER]: secret } : {}),
+      ...(secret ? { [BFF_SECRET_HEADER]: secret, [SHARED_READ_HEADER]: '1' } : {}),
     },
   });
 

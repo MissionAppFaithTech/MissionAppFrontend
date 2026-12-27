@@ -73,8 +73,12 @@ export function refreshTokens(
 /** Maps any thrown error to a JSON response; non-backend failures become 502. */
 export function bffErrorResponse(error: unknown, fallbackMessage: string, tag: string) {
   if (error instanceof BackendApiError) {
-    return NextResponse.json(toBffError(error.status, error.body, fallbackMessage), {
+    const body = toBffError(error.status, error.body, fallbackMessage);
+    return NextResponse.json(body, {
       status: error.status,
+      headers: body.retryAfterSeconds
+        ? { 'Retry-After': String(body.retryAfterSeconds), 'Cache-Control': 'no-store' }
+        : undefined,
     });
   }
 

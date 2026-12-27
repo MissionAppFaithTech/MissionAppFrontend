@@ -20,6 +20,8 @@ import Typography from '@mui/material/Typography';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import {
   ACCOUNT_DELETION_CONFIRMATION_WORD,
   accountClosureSchema,
@@ -79,6 +81,7 @@ export default function AccountClosureSection({ role }: { role: Role }) {
   const [confirmation, setConfirmation] = useState('');
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
   const [closing, setClosing] = useState(false);
+  const wait = useRetryWait(() => setErrors({}));
 
   const close = () => {
     if (closing) return;
@@ -113,6 +116,7 @@ export default function AccountClosureSection({ role }: { role: Role }) {
         'Não foi possível encerrar a conta.'
       );
       setErrors(found);
+      wait.start(error);
       if (!found.form) focusFirstError(found, FIELD_IDS);
       setClosing(false);
     }
@@ -239,6 +243,7 @@ export default function AccountClosureSection({ role }: { role: Role }) {
               ) : null}
             </Stack>
           </DialogContent>
+          <RetryWaitStatus wait={wait} />
           <DialogActions
             sx={{
               px: 3,
@@ -262,9 +267,10 @@ export default function AccountClosureSection({ role }: { role: Role }) {
               type="submit"
               tone="danger"
               loading={closing}
+              disabled={wait.waiting}
               sx={{ minHeight: 44, px: 2.5, fontWeight: 700 }}
             >
-              {copy.confirm}
+              {wait.label ?? copy.confirm}
             </PillButton>
           </DialogActions>
         </Box>

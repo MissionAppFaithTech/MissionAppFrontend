@@ -7,7 +7,9 @@ export class ApiError extends Error {
     public status: number,
     public fieldErrors: Record<string, string> = {},
     /** Stable backend error code (`E_*`, backend ADR-0034), when known. */
-    public code?: string
+    public code?: string,
+    /** Seconds until it makes sense to try again, when the API sent them. */
+    public retryAfterSeconds?: number
   ) {
     super(message);
     this.name = 'ApiError';
@@ -57,7 +59,8 @@ export async function bffRequest<T>(path: string, options: BffRequestOptions): P
       typeof error.message === 'string' && error.message ? error.message : fallbackMessage,
       response.status,
       error.fieldErrors ?? {},
-      typeof error.code === 'string' ? error.code : undefined
+      typeof error.code === 'string' ? error.code : undefined,
+      typeof error.retryAfterSeconds === 'number' ? error.retryAfterSeconds : undefined
     );
   }
 

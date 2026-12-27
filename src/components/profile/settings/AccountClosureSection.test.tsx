@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import AccountClosureSection from './AccountClosureSection';
 import { ApiError } from '@/lib/api/client';
 import { closeAccount } from '@/services/profile.service';
@@ -199,5 +200,17 @@ describe('AccountClosureSection — supporter (hard delete)', () => {
       severity: 'info',
       message: 'Sua conta de apoiador foi excluída definitivamente.',
     });
+  });
+
+  it('shows the wait on the confirm button when the API limits the confirmations', async () => {
+    vi.mocked(closeAccount).mockRejectedValue(limitedFor1s());
+    const user = userEvent.setup();
+    render(<AccountClosureSection role="missionary" />);
+
+    await user.click(screen.getByRole('button', { name: 'Desativar Conta de Missionário' }));
+    await user.type(password(), 'Senha@123');
+    await user.click(within(dialog()).getByRole('button', { name: 'Desativar conta' }));
+
+    await expectWaitThenRetry(/^Desativar conta$/, vi.mocked(closeAccount));
   });
 });

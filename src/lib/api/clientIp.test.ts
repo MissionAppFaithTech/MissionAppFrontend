@@ -47,8 +47,8 @@ describe('forwardedClientHeaders', () => {
     });
   });
 
-  it('forwards nothing without a client IP', async () => {
-    await expect(forwardedClientHeaders()).resolves.toEqual({});
+  it('still identifies the site without a client IP, so the API can warn about the proxy', async () => {
+    await expect(forwardedClientHeaders()).resolves.toEqual({ [BFF_SECRET_HEADER]: 'segredo' });
   });
 
   it('forwards nothing outside a request', async () => {

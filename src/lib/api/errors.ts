@@ -19,6 +19,8 @@ export type BffErrorBody = {
   fieldErrors?: Record<string, string>;
   /** Stable backend error code (`E_*`, backend ADR-0034), when the API sent one. */
   code?: string;
+  /** Seconds until it makes sense to try again (423, 429 and 503), when the API sent them. */
+  retryAfterSeconds?: number;
 };
 
 /**
@@ -157,7 +159,11 @@ export function localizeFieldError(error: VineFieldError): string {
 export function toBffError(status: number, body: unknown, fallback: string): BffErrorBody {
   const { code, retryAfterSeconds } = envelopeFields(body);
   const result = toBffErrorBody(status, body, fallback, code, retryAfterSeconds);
-  return code ? { ...result, code } : result;
+  return {
+    ...result,
+    ...(code ? { code } : {}),
+    ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+  };
 }
 
 function toBffErrorBody(

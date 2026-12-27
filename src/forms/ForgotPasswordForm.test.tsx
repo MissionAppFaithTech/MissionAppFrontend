@@ -2,6 +2,7 @@ import { Activity } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import ForgotPasswordForm from './ForgotPasswordForm';
 import { requestPasswordReset } from '@/services/auth.service';
 
@@ -182,5 +183,15 @@ describe('ForgotPasswordForm', () => {
     expect(
       await screen.findByRole('link', { name: 'Clique aqui para simular o link do e-mail' })
     ).toHaveAttribute('href', '/reset-password?token=abc');
+  });
+
+  it('shows the wait on the button when the API limits the requests', async () => {
+    vi.mocked(requestPasswordReset).mockRejectedValue(limitedFor1s());
+    const user = userEvent.setup();
+    render(<ForgotPasswordForm />);
+
+    await submit(user);
+
+    await expectWaitThenRetry(/enviar link/i, vi.mocked(requestPasswordReset));
   });
 });

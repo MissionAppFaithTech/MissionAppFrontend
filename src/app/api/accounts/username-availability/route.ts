@@ -1,6 +1,8 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/api/backend';
 import { bffErrorResponse } from '@/lib/api/bff';
+import { browserHeaders } from '@/lib/auth/browserId';
 
 type UsernameAvailabilityResponse = {
   data: {
@@ -25,7 +27,8 @@ export async function GET(request: Request) {
 
   try {
     const result = await backendFetch<UsernameAvailabilityResponse>(
-      `/accounts/username-availability?username=${encodeURIComponent(username)}`
+      `/accounts/username-availability?username=${encodeURIComponent(username)}`,
+      { headers: browserHeaders(await cookies()) }
     );
 
     return NextResponse.json(result);

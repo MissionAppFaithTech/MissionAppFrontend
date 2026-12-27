@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import EmailChangeForm from './EmailChangeForm';
 import { ApiError } from '@/lib/api/client';
 import { changeAccountEmail } from '@/services/profile.service';
@@ -163,5 +164,17 @@ describe('EmailChangeForm', () => {
     expect(useFeedbackStore.getState().current?.message).toMatch(
       /^E-mail de login alterado para novo@missao\.org\./
     );
+  });
+
+  it('shows the wait on the button when the API limits the confirmations', async () => {
+    vi.mocked(changeAccountEmail).mockRejectedValue(limitedFor1s());
+    const user = userEvent.setup();
+    render(<EmailChangeForm currentEmail="atual@missao.org" />);
+
+    await user.type(newEmail(), 'novo@missao.org');
+    await user.type(password(), 'Senha@123');
+    await user.click(submit());
+
+    await expectWaitThenRetry(/^Atualizar e-mail$/i, vi.mocked(changeAccountEmail));
   });
 });

@@ -25,7 +25,7 @@ export const E2E_REDIS_DB = '2';
 // NOTE: the suite's own catalog search indexes (backend ADR-0042), so the dev
 // indexes on the same Elasticsearch are never touched.
 export const E2E_INDEX_PREFIX = 'e2e_';
-const PG_CONTAINER = 'missionapp-pg';
+const PG_CONTAINER = process.env.E2E_PG_CONTAINER ?? 'missionapp-pg';
 const REDIS_CONTAINER = process.env.E2E_REDIS_CONTAINER ?? 'missionapp-dragonfly';
 
 /** Values of the backend `.env` (no expansion; enough for user/password keys). */

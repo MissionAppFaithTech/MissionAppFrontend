@@ -38,6 +38,8 @@ import Typography from '@mui/material/Typography';
 import { updateDonationSettingsAction } from '@/app/actions/donation';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import StyledTextArea from '@/components/common/StyledTextArea';
 import DonationModal from '@/components/profile/DonationModal';
 import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
@@ -191,6 +193,8 @@ export default function FinancialSettingsForm({
     },
   };
 
+  const wait = useRetryWait(() => setFormError(null));
+
   const closePasswordDialog = () => {
     if (saving) return;
     setPendingSubmit(null);
@@ -235,6 +239,7 @@ export default function FinancialSettingsForm({
             donationMessage: payload.donationMessage,
           });
       if (!result.ok) {
+        wait.start(result);
         if (result.fieldErrors?.currentPassword) {
           setPasswordError(result.fieldErrors.currentPassword);
           if (!pendingSubmit) {
@@ -915,12 +920,14 @@ export default function FinancialSettingsForm({
                   tone="primaryFilled"
                   size="medium"
                   loading={saving}
+                  disabled={wait.waiting}
                   sx={{ px: 4 }}
                 >
                   <SaveOutlinedIcon sx={{ fontSize: 18, mr: 0.75 }} />
-                  Salvar Configurações
+                  {wait.label ?? 'Salvar Configurações'}
                 </PillButton>
               </Box>
+              <RetryWaitStatus wait={wait} />
             </Stack>
           </Box>
         </CardContent>
@@ -1020,9 +1027,10 @@ export default function FinancialSettingsForm({
                   tone="primaryFilled"
                   size="medium"
                   loading={saving}
+                  disabled={wait.waiting}
                   sx={{ ...FORM_ACTION_BUTTON_SX, width: { xs: '100%', sm: 'auto' } }}
                 >
-                  Confirmar e salvar
+                  {wait.label ?? 'Confirmar e salvar'}
                 </PillButton>
               </Stack>
             </Stack>

@@ -594,6 +594,8 @@ const routes = {
     });
   },
   'DELETE /api/v1/auth/logout': (_request, response) => send(response, 204),
+  // The BFF asks before giving the browser its anonymous id (backend ADR-0047).
+  'POST /api/v1/internal/auth/browser-admission': (_request, response) => send(response, 204),
   // Sign-up (backend `POST /accounts` and `POST /accounts/missionaries`): this
   // address is always taken, so the wizard has a field the API rejects at the end.
   'POST /api/v1/accounts': signUp,

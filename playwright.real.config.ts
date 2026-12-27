@@ -46,8 +46,6 @@ export default defineConfig({
         API_URL: apiUrl,
         // Same secret on both sides (ADR-0032), read from the backend `.env`.
         BFF_SHARED_SECRET: backendEnvFile().BFF_SHARED_SECRET ?? '',
-        // Every spec searches from the same IP; the per-IP limit has unit tests.
-        CATALOG_SEARCH_IP_LIMIT: '100000',
       },
     },
   ],

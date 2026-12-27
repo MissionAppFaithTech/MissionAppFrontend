@@ -10,6 +10,8 @@ export type ActionFailure = {
   fieldErrors?: Record<string, string>;
   /** Stable backend error code (`E_*`, backend ADR-0034), when known. */
   code?: string;
+  /** Seconds until it makes sense to try again, when the API sent them. */
+  retryAfterSeconds?: number;
 };
 
 export type ActionResult<T> = { ok: true; data: T } | ActionFailure;

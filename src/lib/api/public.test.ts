@@ -41,7 +41,7 @@ describe('publicBackendFetch', () => {
     expect(headers).not.toHaveProperty('x-missionapp-bff-secret');
   });
 
-  it('sends the BFF secret without a client IP, for the server budget (backend ADR-0036)', async () => {
+  it('marks the read as shared by every visitor, without a client IP (backend ADR-0047)', async () => {
     vi.stubEnv('BFF_SHARED_SECRET', 'segredo');
     fetchSpy.mockResolvedValue(json({ data: {} }));
 
@@ -49,6 +49,7 @@ describe('publicBackendFetch', () => {
 
     const headers = fetchSpy.mock.calls[0][1]?.headers as Record<string, string>;
     expect(headers['x-missionapp-bff-secret']).toBe('segredo');
+    expect(headers['x-missionapp-shared-read']).toBe('1');
     expect(headers).not.toHaveProperty('x-missionapp-client-ip');
   });
 
