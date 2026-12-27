@@ -3,11 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import ResetPasswordForm from './ResetPasswordForm';
+import { ApiError } from '@/lib/api/client';
 import { resetPassword } from '@/services/auth.service';
 
 vi.mock('@/services/auth.service', () => ({
-  getResetTokenStatus: (token: string | null) =>
-    token === 'expired-token' ? 'expired' : token ? 'valid' : 'invalid',
   RESET_PASSWORD_TOKEN_TTL_MINUTES: 60,
   resetPassword: vi.fn(),
 }));
@@ -60,13 +59,23 @@ describe('ResetPasswordForm', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Link inválido' })).toBeInTheDocument();
   });
 
-  it('offers a new link when the reset link expired', () => {
-    render(<ResetPasswordForm token="expired-token" />);
-
-    expect(screen.getByText('Link expirado')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /expirou \(validade máxima de 60 minutos\)/
+  it('offers a new link when the API refuses this one', async () => {
+    const user = userEvent.setup();
+    vi.mocked(resetPassword).mockRejectedValueOnce(
+      new ApiError('Token inválido', 401, {}, 'E_INVALID_PASSWORD_RESET_TOKEN')
     );
+    render(<ResetPasswordForm token="old" />);
+
+    await user.type(screen.getByLabelText(/^nova senha/i), STRONG);
+    await user.type(screen.getByLabelText(/^confirmar nova senha/i), STRONG);
+    await user.click(screen.getByRole('button', { name: /salvar nova senha/i }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Link inválido ou expirado' })
+      ).toHaveFocus()
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/já foi usado, expirou.*60 minutos/);
     expect(screen.getByRole('link', { name: 'Solicitar novo link' })).toHaveAttribute(
       'href',
       '/forgot-password'

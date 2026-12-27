@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { colors, darkTokens } from '@/theme/theme';
+import { renderInColorScheme } from '@/test/colorScheme';
+import { resolvedStyle } from '@/test/resolvedStyle';
+import { colors } from '@/theme/theme';
+import AuthCard from './AuthCard';
 import PasswordStrengthIndicator from './PasswordStrengthIndicator';
 
 describe('PasswordStrengthIndicator', () => {
@@ -29,7 +31,7 @@ describe('PasswordStrengthIndicator', () => {
   });
 
   it('marks met rules without relying on color alone', () => {
-    render(<PasswordStrengthIndicator password="Aa1!" />);
+    renderInColorScheme(<PasswordStrengthIndicator password="Aa1!" />, 'light');
 
     expect(screen.getByLabelText(/uma letra maiúscula: atendido/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/uma letra minúscula: atendido/i)).toBeInTheDocument();
@@ -59,18 +61,29 @@ function hexToRgb(hex: string) {
 }
 
 describe('PasswordStrengthIndicator – dark mode', () => {
-  it('keeps met and missing rules readable on the dark background', () => {
-    render(
-      <ThemeProvider theme={createTheme({ palette: { mode: 'dark' } })}>
+  const met = () => screen.getByLabelText(/uma letra maiúscula: atendido/i);
+  const missing = () => screen.getByLabelText(/pelo menos 8 caracteres: faltando/i);
+
+  it('uses the theme colors for met and missing rules', () => {
+    renderInColorScheme(<PasswordStrengthIndicator password="Aa1!" />, 'dark');
+
+    expect(getComputedStyle(met()).color).toBe(
+      resolvedStyle('color', 'var(--mui-palette-success-main)', met())
+    );
+    expect(getComputedStyle(missing()).color).toBe(
+      resolvedStyle('color', 'var(--mui-palette-text-secondary)', missing())
+    );
+  });
+
+  it('stays dark on the auth card, which is white in dark mode too (WCAG 1.4.3)', () => {
+    renderInColorScheme(
+      <AuthCard>
         <PasswordStrengthIndicator password="Aa1!" />
-      </ThemeProvider>
+      </AuthCard>,
+      'dark'
     );
 
-    expect(getComputedStyle(screen.getByLabelText(/uma letra maiúscula: atendido/i)).color).toBe(
-      hexToRgb('#4ADE80')
-    );
-    expect(
-      getComputedStyle(screen.getByLabelText(/pelo menos 8 caracteres: faltando/i)).color
-    ).toBe(hexToRgb(darkTokens.textSecondary));
+    expect(getComputedStyle(met()).color).toBe(hexToRgb(colors.success));
+    expect(getComputedStyle(missing()).color).toBe(hexToRgb(colors.textSecondary));
   });
 });

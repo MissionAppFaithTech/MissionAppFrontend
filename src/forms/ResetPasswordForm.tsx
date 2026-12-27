@@ -12,32 +12,31 @@ import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
 import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
 import { useRetryWait } from '@/hooks/useRetryWait';
+import { ApiError } from '@/lib/api/client';
 import { resetPasswordSchema, type ResetPasswordFormData } from '@/schemas/auth.schema';
-import {
-  getResetTokenStatus,
-  RESET_PASSWORD_TOKEN_TTL_MINUTES,
-  resetPassword,
-} from '@/services/auth.service';
+import { RESET_PASSWORD_TOKEN_TTL_MINUTES, resetPassword } from '@/services/auth.service';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 
 type ResetPasswordFormProps = {
   token: string | null;
 };
 
+/** The API refused the link: unknown, already used or expired. */
+const REFUSED_LINK_CODE = 'E_INVALID_PASSWORD_RESET_TOKEN';
 const PASSWORD_FIELD_ID = 'reset-password-new';
 const PASSWORD_RULES_ID = 'reset-password-rules';
 
 export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   const [done, setDone] = useState(false);
+  const [linkRefused, setLinkRefused] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const wait = useRetryWait(() => setFormError(null));
   useBrowserPreparation('login');
-  // The form is replaced by the confirmation; focus follows it (WCAG 2.4.3).
-  const doneHeadingRef = useRef<HTMLHeadingElement>(null);
+  // The form is replaced by the result; focus follows it (WCAG 2.4.3).
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (done) doneHeadingRef.current?.focus();
-  }, [done]);
-  const tokenStatus = getResetTokenStatus(token);
+    if (done || linkRefused) resultHeadingRef.current?.focus();
+  }, [done, linkRefused]);
 
   const {
     control,
@@ -52,41 +51,23 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
 
   const password = watch('password');
 
-  // `getResetTokenStatus` already calls a missing token invalid; `!token` narrows it for TS.
-  if (tokenStatus === 'invalid' || !token) {
+  if (!token || linkRefused) {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
-        <Typography component="h2" variant="body1" sx={{ fontWeight: 600 }}>
-          Link inválido
+        <Typography
+          ref={resultHeadingRef}
+          component="h2"
+          tabIndex={-1}
+          variant="body1"
+          sx={{ fontWeight: 600, outline: 'none' }}
+        >
+          {linkRefused ? 'Link inválido ou expirado' : 'Link inválido'}
         </Typography>
 
         <Alert severity="error" role="alert" aria-live="assertive">
-          O link de redefinição informado não é válido. Solicite um novo link para continuar.
-        </Alert>
-
-        <PillButton
-          href="/forgot-password"
-          tone="cta"
-          fullWidth
-          sx={FORM_ACTION_BUTTON_SX}
-          startIcon={<EmailOutlinedIcon />}
-        >
-          Solicitar novo link
-        </PillButton>
-      </Stack>
-    );
-  }
-
-  if (tokenStatus === 'expired') {
-    return (
-      <Stack spacing={2.5} sx={{ width: '100%' }}>
-        <Typography variant="body1" sx={{ fontWeight: 600 }}>
-          Link expirado
-        </Typography>
-
-        <Alert severity="warning" role="alert" aria-live="assertive">
-          Este link de redefinição expirou (validade máxima de {RESET_PASSWORD_TOKEN_TTL_MINUTES}{' '}
-          minutos). Por motivos de segurança, solicite um novo link.
+          {linkRefused
+            ? `Este link já foi usado, expirou ou não é válido. Ele vale por ${RESET_PASSWORD_TOKEN_TTL_MINUTES} minutos. Solicite um novo link para continuar.`
+            : 'O link de redefinição informado não é válido. Solicite um novo link para continuar.'}
         </Alert>
 
         <PillButton
@@ -106,7 +87,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
     return (
       <Stack spacing={2.5} sx={{ width: '100%' }}>
         <Typography
-          ref={doneHeadingRef}
+          ref={resultHeadingRef}
           component="h2"
           tabIndex={-1}
           variant="body1"
@@ -143,6 +124,10 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       });
       setDone(true);
     } catch (error) {
+      if (error instanceof ApiError && error.code === REFUSED_LINK_CODE) {
+        setLinkRefused(true);
+        return;
+      }
       setFormError(error instanceof Error ? error.message : 'Não foi possível redefinir a senha');
       wait.start(error);
     }

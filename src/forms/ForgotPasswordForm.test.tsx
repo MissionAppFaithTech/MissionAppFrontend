@@ -12,6 +12,9 @@ vi.mock('@/services/auth.service', () => ({
 }));
 
 const EMAIL = 'ana@example.com';
+/** What the API answers for every address, with or without an account. */
+const ANSWER =
+  'Se o email informado estiver cadastrado, você receberá instruções de redefinição de senha.';
 
 async function submit(user: ReturnType<typeof userEvent.setup>, email = EMAIL) {
   await user.type(screen.getByRole('textbox', { name: 'E-mail' }), email);
@@ -25,7 +28,7 @@ describe('ForgotPasswordForm', () => {
 
   describe('after the link is sent', () => {
     beforeEach(() => {
-      vi.mocked(requestPasswordReset).mockResolvedValue({ found: true, message: 'ok' });
+      vi.mocked(requestPasswordReset).mockResolvedValue({ message: ANSWER });
     });
 
     it('offers "Voltar" to the login page', async () => {
@@ -34,7 +37,9 @@ describe('ForgotPasswordForm', () => {
 
       await submit(user);
 
-      expect(await screen.findByText(/enviamos um link/i)).toHaveTextContent(EMAIL);
+      expect(await screen.findByRole('alert')).toHaveTextContent(ANSWER);
+      expect(screen.getByText(/e-mail informado/i)).toHaveTextContent(EMAIL);
+      expect(screen.queryByText(/conta encontrada|enviamos/i)).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Voltar' })).toHaveAttribute('href', '/login');
     });
 
@@ -56,7 +61,7 @@ describe('ForgotPasswordForm', () => {
       await submit(user);
 
       await waitFor(() =>
-        expect(screen.getByRole('heading', { level: 2, name: 'Conta encontrada' })).toHaveFocus()
+        expect(screen.getByRole('heading', { level: 2, name: 'Confira seu e-mail' })).toHaveFocus()
       );
 
       await user.click(screen.getByRole('button', { name: 'Enviar para outro e-mail' }));
@@ -73,7 +78,7 @@ describe('ForgotPasswordForm', () => {
       );
 
       await submit(user);
-      expect(await screen.findByText(/enviamos um link/i)).toBeInTheDocument();
+      expect(await screen.findByText(ANSWER)).toBeInTheDocument();
 
       // Navigating away hides the page; coming back shows it again.
       rerender(
@@ -90,7 +95,7 @@ describe('ForgotPasswordForm', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: /enviar link/i })).toBeVisible()
       );
-      expect(screen.queryByText(/enviamos um link/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(ANSWER)).not.toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'E-mail' })).toHaveValue('');
     });
   });
@@ -117,22 +122,6 @@ describe('ForgotPasswordForm', () => {
 
     expect(screen.getByRole('textbox', { name: 'E-mail' })).toHaveValue('rascunho@');
     expect(requestPasswordReset).not.toHaveBeenCalled();
-  });
-
-  it('offers "Voltar" and another try when the account is not found', async () => {
-    const user = userEvent.setup();
-    vi.mocked(requestPasswordReset).mockResolvedValue({ found: false, message: 'nope' });
-    render(<ForgotPasswordForm />);
-
-    await submit(user);
-
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: /não encontramos essa conta/i })).toHaveFocus()
-    );
-    expect(screen.getByRole('link', { name: 'Voltar' })).toHaveAttribute('href', '/login');
-
-    await user.click(screen.getByRole('button', { name: 'Tentar outro e-mail' }));
-    expect(screen.getByRole('textbox', { name: 'E-mail' })).toHaveValue('');
   });
 
   it('shows the error and stays on the form when the request fails', async () => {
@@ -167,22 +156,6 @@ describe('ForgotPasswordForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Não foi possível enviar o link de redefinição'
     );
-  });
-
-  it('links straight to the reset page when the mocked e-mail returns it', async () => {
-    const user = userEvent.setup();
-    vi.mocked(requestPasswordReset).mockResolvedValueOnce({
-      found: true,
-      message: 'ok',
-      resetPath: '/reset-password?token=abc',
-    });
-    render(<ForgotPasswordForm />);
-
-    await submit(user);
-
-    expect(
-      await screen.findByRole('link', { name: 'Clique aqui para simular o link do e-mail' })
-    ).toHaveAttribute('href', '/reset-password?token=abc');
   });
 
   it('shows the wait on the button when the API limits the requests', async () => {

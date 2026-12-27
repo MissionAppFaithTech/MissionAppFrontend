@@ -41,7 +41,6 @@ vi.mock('next/navigation', async () => {
 vi.mock('@/services/auth.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/auth.service')>()),
   requestPasswordReset: vi.fn(async () => ({
-    found: true,
     message: 'Se o e-mail estiver cadastrado, você receberá as instruções.',
   })),
 }));
