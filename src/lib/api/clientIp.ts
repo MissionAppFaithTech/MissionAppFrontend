@@ -3,12 +3,15 @@ import { headers } from 'next/headers';
 /** Must match the backend (`app/utils/client_ip.ts`, ADR-0032). */
 export const CLIENT_IP_HEADER = 'x-missionapp-client-ip';
 export const BFF_SECRET_HEADER = 'x-missionapp-bff-secret';
+/** Marks a read cached on this server and shared by every visitor (backend ADR-0047). */
+export const SHARED_READ_HEADER = 'x-missionapp-shared-read';
 
 /**
  * The API sees this server's IP for every user, so per-IP rate limits would be
  * shared by everyone. When `BFF_SHARED_SECRET` is set, forward the end user's IP
  * with the secret so the API can trust it. The proxy in front of Next.js must
  * overwrite `x-real-ip`/`x-forwarded-for` (Vercel does), or users could spoof them.
+ * Without an IP the secret still goes: the API then warns about the proxy setup.
  */
 export async function forwardedClientHeaders(): Promise<Record<string, string>> {
   if (!process.env.BFF_SHARED_SECRET) return {};
@@ -45,7 +48,5 @@ export function clientHeadersFrom(incoming: Pick<Headers, 'get'>): Record<string
   if (!secret) return {};
 
   const ip = clientIpFrom(incoming);
-  if (!ip) return {};
-
-  return { [BFF_SECRET_HEADER]: secret, [CLIENT_IP_HEADER]: ip };
+  return { [BFF_SECRET_HEADER]: secret, ...(ip ? { [CLIENT_IP_HEADER]: ip } : {}) };
 }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { updateDonationSettingsAction } from '@/app/actions/donation';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
+import { expectWaitThenRetry } from '@/test/retryWait';
 import type { FinancialConfigData } from '@/types/profile';
 import FinancialSettingsForm from './FinancialSettingsForm';
 
@@ -358,5 +359,26 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: keyType }));
 
     expect(screen.getByLabelText('Chave Pix')).toHaveAttribute('placeholder', placeholder);
+  });
+
+  it('shows the wait on the save button when the API is limited, without resending', async () => {
+    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      message: 'Serviço temporariamente indisponível.',
+      code: 'E_AUTH_UNAVAILABLE',
+      retryAfterSeconds: 1,
+    });
+    const user = userEvent.setup();
+    render(
+      <FinancialSettingsForm initialData={mockFinancialData} missionaryName="Samuel Mendonça" />
+    );
+
+    const message = screen.getByLabelText(/mensagem/i);
+    await user.clear(message);
+    await user.type(message, 'Nova mensagem.');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
+
+    await expectWaitThenRetry(/salvar configurações/i, vi.mocked(updateDonationSettingsAction));
   });
 });

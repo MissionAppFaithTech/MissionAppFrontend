@@ -25,6 +25,8 @@ import { signupFieldErrors } from '@/forms/register/shared/fieldErrors';
 import { yieldToMain } from '@/lib/scheduler';
 import type { AccessCredentialsValues } from '@/forms/register/types';
 import { accessCredentialsSchema, type AccessCredentialsFormData } from '@/schemas/register.schema';
+import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import {
   usernameAvailabilityHelper,
   useUsernameAvailability,
@@ -78,6 +80,8 @@ export default function AccessCredentialsStep({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const wait = useRetryWait(() => setSubmitError(null));
+  useBrowserPreparation('signup');
   const [serverErrorCount, setServerErrorCount] = useState(0);
   const { status: usernameStatus, suggestions } = useUsernameAvailability({
     username,
@@ -121,6 +125,7 @@ export default function AccessCredentialsStep({
       setSubmitError(
         error instanceof Error ? error.message : 'Não foi possível concluir o cadastro'
       );
+      wait.start(error);
     }
   };
 
@@ -136,6 +141,7 @@ export default function AccessCredentialsStep({
       submitLabel={submitLabel}
       submittingLabel="Finalizando..."
       isSubmitting={isSubmitting}
+      wait={wait}
     >
       {submitError ? (
         <Box

@@ -9,6 +9,9 @@ import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import LoginIcon from '@mui/icons-material/Login';
 import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import { resetPasswordSchema, type ResetPasswordFormData } from '@/schemas/auth.schema';
 import {
   getResetTokenStatus,
@@ -27,6 +30,8 @@ const PASSWORD_RULES_ID = 'reset-password-rules';
 export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   const [done, setDone] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const wait = useRetryWait(() => setFormError(null));
+  useBrowserPreparation('login');
   // The form is replaced by the confirmation; focus follows it (WCAG 2.4.3).
   const doneHeadingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -139,6 +144,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       setDone(true);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Não foi possível redefinir a senha');
+      wait.start(error);
     }
   };
 
@@ -214,12 +220,13 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         type="submit"
         tone="cta"
         fullWidth
-        disabled={isSubmitting}
+        disabled={isSubmitting || wait.waiting}
         sx={{ ...FORM_ACTION_BUTTON_SX, fontWeight: 600 }}
         startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
       >
-        {isSubmitting ? 'Salvando…' : 'Salvar nova senha'}
+        {isSubmitting ? 'Salvando…' : (wait.label ?? 'Salvar nova senha')}
       </PillButton>
+      <RetryWaitStatus wait={wait} />
     </Stack>
   );
 }

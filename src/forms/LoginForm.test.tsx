@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
+import { login } from '@/services/auth.service';
 import LoginForm from './LoginForm';
 
 const mockPush = vi.fn();
@@ -298,5 +300,20 @@ describe('LoginForm component', () => {
     expect(frames).toHaveLength(1);
     expect(() => frames[0](0)).not.toThrow();
     raf.mockRestore();
+  });
+
+  it('shows the wait on the button when the API limits the login, without resending', async () => {
+    vi.mocked(login).mockRejectedValueOnce(limitedFor1s());
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByPlaceholderText('seu@email.com'), 'ana@missao.org');
+    await user.type(screen.getByPlaceholderText('Sua senha'), 'Senha@123');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Muitas tentativas');
+    await expectWaitThenRetry(/^Entrar$/, vi.mocked(login));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('seu@email.com')).toHaveValue('ana@missao.org');
   });
 });

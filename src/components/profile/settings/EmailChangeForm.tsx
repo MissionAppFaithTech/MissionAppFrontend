@@ -9,6 +9,8 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import { emailChangeSchema, firstErrors } from '@/schemas/accountSettings.schema';
 import { changeAccountEmail } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
@@ -39,6 +41,7 @@ export default function EmailChangeForm({ currentEmail, onChanged }: EmailChange
   const [email, setEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
+  const wait = useRetryWait(() => setErrors({}));
   const [saving, setSaving] = useState(false);
   // Remounts the password field, so a revealed password is hidden again.
   const [resetKey, setResetKey] = useState(0);
@@ -81,6 +84,7 @@ export default function EmailChangeForm({ currentEmail, onChanged }: EmailChange
         'Não foi possível atualizar o e-mail.'
       );
       setErrors(found);
+      wait.start(error);
       if (found.form) notify(found.form, 'error');
       else focusFirstError(found, FIELD_IDS);
     } finally {
@@ -169,10 +173,17 @@ export default function EmailChangeForm({ currentEmail, onChanged }: EmailChange
           >
             Cancelar
           </PillButton>
-          <PillButton type="submit" tone="primaryFilled" size="small" loading={saving}>
-            Atualizar E-mail
+          <PillButton
+            type="submit"
+            tone="primaryFilled"
+            size="small"
+            loading={saving}
+            disabled={wait.waiting}
+          >
+            {wait.label ?? 'Atualizar E-mail'}
           </PillButton>
         </Stack>
+        <RetryWaitStatus wait={wait} />
       </Stack>
     </Box>
   );

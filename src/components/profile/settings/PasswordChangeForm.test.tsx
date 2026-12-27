@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import PasswordChangeForm from './PasswordChangeForm';
 import { ApiError } from '@/lib/api/client';
 import { requestPasswordReset } from '@/services/auth.service';
@@ -199,5 +200,29 @@ describe('PasswordChangeForm', () => {
         message: 'Não foi possível enviar o link de redefinição de senha.',
       })
     );
+  });
+
+  it('shows the wait on the button when the API limits the confirmations', async () => {
+    vi.mocked(changeAccountPassword).mockRejectedValue(limitedFor1s());
+    const user = userEvent.setup();
+    render(<PasswordChangeForm currentEmail="ana@missao.org" />);
+
+    await fill(user, ['Senha@123', 'Nova@Senha1', 'Nova@Senha1']);
+    await user.click(submit());
+
+    await expectWaitThenRetry(/^Alterar senha$/i, vi.mocked(changeAccountPassword));
+  });
+
+  it('shows the wait on the reset link button only', async () => {
+    vi.mocked(requestPasswordReset).mockRejectedValue(limitedFor1s());
+    const user = userEvent.setup();
+    render(<PasswordChangeForm currentEmail="ana@missao.org" />);
+
+    await user.click(resetLink());
+
+    expect(await screen.findByRole('button', { name: 'Aguarde 1 s' })).toBeDisabled();
+    expect(submit()).toBeEnabled();
+    await waitFor(() => expect(resetLink()).toBeEnabled(), { timeout: 4000 });
+    expect(requestPasswordReset).toHaveBeenCalledTimes(1);
   });
 });

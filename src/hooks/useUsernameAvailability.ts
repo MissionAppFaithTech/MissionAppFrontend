@@ -6,7 +6,7 @@ import { usernameAvailabilityQuery } from '@/services/queries/username';
 
 export type UsernameAvailabilityStatus = 'idle' | 'checking' | 'available' | 'taken' | 'error';
 
-export const USERNAME_CHECK_DEBOUNCE_MS = 450;
+export const USERNAME_CHECK_DEBOUNCE_MS = 500;
 
 export function isUsernameFormatValid(value: string) {
   return value.length >= 3 && value.length <= 32 && /^[a-z0-9_]+$/.test(value);
@@ -25,7 +25,7 @@ type UseUsernameAvailabilityOptions = {
 
 /**
  * Checks whether a username is free while the user types (ADR-0002 island):
- * waits 450 ms after the last keystroke, then asks the BFF. Answers are cached
+ * waits 500 ms after the last keystroke, then asks the BFF. Answers are cached
  * by the normalized value, so going back to a checked name answers at once.
  */
 export function useUsernameAvailability({

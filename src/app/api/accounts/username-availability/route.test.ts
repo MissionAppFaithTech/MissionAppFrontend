@@ -1,6 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { GET } from './route';
 import { BackendApiError, backendFetch } from '@/lib/api/backend';
+import { BROWSER_COOKIE, newBrowserId } from '@/lib/auth/browserId';
 
 vi.mock('@/lib/api/backend', () => ({
   backendFetch: vi.fn(),
@@ -16,6 +17,13 @@ vi.mock('@/lib/api/backend', () => ({
   },
 }));
 
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined),
+  }),
+}));
+
 const mockedFetch = vi.mocked(backendFetch);
 
 const get = (username: string) =>
@@ -28,6 +36,7 @@ const get = (username: string) =>
 describe('GET /api/accounts/username-availability', () => {
   beforeEach(() => {
     mockedFetch.mockReset();
+    jar.clear();
   });
 
   it('returns 422 for invalid username with special characters or too short', async () => {
@@ -35,6 +44,18 @@ describe('GET /api/accounts/username-availability', () => {
     expect(res.status).toBe(422);
     expect((await res.json()).message).toContain('Nome de usuário inválido');
     expect(mockedFetch).not.toHaveBeenCalled();
+  });
+
+  it('tells the API which browser asks, for its per-browser limit', async () => {
+    const id = newBrowserId();
+    jar.set(BROWSER_COOKIE, id);
+    mockedFetch.mockResolvedValue({ data: { available: true, username: 'ana', suggestions: [] } });
+
+    await get('ana');
+
+    expect(mockedFetch).toHaveBeenCalledWith('/accounts/username-availability?username=ana', {
+      headers: { 'x-missionapp-browser-id': id },
+    });
   });
 
   it('returns 422 when the username is missing or too long', async () => {
@@ -53,7 +74,8 @@ describe('GET /api/accounts/username-availability', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(answer);
     expect(mockedFetch).toHaveBeenCalledWith(
-      '/accounts/username-availability?username=valid_user_123'
+      '/accounts/username-availability?username=valid_user_123',
+      { headers: {} }
     );
   });
 

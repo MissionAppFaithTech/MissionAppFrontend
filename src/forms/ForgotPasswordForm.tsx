@@ -11,6 +11,9 @@ import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import CircularProgress from '@mui/material/CircularProgress';
 import InputAdornment from '@mui/material/InputAdornment';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import { normalizeEmail } from '@/lib/masks';
 import { forgotPasswordSchema, type ForgotPasswordFormData } from '@/schemas/auth.schema';
 import { requestPasswordReset, RESET_PASSWORD_TOKEN_TTL_MINUTES } from '@/services/auth.service';
@@ -24,6 +27,8 @@ type SubmitState =
 export default function ForgotPasswordForm() {
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
   const [formError, setFormError] = useState<string | null>(null);
+  const wait = useRetryWait(() => setFormError(null));
+  useBrowserPreparation('login');
 
   const {
     control,
@@ -90,6 +95,7 @@ export default function ForgotPasswordForm() {
       setFormError(
         error instanceof Error ? error.message : 'Não foi possível enviar o link de redefinição'
       );
+      wait.start(error);
     }
   };
 
@@ -265,13 +271,14 @@ export default function ForgotPasswordForm() {
           type="submit"
           tone="cta"
           fullWidth
-          disabled={isSubmitting}
+          disabled={isSubmitting || wait.waiting}
           sx={{ ...FORM_ACTION_BUTTON_SX, fontWeight: 600 }}
           startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : <SendIcon />}
         >
-          {isSubmitting ? 'Verificando…' : 'Enviar link'}
+          {isSubmitting ? 'Verificando…' : (wait.label ?? 'Enviar link')}
         </PillButton>
       </Stack>
+      <RetryWaitStatus wait={wait} />
     </Stack>
   );
 }

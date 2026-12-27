@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import type { AuthTokensResponse, AuthUser } from '@/lib/api/auth-response';
 import { BackendApiError, backendFetch } from '@/lib/api/backend';
 import { toBffError } from '@/lib/api/errors';
+import { browserHeaders } from '@/lib/auth/browserId';
 import { expireAuthCookies, setAuthCookies, AUTH_COOKIE } from '@/lib/auth/cookies';
 import { deviceHeaders, deviceIdFor, rememberDeviceId } from '@/lib/auth/device';
 import { isAccessTokenExpiring } from '@/lib/auth/jwt';
@@ -33,7 +34,7 @@ export async function loginAction(input: {
     const result = await backendFetch<AuthTokensResponse>('/auth/login', {
       method: 'POST',
       body: parsed.data,
-      headers: deviceHeaders(await headers(), deviceId),
+      headers: { ...deviceHeaders(await headers(), deviceId), ...browserHeaders(store) },
     });
     setAuthCookies(store, {
       accessToken: result.data.accessToken,
@@ -87,6 +88,7 @@ export async function requestPasswordResetAction(input: {
     const result = await backendFetch<{ message?: string } | null>('/auth/forgot-password', {
       method: 'POST',
       body: parsed.data,
+      headers: browserHeaders(await cookies()),
     });
     return { ok: true, data: { message: result?.message ?? FORGOT_PASSWORD_SENT } };
   } catch (error) {
@@ -119,6 +121,7 @@ export async function resetPasswordAction(input: {
     const result = await backendFetch<{ message?: string } | null>('/auth/reset-password', {
       method: 'PATCH',
       body: parsed.data,
+      headers: browserHeaders(await cookies()),
     });
     return { ok: true, data: { message: result?.message ?? 'Senha redefinida com sucesso.' } };
   } catch (error) {

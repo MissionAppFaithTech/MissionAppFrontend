@@ -8,6 +8,7 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
 import { REGISTER_FIELD_LABELS } from '@/forms/register/shared/fieldErrors';
 import { visuallyHiddenSx } from '@/lib/a11y';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
@@ -33,6 +34,8 @@ type RegisterStepFormProps = {
   submitLabel?: string;
   submittingLabel?: string;
   isSubmitting?: boolean;
+  /** Countdown the API asked for (`useRetryWait`): keeps the submit button disabled. */
+  wait?: { label: string | undefined; waiting: boolean; done: boolean };
   /** Current field errors of the step (react-hook-form `formState.errors`). */
   errors?: FieldErrorMap;
   /** Grows on every submit attempt: an attempt with errors focuses the summary. */
@@ -64,6 +67,7 @@ export default function RegisterStepForm({
   submitLabel = 'Continuar',
   submittingLabel = 'Continuando...',
   isSubmitting = false,
+  wait,
   errors,
   submitCount = 0,
   showSummary = false,
@@ -173,10 +177,18 @@ export default function RegisterStepForm({
             Voltar
           </PillButton>
         ) : null}
-        <PillButton type="submit" tone="cta" loading={isSubmitting} fullWidth sx={actionButtonSx}>
-          {isSubmitting ? submittingLabel : submitLabel}
+        <PillButton
+          type="submit"
+          tone="cta"
+          loading={isSubmitting}
+          disabled={wait?.waiting}
+          fullWidth
+          sx={actionButtonSx}
+        >
+          {isSubmitting ? submittingLabel : (wait?.label ?? submitLabel)}
         </PillButton>
       </Stack>
+      {wait ? <RetryWaitStatus wait={wait} /> : null}
     </Stack>
   );
 }

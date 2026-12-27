@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { renderWithQuery } from '@/test/query';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import AccessCredentialsStep from './AccessCredentialsStep';
 import { ApiError } from '@/lib/api/client';
 import { checkUsernameAvailability } from '@/services/username.service';
@@ -329,5 +330,24 @@ describe('AccessCredentialsStep component', () => {
 
     await user.click(showPassword);
     expect(screen.getByLabelText(/^senha/i)).toHaveAttribute('type', 'password');
+  });
+
+  it('shows the wait on the button when the API limits the sign-up', async () => {
+    const onSubmit = vi.fn().mockRejectedValue(limitedFor1s());
+    const user = userEvent.setup();
+    renderWithQuery(
+      <AccessCredentialsStep
+        onSubmit={onSubmit}
+        onBack={vi.fn()}
+        submitLabel="Finalizar cadastro"
+      />
+    );
+
+    await user.type(screen.getByLabelText(/nome de usuário/i), 'usuario_teste');
+    await user.type(screen.getByLabelText(/^senha/i), 'Senha@Forte1');
+    await user.type(screen.getByLabelText(/confirmar senha/i), 'Senha@Forte1');
+    await user.click(screen.getByRole('button', { name: /finalizar cadastro/i }));
+
+    await expectWaitThenRetry(/finalizar cadastro/i, onSubmit);
   });
 });

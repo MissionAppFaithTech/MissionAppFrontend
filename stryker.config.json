@@ -5,7 +5,14 @@
   "vitest": {
     "configFile": "vitest.config.mts"
   },
-  "mutate": ["src/lib/masks.ts", "src/lib/passwordStrength.ts"],
+  "mutate": [
+    "src/lib/masks.ts",
+    "src/lib/passwordStrength.ts",
+    "src/lib/auth/browserId.ts",
+    "src/lib/auth/prepareBrowser.ts",
+    "src/lib/server/sameOrigin.ts",
+    "src/hooks/useRetryWait.ts"
+  ],
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {
     "fileName": "reports/mutation/mutation.html"

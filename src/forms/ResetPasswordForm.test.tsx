@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectWaitThenRetry, limitedFor1s } from '@/test/retryWait';
 import ResetPasswordForm from './ResetPasswordForm';
 import { resetPassword } from '@/services/auth.service';
 
@@ -92,5 +93,17 @@ describe('ResetPasswordForm', () => {
       passwordConfirmation: STRONG,
     });
     expect(screen.getByLabelText(/^nova senha/i)).toBeInTheDocument();
+  });
+
+  it('shows the wait on the button when the API limits the attempts', async () => {
+    vi.mocked(resetPassword).mockRejectedValueOnce(limitedFor1s());
+    const user = userEvent.setup();
+    render(<ResetPasswordForm token="t" />);
+
+    await user.type(screen.getByLabelText(/^nova senha/i), STRONG);
+    await user.type(screen.getByLabelText(/^confirmar nova senha/i), STRONG);
+    await user.click(screen.getByRole('button', { name: /salvar nova senha/i }));
+
+    await expectWaitThenRetry(/salvar nova senha/i, vi.mocked(resetPassword));
   });
 });

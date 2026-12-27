@@ -4,8 +4,7 @@ vi.mock('@/lib/server/catalogSearch', () => ({ searchCatalogCached: vi.fn() }));
 
 import { BackendApiError } from '@/lib/api/backend';
 import { searchCatalogCached } from '@/lib/server/catalogSearch';
-import { resetRateLimits } from '@/lib/server/rateLimit';
-import { CATALOG_SEARCH_IP_LIMIT, catalogSearchRoute } from './catalogSearchRoute';
+import { catalogSearchRoute } from './catalogSearchRoute';
 
 const GET = catalogSearchRoute('missionaryAgencies', 'Não foi possível buscar as agências');
 
@@ -19,7 +18,6 @@ function search(query: string, ip: string | null = '10.0.0.1') {
 
 describe('catalogSearchRoute', () => {
   beforeEach(() => {
-    resetRateLimits();
     vi.mocked(searchCatalogCached).mockReset();
     vi.mocked(searchCatalogCached).mockResolvedValue({
       items: [{ id: 'a-1', name: 'Missão Ágape' }],
@@ -70,61 +68,29 @@ describe('catalogSearchRoute', () => {
     expect(searchCatalogCached).toHaveBeenCalledWith('missionaryAgencies', 'jocum', expected);
   });
 
-  it('limits each IP and tells how long to wait', async () => {
-    for (let index = 0; index < CATALOG_SEARCH_IP_LIMIT; index += 1) {
+  it('does not limit visitors in this server: the whole church may share one IP', async () => {
+    for (let index = 0; index < 60; index += 1) {
       expect((await search('?search=jo')).status).toBe(200);
     }
+  });
 
-    const blocked = await search('?search=jo');
+  it('passes on the wait when the API limits the search', async () => {
+    vi.mocked(searchCatalogCached).mockRejectedValue(
+      new BackendApiError('Aguarde', 429, {
+        message: 'Aguarde',
+        code: 'E_TOO_MANY_REQUESTS',
+        meta: { retryAfterSeconds: 3 },
+      })
+    );
 
-    expect(blocked.status).toBe(429);
-    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
-    await expect(blocked.json()).resolves.toMatchObject({
-      message: 'Muitas buscas seguidas. Aguarde alguns segundos e tente de novo.',
+    const response = await search('?search=jo');
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('3');
+    await expect(response.json()).resolves.toMatchObject({
       code: 'E_TOO_MANY_REQUESTS',
+      retryAfterSeconds: 3,
     });
-    expect(searchCatalogCached).toHaveBeenCalledTimes(CATALOG_SEARCH_IP_LIMIT);
-    // Another visitor still searches.
-    expect((await search('?search=jo', '10.0.0.2')).status).toBe(200);
-  });
-
-  it('reads the limit from CATALOG_SEARCH_IP_LIMIT when it is a positive integer', async () => {
-    vi.stubEnv('CATALOG_SEARCH_IP_LIMIT', '2');
-    try {
-      expect((await search('?search=jo')).status).toBe(200);
-      expect((await search('?search=jo')).status).toBe(200);
-      expect((await search('?search=jo')).status).toBe(429);
-      resetRateLimits();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it.each(['abc', '0', '-2', '2.5'])(
-    'falls back to the default limit for CATALOG_SEARCH_IP_LIMIT=%s',
-    async (raw) => {
-      vi.stubEnv('CATALOG_SEARCH_IP_LIMIT', raw);
-      try {
-        for (let index = 0; index < CATALOG_SEARCH_IP_LIMIT; index += 1) {
-          expect((await search('?search=jo')).status).toBe(200);
-        }
-        expect((await search('?search=jo')).status).toBe(429);
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    }
-  );
-
-  it('does not limit requests without a proxy IP (local runs)', async () => {
-    for (let index = 0; index < CATALOG_SEARCH_IP_LIMIT + 5; index += 1) {
-      expect((await search('?search=jo', null)).status).toBe(200);
-    }
-  });
-
-  it('does not count short terms against the IP limit', async () => {
-    for (let index = 0; index < CATALOG_SEARCH_IP_LIMIT + 5; index += 1) await search('?search=j');
-
-    expect((await search('?search=jo')).status).toBe(200);
   });
 
   it('maps backend failures to the BFF error envelope', async () => {

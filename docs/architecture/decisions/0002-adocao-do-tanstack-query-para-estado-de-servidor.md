@@ -33,7 +33,7 @@ O TanStack Query é uma biblioteca open-source mantida pela organização TanSta
 
 | Ilha                        | Leitura (route handler)                                      | Escrita                                   | Observações                                                                                       |
 | --------------------------- | ------------------------------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Disponibilidade de username | `GET /api/accounts/username-availability`                    | —                                         | Debounce de 450 ms; chave pelo valor normalizado; `retry: false`; mesma API pública do hook atual |
+| Disponibilidade de username | `GET /api/accounts/username-availability`                    | —                                         | Debounce de 500 ms; chave pelo valor normalizado; `retry: false`; mesma API pública do hook atual |
 | Listas de catálogo          | `GET /api/missionary-agencies`, `GET /api/faith-communities` | Server Action de criação + `setQueryData` | `staleTime` de 5 min, por causa do limite de 20 req/min/IP                                        |
 | Sessões ativas              | `GET /api/auth/sessions`                                     | Server Action "encerrar todas"            | "Tentar novamente" vira `refetch`                                                                 |
 

@@ -17,6 +17,9 @@ import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import LoginIcon from '@mui/icons-material/Login';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import { validateOnSubmit, withLiveEmailFormat } from '@/lib/formValidation';
 import { loginSchema, type LoginFormData } from '@/schemas/auth.schema';
 import { postLoginPath } from '@/lib/auth/redirect';
@@ -58,6 +61,8 @@ export default function LoginForm() {
   const sessionExpired = searchParams.get('reason') === 'expired';
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const wait = useRetryWait(() => setSubmitError(null));
+  useBrowserPreparation('login');
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -87,6 +92,7 @@ export default function LoginForm() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Falha ao autenticar';
       setSubmitError(parseLoginError(message));
+      wait.start(err);
     }
   };
 
@@ -228,7 +234,7 @@ export default function LoginForm() {
       <PillButton
         type="submit"
         tone="cta"
-        disabled={isSubmitting}
+        disabled={isSubmitting || wait.waiting}
         sx={{
           ...FORM_ACTION_BUTTON_SX,
           fontWeight: 600,
@@ -246,10 +252,11 @@ export default function LoginForm() {
         ) : (
           <>
             <LoginIcon sx={{ fontSize: 18 }} />
-            <span>Entrar</span>
+            <span>{wait.label ?? 'Entrar'}</span>
           </>
         )}
       </PillButton>
+      <RetryWaitStatus wait={wait} />
     </Stack>
   );
 }

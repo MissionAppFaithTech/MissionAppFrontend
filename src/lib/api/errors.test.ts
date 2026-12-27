@@ -428,6 +428,7 @@ describe('toBffError with the backend envelope (ADR-0034)', () => {
       message:
         'Sua conta foi temporariamente bloqueada. Tente novamente em 5 minutos ou redefina sua senha.',
       code: 'E_ACCOUNT_LOCKED',
+      retryAfterSeconds: 300,
     });
   });
 

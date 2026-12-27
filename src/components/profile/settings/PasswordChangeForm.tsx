@@ -10,6 +10,8 @@ import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import PasswordField from '@/components/common/PasswordField';
 import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator';
 import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useRetryWait } from '@/hooks/useRetryWait';
 import { firstErrors, passwordChangeSchema } from '@/schemas/accountSettings.schema';
 import { requestPasswordReset } from '@/services/auth.service';
 import { changeAccountPassword } from '@/services/profile.service';
@@ -49,6 +51,8 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
   const [saving, setSaving] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
   const [resetKey, setResetKey] = useState(0);
+  const wait = useRetryWait(() => setErrors({}));
+  const linkWait = useRetryWait();
 
   const dirty = Object.values(values).some(Boolean);
   const set = (field: Field) => (value: string) => setValues((v) => ({ ...v, [field]: value }));
@@ -91,6 +95,7 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
         'Não foi possível alterar a senha.'
       );
       setErrors(found);
+      wait.start(error);
       if (found.form) notify(found.form, 'error');
       else focusFirstError(found, FIELD_IDS);
     } finally {
@@ -114,6 +119,7 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
           : 'Não foi possível enviar o link de redefinição de senha.',
         'error'
       );
+      linkWait.start(error);
     } finally {
       setSendingLink(false);
     }
@@ -201,10 +207,17 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
             >
               Cancelar
             </PillButton>
-            <PillButton type="submit" tone="primaryFilled" size="small" loading={saving}>
-              Alterar Senha
+            <PillButton
+              type="submit"
+              tone="primaryFilled"
+              size="small"
+              loading={saving}
+              disabled={wait.waiting}
+            >
+              {wait.label ?? 'Alterar Senha'}
             </PillButton>
           </Stack>
+          <RetryWaitStatus wait={wait} />
         </Stack>
       </Box>
 
@@ -235,12 +248,13 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
           startIcon={<EmailOutlinedIcon aria-hidden />}
           onClick={handleSendResetLink}
           loading={sendingLink}
-          disabled={!currentEmail}
+          disabled={!currentEmail || linkWait.waiting}
           aria-describedby={currentEmail ? undefined : RESET_UNAVAILABLE_ID}
           sx={{ width: { xs: '100%', sm: 'auto' }, minHeight: 44, justifyContent: 'center' }}
         >
-          Enviar link de redefinição para meu e-mail
+          {linkWait.label ?? 'Enviar link de redefinição para meu e-mail'}
         </PillButton>
+        <RetryWaitStatus wait={linkWait} />
       </Box>
     </Stack>
   );

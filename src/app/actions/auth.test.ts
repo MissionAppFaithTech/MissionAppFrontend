@@ -287,6 +287,7 @@ describe('resetPasswordAction', () => {
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/reset-password', {
       method: 'PATCH',
       body: input,
+      headers: {},
     });
   });
 
