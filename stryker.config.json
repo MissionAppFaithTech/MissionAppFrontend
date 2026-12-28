@@ -12,7 +12,13 @@
     "src/lib/auth/prepareBrowser.ts",
     "src/lib/server/sameOrigin.ts",
     "src/hooks/useRetryWait.ts",
-    "src/lib/settleAll.ts"
+    "src/lib/settleAll.ts",
+    "src/lib/session/names.ts",
+    "src/lib/session/proof.ts",
+    "src/lib/session/sealedSession.ts",
+    "src/lib/session/readSession.ts",
+    "src/lib/session/sessionCookies.ts",
+    "src/lib/session/renewSession.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {
