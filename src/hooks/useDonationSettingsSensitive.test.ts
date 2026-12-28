@@ -10,6 +10,7 @@ vi.mock('@/lib/crypto/sealedClient', () => ({
 
 const baseMeta: BackendDonationSettings = {
   missionaryId: 'm-1',
+  revision: 7,
   donationMessage: 'Ore por nós',
   pix: { status: 'ACTIVE', keyType: 'EMAIL', key: null },
   bankTransfer: {
@@ -32,7 +33,7 @@ describe('useDonationSettingsSensitive', () => {
   it('stays idle without fetching when disabled', () => {
     const { result } = renderHook(() => useDonationSettingsSensitive(false));
     expect(result.current.loading).toBe(false);
-    expect(result.current.financial).toBeNull();
+    expect(result.current.settings).toBeNull();
     expect(result.current.error).toBeNull();
     expect(fetchSealedRead).not.toHaveBeenCalled();
   });
@@ -54,7 +55,8 @@ describe('useDonationSettingsSensitive', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBeNull();
-    expect(result.current.financial).toMatchObject({
+    expect(result.current.settings?.revision).toBe(7);
+    expect(result.current.settings?.financial).toMatchObject({
       supporterMessage: 'Ore por nós',
       pix: { enabled: true, keyType: 'email', key: 'samuel@missao.org' },
       bankTransfer: {
@@ -86,7 +88,7 @@ describe('useDonationSettingsSensitive', () => {
 
     const { result } = renderHook(() => useDonationSettingsSensitive(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.financial).toBeNull();
+    expect(result.current.settings).toBeNull();
     expect(result.current.error).toBe('Resposta financeira inválida do servidor.');
   });
 

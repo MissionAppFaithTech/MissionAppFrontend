@@ -156,6 +156,31 @@ export function isBankTransferConfigured(
   );
 }
 
+function pixChanged(base: PixConfigData, next: FinancialSettingsFormData): boolean {
+  if (base.enabled !== next.pixEnabled) return true;
+  if (!next.pixEnabled) return false;
+  return base.keyType !== next.pixKeyType || base.key.trim() !== next.pixKey.trim();
+}
+
+const onlyDigits = (value: string) => value.replace(/\D/g, '');
+
+function bankTransferChanged(
+  base: BankTransferConfigData,
+  next: FinancialSettingsFormData
+): boolean {
+  if (base.enabled !== next.bankEnabled) return true;
+  if (!next.bankEnabled) return false;
+  return (
+    base.bankName.trim() !== next.bankName.trim() ||
+    base.bankNumber.trim() !== next.bankNumber.trim() ||
+    base.agency.trim() !== next.agency.trim() ||
+    base.account.trim() !== next.account.trim() ||
+    base.accountType !== next.accountType ||
+    base.holderName.trim() !== next.holderName.trim() ||
+    onlyDigits(base.holderDocument) !== onlyDigits(next.holderDocument)
+  );
+}
+
 /**
  * Detecta se a submissão altera chave PIX ou transferência bancária em relação
  * ao estado salvo — usado para só exigir `currentPassword` quando métodos
@@ -166,67 +191,52 @@ export function hasDonationMethodChanged(
   next: FinancialSettingsFormData
 ): boolean {
   const base = initial ?? EMPTY_FINANCIAL_CONFIG;
+  return pixChanged(base.pix, next) || bankTransferChanged(base.bankTransfer, next);
+}
 
-  const pixChanged =
-    base.pix.enabled !== next.pixEnabled ||
-    (next.pixEnabled &&
-      (base.pix.keyType !== next.pixKeyType || base.pix.key.trim() !== next.pixKey.trim()));
+function toBackendPix(
+  form: FinancialSettingsFormData
+): UpdateDonationSettingsBackendPayload['pix'] {
+  if (!form.pixEnabled) return null;
+  return { keyType: PIX_TO_BACKEND[form.pixKeyType], key: form.pixKey.trim() };
+}
 
-  const bankChanged =
-    base.bankTransfer.enabled !== next.bankEnabled ||
-    (next.bankEnabled &&
-      (base.bankTransfer.bankName.trim() !== next.bankName.trim() ||
-        base.bankTransfer.bankNumber.trim() !== next.bankNumber.trim() ||
-        base.bankTransfer.agency.trim() !== next.agency.trim() ||
-        base.bankTransfer.account.trim() !== next.account.trim() ||
-        base.bankTransfer.accountType !== next.accountType ||
-        base.bankTransfer.holderName.trim() !== next.holderName.trim() ||
-        base.bankTransfer.holderDocument.replace(/\D/g, '') !==
-          next.holderDocument.replace(/\D/g, '')));
-
-  return pixChanged || bankChanged;
+function toBackendBankTransfer(
+  form: FinancialSettingsFormData
+): UpdateDonationSettingsBackendPayload['bankTransfer'] {
+  if (!form.bankEnabled) return null;
+  return {
+    bankName: form.bankName.trim(),
+    bankNumber: form.bankNumber.trim(),
+    agency: form.agency.trim(),
+    accountNumber: form.account.trim(),
+    accountType: ACCOUNT_TO_BACKEND[form.accountType],
+    holderName: form.holderName.trim(),
+    holderDocument: form.holderDocument.trim(),
+  };
 }
 
 /**
  * Converte dados validados do formulário para o contrato de
- * `PATCH /api/v1/missionaries/donation-settings` (omite métodos inalterados
- * quando o usuário altera apenas `supporterMessage`).
+ * `PATCH /api/v1/missionaries/donation-settings`: só as seções que mudaram em
+ * relação ao estado salvo, e a senha só quando um método muda.
  */
 export function toUpdateDonationSettingsPayload(
   form: FinancialSettingsFormData,
   options?: { initial?: FinancialConfigData; currentPassword?: string }
 ): UpdateDonationSettingsBackendPayload {
-  const trimmedMessage = form.supporterMessage.trim();
-  const payload: UpdateDonationSettingsBackendPayload = {
-    donationMessage: trimmedMessage.length > 0 ? trimmedMessage : null,
-  };
+  const base = options?.initial ?? EMPTY_FINANCIAL_CONFIG;
+  const message = form.supporterMessage.trim();
+  const payload: UpdateDonationSettingsBackendPayload = {};
 
-  const methodsChanged = hasDonationMethodChanged(options?.initial, form);
-  if (methodsChanged || !options?.initial) {
-    payload.pix = form.pixEnabled
-      ? {
-          keyType: PIX_TO_BACKEND[form.pixKeyType],
-          key: form.pixKey.trim(),
-        }
-      : null;
-
-    payload.bankTransfer = form.bankEnabled
-      ? {
-          bankName: form.bankName.trim(),
-          bankNumber: form.bankNumber.trim(),
-          agency: form.agency.trim(),
-          accountNumber: form.account.trim(),
-          accountType: ACCOUNT_TO_BACKEND[form.accountType],
-          holderName: form.holderName.trim(),
-          holderDocument: form.holderDocument.trim(),
-        }
-      : null;
-
-    if (options?.currentPassword) {
-      payload.currentPassword = options.currentPassword;
-    }
+  if (message !== base.supporterMessage.trim()) payload.donationMessage = message || null;
+  if (pixChanged(base.pix, form)) payload.pix = toBackendPix(form);
+  if (bankTransferChanged(base.bankTransfer, form)) {
+    payload.bankTransfer = toBackendBankTransfer(form);
   }
-
+  if (options?.currentPassword && hasDonationMethodChanged(base, form)) {
+    payload.currentPassword = options.currentPassword;
+  }
   return payload;
 }
 

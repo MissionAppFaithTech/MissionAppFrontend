@@ -29,11 +29,15 @@ const toast = (page: Page, text: string | RegExp) =>
   page.getByRole('status').filter({ hasText: text });
 
 test.describe('Configurações de Conta (backend real)', () => {
-  test('changes the login e-mail: the new one logs in and the old one no longer does', async ({
+  test('changes the login e-mail: both open browsers sign in again, only with the new one', async ({
     page,
     request,
+    browser,
   }) => {
     const account = await createSupporter(request);
+    const otherBrowser = await browser.newContext();
+    const otherPage = await otherBrowser.newPage();
+    await login(otherPage, account.email, account.password);
     await login(page, account.email, account.password);
     await openSettings(page, 'supporter');
     await expect(page.getByText(account.email).filter(visible).first()).toBeVisible();
@@ -52,11 +56,14 @@ test.describe('Configurações de Conta (backend real)', () => {
     await passwordField.fill(account.password);
     await credentials.getByRole('button', { name: /^Atualizar E-mail$/i }).click();
     await expect(toast(page, `E-mail de login alterado para ${newEmail}`)).toBeVisible();
-    await expect(credentials.getByText(newEmail).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
 
-    // The change is in the database: reloading still shows it.
-    await page.reload();
-    await expect(page.getByText(newEmail).filter(visible).first()).toBeVisible();
+    // Every session ended, on this browser and on the other one.
+    for (const open of [page, otherPage]) {
+      await open.goto(settingsPath('supporter'));
+      await expect(open).toHaveURL(/\/login/);
+    }
+    await otherBrowser.close();
 
     await expect(await loginRefused(page, account.email, account.password)).toBeVisible();
     await login(page, newEmail, account.password);

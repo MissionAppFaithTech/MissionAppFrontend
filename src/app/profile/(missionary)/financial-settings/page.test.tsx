@@ -46,7 +46,7 @@ describe('FinancialSettingsPage (/profile/financial-settings)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useDonationSettingsSensitive).mockReturnValue({
-      financial: loadedFinancial,
+      settings: { nonce: 0, status: 'ready', financial: loadedFinancial, revision: 2 },
       loading: false,
       error: null,
       reload: vi.fn(),
@@ -80,7 +80,7 @@ describe('FinancialSettingsPage (/profile/financial-settings)', () => {
       financial: loadedFinancial,
     });
     vi.mocked(useDonationSettingsSensitive).mockReturnValue({
-      financial: null,
+      settings: null,
       loading: true,
       error: null,
       reload: vi.fn(),
@@ -102,7 +102,7 @@ describe('FinancialSettingsPage (/profile/financial-settings)', () => {
       financial: loadedFinancial,
     });
     vi.mocked(useDonationSettingsSensitive).mockReturnValue({
-      financial: null,
+      settings: null,
       loading: false,
       error: 'Falha ao decifrar configurações financeiras.',
       reload,

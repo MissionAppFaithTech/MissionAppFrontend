@@ -63,6 +63,12 @@ import type { BankAccountType, FinancialConfigData, PixKeyType } from '@/types/p
 
 type FinancialSettingsFormProps = {
   initialData?: FinancialConfigData;
+  /** Version of `initialData`; saving sends it back (backend ADR-0048). */
+  revision?: number;
+  /** Why the form was loaded again; takes the focus when it opens. */
+  notice?: string | null;
+  /** The data changed elsewhere and nothing was saved: load it again. */
+  onStale?: (message: string) => void;
   missionaryName?: string;
   onSave?: (data: FinancialConfigData) => void;
 };
@@ -82,8 +88,15 @@ const FORM_FIELDS = new Set<keyof FinancialSettingsFormData>([
   'holderDocument',
 ]);
 
+const STALE_CODE = 'E_DONATION_SETTINGS_STALE';
+
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 export default function FinancialSettingsForm({
   initialData,
+  revision = 0,
+  notice,
+  onStale,
   missionaryName,
   onSave,
 }: FinancialSettingsFormProps) {
@@ -93,6 +106,7 @@ export default function FinancialSettingsForm({
   const source = initialData ?? EMPTY_FINANCIAL_CONFIG;
 
   const [savedConfig, setSavedConfig] = useState<FinancialConfigData>(source);
+  const [savedRevision, setSavedRevision] = useState(revision);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -195,12 +209,20 @@ export default function FinancialSettingsForm({
 
   const wait = useRetryWait(() => setFormError(null));
 
-  const closePasswordDialog = () => {
-    if (saving) return;
-    setPendingSubmit(null);
+  /** The password never outlives an attempt, right or wrong. */
+  const clearPassword = () => {
     setCurrentPassword('');
-    setPasswordError(undefined);
     setPasswordResetKey((k) => k + 1);
+  };
+
+  const leavePasswordDialog = () => {
+    setPendingSubmit(null);
+    setPasswordError(undefined);
+    clearPassword();
+  };
+
+  const closePasswordDialog = () => {
+    if (!saving) leavePasswordDialog();
   };
 
   const executeSave = async (data: FinancialSettingsFormData, password?: string) => {
@@ -219,13 +241,17 @@ export default function FinancialSettingsForm({
         payload.pix !== undefined ||
         payload.bankTransfer !== undefined;
 
+      const publicFields = {
+        revision: savedRevision,
+        ...(payload.donationMessage !== undefined
+          ? { donationMessage: payload.donationMessage }
+          : {}),
+      };
+
       const result = hasConfidentialChanges
         ? await callSealedAction({
             purpose: 'missionary.donation_settings.update',
-            publicFields:
-              payload.donationMessage !== undefined
-                ? { donationMessage: payload.donationMessage }
-                : {},
+            publicFields,
             confidential: {
               ...(payload.currentPassword !== undefined
                 ? { currentPassword: payload.currentPassword }
@@ -235,16 +261,18 @@ export default function FinancialSettingsForm({
             },
             action: updateDonationSettingsAction,
           })
-        : await updateDonationSettingsAction({
-            donationMessage: payload.donationMessage,
-          });
+        : await updateDonationSettingsAction(publicFields);
       if (!result.ok) {
         wait.start(result);
         if (result.fieldErrors?.currentPassword) {
+          clearPassword();
           setPasswordError(result.fieldErrors.currentPassword);
-          if (!pendingSubmit) {
-            setPendingSubmit(data);
-          }
+          setPendingSubmit(data);
+          return;
+        }
+        leavePasswordDialog();
+        if (result.code === STALE_CODE && onStale) {
+          onStale(result.message);
           return;
         }
 
@@ -260,12 +288,6 @@ export default function FinancialSettingsForm({
               }
             }
           }
-        }
-
-        if (pendingSubmit) {
-          setPendingSubmit(null);
-          setCurrentPassword('');
-          setPasswordResetKey((k) => k + 1);
         }
 
         if (!focusedFirst) {
@@ -310,15 +332,14 @@ export default function FinancialSettingsForm({
       };
 
       setSavedConfig(nextSavedFinancial);
-      setPendingSubmit(null);
-      setCurrentPassword('');
-      setPasswordError(undefined);
-      setPasswordResetKey((k) => k + 1);
+      setSavedRevision(result.data.revision);
+      leavePasswordDialog();
 
       onSave?.(nextSavedFinancial);
       notify('Configurações financeiras salvas com sucesso!');
       router.refresh();
     } catch {
+      leavePasswordDialog();
       const message = 'Não foi possível salvar suas configurações financeiras. Tente novamente.';
       setFormError(message);
       notify(message, 'error');
@@ -455,6 +476,19 @@ export default function FinancialSettingsForm({
                   </PillButton>
                 </Stack>
               </Box>
+
+              {notice && !formError && (
+                <Alert
+                  // The skeleton took the focus away; bring it back to what happened (WCAG 2.4.3).
+                  ref={focusOnMount}
+                  tabIndex={-1}
+                  severity="warning"
+                  role="alert"
+                  sx={{ borderRadius: 2 }}
+                >
+                  {notice}
+                </Alert>
+              )}
 
               {formError && (
                 <Alert severity="error" role="alert" sx={{ borderRadius: 2 }}>
@@ -1002,6 +1036,8 @@ export default function FinancialSettingsForm({
                   if (passwordError) setPasswordError(undefined);
                 }}
                 autoComplete="current-password"
+                // Cleared after a refusal: the new, empty field takes the focus with the error.
+                autoFocus={Boolean(passwordError)}
                 error={passwordError}
                 required
               />

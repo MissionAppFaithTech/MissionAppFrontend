@@ -418,21 +418,14 @@ describe('profile.service saves (Server Actions)', () => {
   });
 
   it('changeAccountEmail seals email and password into an opaque JWE envelope before calling the BFF action', async () => {
-    const updatedUser = {
-      id: 'u-1',
-      fullName: 'Samuel',
-      username: 'samuel',
-      email: null,
-      phoneNumber: null,
-      biography: null,
-      profilePictureId: null,
-      role: 'MISSIONARY' as const,
-    };
-    vi.mocked(changeEmailAction).mockResolvedValue({ ok: true, data: { user: updatedUser } });
+    vi.mocked(changeEmailAction).mockResolvedValue({
+      ok: true,
+      data: { reauthenticationRequired: true },
+    });
 
     await expect(
       changeAccountEmail({ email: 'novo@missao.org', currentPassword: 'Senha@123' })
-    ).resolves.toEqual(updatedUser);
+    ).resolves.toBeUndefined();
 
     expect(changeEmailAction).toHaveBeenCalledTimes(1);
     const sentPayload = vi.mocked(changeEmailAction).mock.calls[0][0] as Record<string, unknown>;

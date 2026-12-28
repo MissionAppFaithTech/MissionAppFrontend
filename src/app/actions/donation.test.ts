@@ -18,6 +18,7 @@ const SEALED_ENVELOPE = 'jwe.sealed.donation.envelope.0123456789abcdef';
 
 const savedDto = {
   missionaryId: '019a0000-0000-7000-8000-000000000001',
+  revision: 4,
   donationMessage: 'Obrigado por apoiar!',
   pix: { status: 'ACTIVE', keyType: 'EMAIL', key: null },
   bankTransfer: {
@@ -45,6 +46,7 @@ describe('updateDonationSettingsAction', () => {
     });
 
     const result = await updateDonationSettingsAction({
+      revision: 3,
       donationMessage: 'Obrigado por apoiar!',
       encryptedEnvelope: SEALED_ENVELOPE,
     });
@@ -53,11 +55,13 @@ describe('updateDonationSettingsAction', () => {
     if (result.ok) {
       expect(result.data.financial.supporterMessage).toBe('Obrigado por apoiar!');
       expect(result.data.financial.pix.enabled).toBe(true);
+      expect(result.data.revision).toBe(4);
     }
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/missionaries/donation-settings', {
       method: 'PATCH',
       accessToken: ACCESS,
       body: {
+        revision: 3,
         donationMessage: 'Obrigado por apoiar!',
         encryptedEnvelope: SEALED_ENVELOPE,
       },
@@ -66,6 +70,7 @@ describe('updateDonationSettingsAction', () => {
 
   it('rejeita credenciais ou segredos bancários em texto plano no BFF (Zero-Trust)', async () => {
     const leaky = await updateDonationSettingsAction({
+      revision: 3,
       currentPassword: 'SenhaForte123!',
       pix: { keyType: 'EMAIL', key: 'doe@missao.org' },
     } as unknown as Parameters<typeof updateDonationSettingsAction>[0]);
@@ -93,6 +98,7 @@ describe('updateDonationSettingsAction', () => {
     });
 
     const result = await updateDonationSettingsAction({
+      revision: 3,
       encryptedEnvelope: SEALED_ENVELOPE,
     });
 
@@ -108,6 +114,7 @@ describe('updateDonationSettingsAction', () => {
 
   it('rejeita payload inválido no servidor antes de chamar o backend e exige sessão', async () => {
     const invalid = await updateDonationSettingsAction({
+      revision: 3,
       donationMessage: 'a'.repeat(501),
     });
     expect(invalid).toMatchObject({
@@ -118,7 +125,7 @@ describe('updateDonationSettingsAction', () => {
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
 
     setSession();
-    const unauth = await updateDonationSettingsAction({ donationMessage: 'Oi' });
+    const unauth = await updateDonationSettingsAction({ revision: 3, donationMessage: 'Oi' });
     expect(unauth).toMatchObject({ ok: false, status: 401 });
   });
 });

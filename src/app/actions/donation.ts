@@ -12,9 +12,10 @@ import type { FinancialConfigData } from '@/types/profile';
 /**
  * Schema Zero-Trust BFF (ADR-0046): `currentPassword`, chave PIX e dados
  * bancários trafegam exclusivamente selados dentro de `encryptedEnvelope`.
- * Apenas `donationMessage` (público) trafega fora do envelope.
+ * Apenas `revision` e `donationMessage` (públicos) trafegam fora do envelope.
  */
 const updateDonationSettingsInputSchema = z.strictObject({
+  revision: z.number().int().min(0),
   donationMessage: z.string().trim().max(500).nullable().optional(),
   encryptedEnvelope: sealedEnvelopeField.optional(),
 });
@@ -24,11 +25,12 @@ export type UpdateDonationSettingsInput = z.input<typeof updateDonationSettingsI
 /**
  * Atualiza mensagem aos apoiadores, chave PIX e/ou dados de transferência
  * (`PATCH /api/v1/missionaries/donation-settings`). Traduz erros 422 aninhados
- * do backend para nomes planos do formulário.
+ * do backend para nomes planos do formulário. Uma `revision` antiga volta como 409
+ * `E_DONATION_SETTINGS_STALE`, sem salvar nada.
  */
 export async function updateDonationSettingsAction(
   input: UpdateDonationSettingsInput
-): Promise<ActionResult<{ financial: FinancialConfigData }>> {
+): Promise<ActionResult<{ financial: FinancialConfigData; revision: number }>> {
   const parsed = parseInput(
     updateDonationSettingsInputSchema,
     input,
@@ -53,6 +55,7 @@ export async function updateDonationSettingsAction(
       const username = await ownerUsername(accessToken);
       return {
         financial: mapDonationSettings(saved.data.donationSettings),
+        revision: saved.data.donationSettings.revision,
         username,
       };
     }
@@ -65,6 +68,7 @@ export async function updateDonationSettingsAction(
     };
   }
 
-  showSavedProfile(result.data.username);
-  return { ok: true, data: { financial: result.data.financial } };
+  const { username, financial, revision } = result.data;
+  showSavedProfile(username);
+  return { ok: true, data: { financial, revision } };
 }

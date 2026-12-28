@@ -131,29 +131,24 @@ export async function registerMissionaryAction(
 /**
  * Updates the login email after verifying the current password (`PATCH /account/email`).
  * Aceita exclusivamente `{ encryptedEnvelope }` selado no browser (ADR-0046).
+ * The API ends every session, this one included, so the cookies go too.
  */
 export async function changeEmailAction(input: {
   encryptedEnvelope: string;
-}): Promise<ActionResult<{ user: BackendUser }>> {
-  const bodyResult = parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido');
-  if (!bodyResult.ok) return bodyResult;
+}): Promise<ActionResult<{ reauthenticationRequired: true }>> {
+  const parsed = parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido');
+  if (!parsed.ok) return parsed;
 
-  const result = await runWithSession(
+  const store = await cookies();
+  return runWithSession(
     'actions/change-email',
     'Não foi possível alterar o e-mail',
     async (accessToken) => {
-      const saved = await backendFetch<{ data: { user: BackendUser } }>('/account/email', {
-        method: 'PATCH',
-        body: bodyResult.data,
-        accessToken,
-      });
-      return saved.data;
+      await backendFetch('/account/email', { method: 'PATCH', body: parsed.data, accessToken });
+      expireAuthCookies(store);
+      return { reauthenticationRequired: true as const };
     }
   );
-  if (!result.ok) return result;
-
-  showSavedProfile(result.data.user.username);
-  return result;
 }
 
 const WRONG_CURRENT_PASSWORD = 'A senha atual está incorreta.';

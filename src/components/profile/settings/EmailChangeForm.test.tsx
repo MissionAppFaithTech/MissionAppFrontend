@@ -7,9 +7,9 @@ import { ApiError } from '@/lib/api/client';
 import { changeAccountEmail } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 
-const mockRefresh = vi.fn();
+const mockReplace = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mockRefresh, replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), replace: mockReplace, push: vi.fn() }),
 }));
 vi.mock('@/services/profile.service', () => ({ changeAccountEmail: vi.fn() }));
 
@@ -20,7 +20,7 @@ const cancel = () => screen.getByRole('button', { name: 'Cancelar alteração de
 
 beforeEach(() => {
   vi.mocked(changeAccountEmail).mockReset();
-  mockRefresh.mockReset();
+  mockReplace.mockReset();
   useFeedbackStore.setState({ current: null });
 });
 
@@ -66,11 +66,10 @@ describe('EmailChangeForm', () => {
     expect(newEmail()).toHaveFocus();
   });
 
-  it('saves the trimmed e-mail, reports it, clears the form and announces the change', async () => {
-    vi.mocked(changeAccountEmail).mockResolvedValue({ email: 'novo@missao.org' } as never);
-    const onChanged = vi.fn();
+  it('saves the trimmed e-mail, announces it and leads to the login', async () => {
+    vi.mocked(changeAccountEmail).mockResolvedValue();
     const user = userEvent.setup();
-    render(<EmailChangeForm currentEmail="atual@missao.org" onChanged={onChanged} />);
+    render(<EmailChangeForm currentEmail="atual@missao.org" />);
 
     await user.type(newEmail(), '  novo@missao.org ');
     await user.type(password(), 'Senha@123');
@@ -82,15 +81,14 @@ describe('EmailChangeForm', () => {
         currentPassword: 'Senha@123',
       })
     );
-    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('novo@missao.org'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
     expect(newEmail()).toHaveValue('');
     expect(password()).toHaveValue('');
     expect(useFeedbackStore.getState().current).toMatchObject({
       severity: 'success',
       message:
-        'E-mail de login alterado para novo@missao.org. Enviamos um aviso de segurança para o endereço anterior.',
+        'E-mail de login alterado para novo@missao.org. Enviamos um aviso de segurança para o endereço anterior. Entre novamente com o novo e-mail.',
     });
-    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('puts the API field errors on their fields', async () => {
@@ -140,7 +138,7 @@ describe('EmailChangeForm', () => {
   });
 
   it('says so when the current e-mail could not be loaded, and still lets the user change it', async () => {
-    vi.mocked(changeAccountEmail).mockResolvedValue({ email: 'novo@missao.org' } as never);
+    vi.mocked(changeAccountEmail).mockResolvedValue();
     const user = userEvent.setup();
     render(<EmailChangeForm currentEmail={undefined} />);
 
@@ -150,22 +148,6 @@ describe('EmailChangeForm', () => {
     await user.click(submit());
     await waitFor(() => expect(changeAccountEmail).toHaveBeenCalled());
   });
-  it('reports the typed e-mail when the API answers without one', async () => {
-    vi.mocked(changeAccountEmail).mockResolvedValue(undefined as never);
-    const onChanged = vi.fn();
-    const user = userEvent.setup();
-    render(<EmailChangeForm currentEmail="atual@missao.org" onChanged={onChanged} />);
-
-    await user.type(newEmail(), 'novo@missao.org');
-    await user.type(password(), 'Senha@123');
-    await user.click(submit());
-
-    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('novo@missao.org'));
-    expect(useFeedbackStore.getState().current?.message).toMatch(
-      /^E-mail de login alterado para novo@missao\.org\./
-    );
-  });
-
   it('shows the wait on the button when the API limits the confirmations', async () => {
     vi.mocked(changeAccountEmail).mockRejectedValue(limitedFor1s());
     const user = userEvent.setup();

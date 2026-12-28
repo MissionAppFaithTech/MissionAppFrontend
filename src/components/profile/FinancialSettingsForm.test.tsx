@@ -48,7 +48,7 @@ describe('FinancialSettingsForm Component', () => {
     envelopeHelper = await mockEnvelopeKeyFetch();
     vi.mocked(updateDonationSettingsAction).mockResolvedValue({
       ok: true,
-      data: { financial: mockFinancialData },
+      data: { financial: mockFinancialData, revision: 6 },
     });
   });
 
@@ -192,10 +192,12 @@ describe('FinancialSettingsForm Component', () => {
     };
     vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
       ok: true,
-      data: { financial: updatedFinancial },
+      data: { financial: updatedFinancial, revision: 6 },
     });
 
-    render(<FinancialSettingsForm initialData={mockFinancialData} onSave={handleSave} />);
+    render(
+      <FinancialSettingsForm initialData={mockFinancialData} revision={5} onSave={handleSave} />
+    );
 
     const messageInput = screen.getByLabelText(/mensagem de gratidão e direcionamento/i);
     await user.clear(messageInput);
@@ -205,6 +207,7 @@ describe('FinancialSettingsForm Component', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(updateDonationSettingsAction).toHaveBeenCalledWith({
+        revision: 5,
         donationMessage: 'Nova mensagem de gratidão.',
       });
     });
@@ -215,6 +218,16 @@ describe('FinancialSettingsForm Component', () => {
       message: 'Configurações financeiras salvas com sucesso!',
       severity: 'success',
     });
+
+    // The next save carries the version this one produced.
+    await user.type(messageInput, ' Amém.');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
+    await waitFor(() =>
+      expect(updateDonationSettingsAction).toHaveBeenLastCalledWith({
+        revision: 6,
+        donationMessage: 'Nova mensagem de gratidão. Amém.',
+      })
+    );
   });
 
   it('prompts for currentPassword when PIX or bank transfer changes and seals secrets into encryptedEnvelope', async () => {
@@ -225,7 +238,7 @@ describe('FinancialSettingsForm Component', () => {
     };
     vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
       ok: true,
-      data: { financial: updatedFinancial },
+      data: { financial: updatedFinancial, revision: 6 },
     });
 
     render(<FinancialSettingsForm initialData={mockFinancialData} />);
@@ -264,7 +277,9 @@ describe('FinancialSettingsForm Component', () => {
       String(sent.encryptedEnvelope),
       'missionary.donation_settings.update'
     );
-    expect(unsealed).toMatchObject({
+    // Only what changed: the bank transfer and the message stay out.
+    expect(sent).not.toHaveProperty('donationMessage');
+    expect(unsealed).toEqual({
       currentPassword: 'MinhaSenha@123',
       pix: { keyType: 'EMAIL', key: 'nova@missao.org' },
     });
@@ -276,7 +291,7 @@ describe('FinancialSettingsForm Component', () => {
     });
   });
 
-  it('keeps password dialog open when backend rejects currentPassword', async () => {
+  it('keeps the dialog open on a wrong password, with the field empty and focused', async () => {
     const user = userEvent.setup();
     vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
       ok: false,
@@ -297,6 +312,38 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
 
     expect(await within(dialog).findByText('Senha atual incorreta.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/senha atual/i)).toHaveValue('');
+    expect(within(dialog).getByLabelText(/senha atual/i)).toHaveFocus();
+  });
+
+  it('on a stale screen, saves nothing, forgets the password and asks to load again', async () => {
+    const message =
+      'Os dados de doação mudaram desde que você abriu esta tela. Revise os dados atuais e salve de novo.';
+    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      code: 'E_DONATION_SETTINGS_STALE',
+      message,
+    });
+    const onStale = vi.fn();
+    const user = userEvent.setup();
+    render(<FinancialSettingsForm initialData={mockFinancialData} onStale={onStale} />);
+
+    await user.type(screen.getByLabelText('Chave Pix'), '.br');
+    await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
+    const dialog = await screen.findByRole('dialog', { name: /confirmar alteração financeira/i });
+    await user.type(within(dialog).getByLabelText(/senha atual/i), 'MinhaSenha@123');
+    await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
+
+    await waitFor(() => expect(onStale).toHaveBeenCalledWith(message));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(updateDonationSettingsAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens focused on the reason when it was loaded again', () => {
+    render(<FinancialSettingsForm initialData={mockFinancialData} notice="Revise os dados." />);
+
+    expect(screen.getByText('Revise os dados.').closest('[role="alert"]')).toHaveFocus();
   });
 
   it('maps backend 422 field errors onto the matching form input and closes the password dialog', async () => {

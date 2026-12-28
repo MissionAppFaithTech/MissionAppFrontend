@@ -32,6 +32,7 @@ describe('donation.service', () => {
   it('mapeia GET /missionaries/donation-settings (ativos e pendentes)', () => {
     const mapped = mapDonationSettings({
       missionaryId: 'm-1',
+      revision: 0,
       donationMessage: 'Ore por nós',
       pix: { status: 'ACTIVE', keyType: 'EMAIL', key: 'doe@missao.org' },
       bankTransfer: {
@@ -84,6 +85,7 @@ describe('donation.service', () => {
   it('omite pix/bankTransfer e currentPassword quando apenas supporterMessage muda', () => {
     const initial = mapDonationSettings({
       missionaryId: 'm-1',
+      revision: 0,
       donationMessage: 'Antiga',
       pix: { status: 'ACTIVE', keyType: 'CPF', key: '12345678909' },
       bankTransfer: {
@@ -116,18 +118,30 @@ describe('donation.service', () => {
         initial,
         currentPassword: 'SenhaAtual123!',
       })
-    ).toMatchObject({
+    ).toEqual({
       currentPassword: 'SenhaAtual123!',
+      donationMessage: 'Nova mensagem',
       pix: { keyType: 'CPF', key: '52998224725' },
-      bankTransfer: { accountType: 'CHECKING', accountNumber: '12345-6' },
+    });
+
+    // Só a transferência mudou: Pix e mensagem ficam de fora
+    expect(
+      toUpdateDonationSettingsPayload(
+        { ...messageOnlyForm, supporterMessage: initial.supporterMessage, agency: '4321' },
+        { initial, currentPassword: 'SenhaAtual123!' }
+      )
+    ).toEqual({
+      currentPassword: 'SenhaAtual123!',
+      bankTransfer: expect.objectContaining({ agency: '4321', accountType: 'CHECKING' }),
     });
 
     // Desativar PIX envia `pix: null`
     const cleared = toUpdateDonationSettingsPayload(
       { ...messageOnlyForm, pixEnabled: false },
-      { initial: EMPTY_FINANCIAL_CONFIG, currentPassword: 'SenhaAtual123!' }
+      { initial, currentPassword: 'SenhaAtual123!' }
     );
     expect(cleared.pix).toBeNull();
+    expect(cleared).not.toHaveProperty('bankTransfer');
   });
 
   it('traduz erros 422 aninhados do backend para nomes planos do formulário', () => {
@@ -158,5 +172,248 @@ describe('donation.service', () => {
     expect(holderDocumentLabel('12345678909')).toBe('CPF');
     expect(holderDocumentLabel('12.345.678/0001-95')).toBe('CNPJ');
     expect(holderDocumentLabel('12345678000195')).toBe('CNPJ');
+  });
+
+  describe('o que conta como mudança em relação ao que está salvo', () => {
+    const saved = {
+      supporterMessage: baseForm.supporterMessage,
+      pix: { enabled: true, keyType: baseForm.pixKeyType, key: baseForm.pixKey },
+      bankTransfer: {
+        enabled: true,
+        bankName: baseForm.bankName,
+        bankNumber: baseForm.bankNumber,
+        agency: baseForm.agency,
+        account: baseForm.account,
+        accountType: baseForm.accountType,
+        holderName: baseForm.holderName,
+        holderDocument: baseForm.holderDocument,
+      },
+    };
+    const changedSections = (next: Partial<FinancialSettingsFormData>, initial = saved) =>
+      Object.keys(
+        toUpdateDonationSettingsPayload(
+          { ...baseForm, ...next },
+          { initial, currentPassword: 'SenhaAtual123!' }
+        )
+      ).sort();
+
+    it.each<[Partial<FinancialSettingsFormData>, string]>([
+      [{ pixKey: '52998224725' }, 'pix'],
+      [{ pixKeyType: 'random' }, 'pix'],
+      [{ pixEnabled: false }, 'pix'],
+      [{ bankName: 'Nubank' }, 'bankTransfer'],
+      [{ bankNumber: '260' }, 'bankTransfer'],
+      [{ agency: '4321' }, 'bankTransfer'],
+      [{ account: '99999-9' }, 'bankTransfer'],
+      [{ accountType: 'poupanca' }, 'bankTransfer'],
+      [{ holderName: 'Outra Pessoa' }, 'bankTransfer'],
+      [{ holderDocument: '529.982.247-25' }, 'bankTransfer'],
+      [{ bankEnabled: false }, 'bankTransfer'],
+    ])('%j envia só a seção %s, com a senha', (next, section) => {
+      expect(changedSections(next)).toEqual([section, 'currentPassword'].sort());
+      expect(hasDonationMethodChanged(saved, { ...baseForm, ...next })).toBe(true);
+    });
+
+    it('espaços nas pontas e a pontuação do documento não são mudança', () => {
+      const spaced = {
+        supporterMessage: ` ${baseForm.supporterMessage} `,
+        pixKey: ` ${baseForm.pixKey} `,
+        bankName: ` ${baseForm.bankName} `,
+        bankNumber: ` ${baseForm.bankNumber} `,
+        agency: ` ${baseForm.agency} `,
+        account: ` ${baseForm.account} `,
+        holderName: ` ${baseForm.holderName} `,
+      };
+      expect(changedSections({ ...spaced, holderDocument: '12345678909' })).toEqual([]);
+
+      // O mesmo quando os espaços estão no que foi salvo
+      const { supporterMessage, pixKey, ...bank } = spaced;
+      expect(
+        changedSections(
+          {},
+          {
+            supporterMessage,
+            pix: { ...saved.pix, key: pixKey },
+            bankTransfer: { ...saved.bankTransfer, ...bank },
+          }
+        )
+      ).toEqual([]);
+    });
+
+    it('com o método desligado dos dois lados, o que ficou digitado não importa', () => {
+      const off = {
+        ...saved,
+        pix: { ...saved.pix, enabled: false },
+        bankTransfer: { ...saved.bankTransfer, enabled: false },
+      };
+      const next = { pixEnabled: false, bankEnabled: false, pixKey: 'outra', bankName: 'Outro' };
+
+      expect(changedSections(next, off)).toEqual([]);
+    });
+
+    it('envia os dados sem espaços nas pontas e limpa com null', () => {
+      const send = (next: Partial<FinancialSettingsFormData>) =>
+        toUpdateDonationSettingsPayload({ ...baseForm, ...next }, { initial: saved });
+
+      expect(send({ pixKey: ' 52998224725 ' }).pix).toEqual({ keyType: 'CPF', key: '52998224725' });
+      expect(
+        send({
+          bankName: ' Nubank ',
+          bankNumber: ' 260 ',
+          agency: ' 0001 ',
+          account: ' 1-1 ',
+          holderName: ' Ana ',
+          holderDocument: ' 52998224725 ',
+        }).bankTransfer
+      ).toEqual({
+        bankName: 'Nubank',
+        bankNumber: '260',
+        agency: '0001',
+        accountNumber: '1-1',
+        accountType: 'CHECKING',
+        holderName: 'Ana',
+        holderDocument: '52998224725',
+      });
+      expect(send({ bankEnabled: false })).toEqual({ bankTransfer: null });
+      expect(send({ supporterMessage: '  ' })).toEqual({ donationMessage: null });
+    });
+  });
+
+  it('uma área ainda vazia vira campos em branco, nunca um método ativo', () => {
+    expect(
+      mapDonationSettings({
+        missionaryId: 'm-1',
+        revision: 0,
+        donationMessage: null,
+        pix: { status: 'PENDING', keyType: null, key: null },
+        bankTransfer: {
+          status: 'PENDING',
+          bankName: null,
+          bankNumber: null,
+          agency: null,
+          accountNumber: null,
+          accountType: null,
+          holderName: null,
+          holderDocument: null,
+        },
+      })
+    ).toEqual({
+      supporterMessage: '',
+      pix: { enabled: false, keyType: 'email', key: '' },
+      bankTransfer: {
+        enabled: false,
+        bankName: '',
+        bankNumber: '',
+        agency: '',
+        account: '',
+        accountType: 'corrente',
+        holderName: '',
+        holderDocument: '',
+      },
+    });
+    expect(
+      mapPublicDonation({ donationMessage: null, pix: null, bankTransfer: null }).supporterMessage
+    ).toBe('');
+  });
+
+  it('só conta como configurado com todos os campos preenchidos', () => {
+    expect(isPixConfigured(undefined)).toBe(false);
+    expect(isPixConfigured({ enabled: true, key: '  ' })).toBe(false);
+    expect(isPixConfigured({ enabled: false, key: 'a@b.org' })).toBe(false);
+    expect(isBankTransferConfigured(undefined)).toBe(false);
+
+    const full = {
+      enabled: true,
+      bankName: 'Banco',
+      bankNumber: '001',
+      agency: '1',
+      account: '1-1',
+      holderName: 'Ana',
+      holderDocument: '1',
+    };
+    expect(isBankTransferConfigured(full)).toBe(true);
+    expect(isBankTransferConfigured({ ...full, enabled: false })).toBe(false);
+    for (const field of Object.keys(full).filter((key) => key !== 'enabled')) {
+      expect(isBankTransferConfigured({ ...full, [field]: '  ' }), field).toBe(false);
+    }
+  });
+
+  it('guarda a primeira mensagem de cada campo e não mexe em documento incompleto', () => {
+    expect(mapDonationFieldErrors(undefined)).toEqual({});
+    expect(mapDonationFieldErrors({ 'pix.key': 'primeira', pixKey: 'segunda' })).toEqual({
+      pixKey: 'primeira',
+    });
+    expect(maskHolderDocument('123')).toBe('123');
+  });
+
+  it.each([
+    ['cpf', 'CPF'],
+    ['cnpj', 'CNPJ'],
+    ['email', 'EMAIL'],
+    ['phone', 'PHONE'],
+    ['random', 'RANDOM'],
+  ] as const)('a chave Pix %s vai e volta da API como %s', (pixKeyType, keyType) => {
+    const form = { ...baseForm, pixKeyType, pixKey: 'chave' };
+    expect(toUpdateDonationSettingsPayload(form).pix).toEqual({ keyType, key: 'chave' });
+    expect(
+      mapPublicDonation({
+        donationMessage: 'Oi',
+        pix: { keyType, key: 'chave' },
+        bankTransfer: null,
+      })
+    ).toEqual({
+      supporterMessage: 'Oi',
+      pix: { enabled: true, keyType: pixKeyType, key: 'chave' },
+      bankTransfer: EMPTY_FINANCIAL_CONFIG.bankTransfer,
+    });
+  });
+
+  it.each([
+    ['corrente', 'CHECKING'],
+    ['poupanca', 'SAVINGS'],
+    ['pagamento', 'PAYMENT'],
+  ] as const)('a conta %s vai e volta da API como %s', (type, accountType) => {
+    const sent = toUpdateDonationSettingsPayload({ ...baseForm, accountType: type }).bankTransfer!;
+    expect(sent.accountType).toBe(accountType);
+
+    const shown = mapPublicDonation({ donationMessage: null, pix: null, bankTransfer: sent });
+    expect(shown.pix).toEqual(EMPTY_FINANCIAL_CONFIG.pix);
+    expect(shown.bankTransfer).toMatchObject({ enabled: true, accountType: type });
+  });
+
+  it('sem um estado salvo, compara com a área vazia', () => {
+    const empty = { ...baseForm, pixEnabled: false, bankEnabled: false, supporterMessage: '' };
+
+    expect(toUpdateDonationSettingsPayload(empty)).toEqual({});
+    expect(EMPTY_FINANCIAL_CONFIG).toEqual({
+      supporterMessage: '',
+      pix: { enabled: false, keyType: 'email', key: '' },
+      bankTransfer: {
+        enabled: false,
+        bankName: '',
+        bankNumber: '',
+        agency: '',
+        account: '',
+        accountType: 'corrente',
+        holderName: '',
+        holderDocument: '',
+      },
+    });
+  });
+
+  it.each([
+    ['donationMessage', 'supporterMessage'],
+    ['currentPassword', 'currentPassword'],
+    ['pix.keyType', 'pixKeyType'],
+    ['pix.key', 'pixKey'],
+    ['bankTransfer.bankName', 'bankName'],
+    ['bankTransfer.bankNumber', 'bankNumber'],
+    ['bankTransfer.agency', 'agency'],
+    ['bankTransfer.accountNumber', 'account'],
+    ['bankTransfer.accountType', 'accountType'],
+    ['bankTransfer.holderName', 'holderName'],
+    ['bankTransfer.holderDocument', 'holderDocument'],
+  ])('o erro de %s aparece no campo %s', (apiField, formField) => {
+    expect(mapDonationFieldErrors({ [apiField]: 'Revise' })).toEqual({ [formField]: 'Revise' });
   });
 });

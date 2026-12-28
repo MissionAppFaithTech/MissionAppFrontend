@@ -160,6 +160,8 @@ export type BackendDonationMethodStatus = 'ACTIVE' | 'PENDING';
 /** `GET / PATCH /api/v1/missionaries/donation-settings` (missionary / admin). */
 export type BackendDonationSettings = {
   missionaryId: string;
+  /** Version shown on the screen; saving sends it back (backend ADR-0048). */
+  revision: number;
   donationMessage: string | null;
   pix: {
     status: BackendDonationMethodStatus;
