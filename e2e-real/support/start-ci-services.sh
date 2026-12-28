@@ -7,16 +7,19 @@ set -euo pipefail
 cp .env.example .env
 random() { openssl rand -hex 32; }
 redis_password=$(random)
+writer_password=$(random)
 s3_secret=$(random)
 {
   for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY \
-    JWT_SECRET BFF_SHARED_SECRET RESEND_API_KEY; do
+    JWT_SECRET BFF_SHARED_SECRET REFRESH_ROUTING_KEY RESEND_API_KEY; do
     echo "$name=$(random)"
   done
   # `localhost` is IPv6 only on the runner, and the suite calls 127.0.0.1.
   echo "HOST=127.0.0.1"
   echo "REDIS_PASSWORD=$redis_password"
   echo "S3_SECRET_KEY=$s3_secret"
+  echo "REFRESH_WRITER_PASSWORD=$writer_password"
+  echo "JWT_KEYS_JSON={\"k1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}"
 } >>.env
 
 docker run -d --name e2e-postgres -p 5432:5432 \
@@ -27,6 +30,10 @@ docker run -d --name e2e-dragonfly -p 6379:6379 \
   docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0 \
   --requirepass="$redis_password" --proactor_threads=2 \
   --default_lua_flags=allow-undeclared-keys
+# Session writer (API ADR-0049): no disk and no undeclared keys.
+docker run -d --name e2e-dragonfly-auth -p 6380:6379 \
+  docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0 \
+  --requirepass="$writer_password" --proactor_threads=1 --maxmemory=256m --dbfilename=
 docker run -d --name e2e-minio -p 9000:9000 \
   -e MINIO_ROOT_USER=superadmin -e MINIO_ROOT_PASSWORD="$s3_secret" \
   pgsty/minio:RELEASE.2026-04-17T00-00-00Z server /data
@@ -46,5 +53,6 @@ wait_for() {
 }
 wait_for postgres docker exec e2e-postgres pg_isready -U root -d app
 wait_for dragonfly docker exec -e REDISCLI_AUTH="$redis_password" e2e-dragonfly redis-cli ping
+wait_for dragonfly-auth docker exec -e REDISCLI_AUTH="$writer_password" e2e-dragonfly-auth redis-cli ping
 wait_for minio curl -sf http://127.0.0.1:9000/minio/health/live
 wait_for elasticsearch curl -sf http://127.0.0.1:9200/_cluster/health

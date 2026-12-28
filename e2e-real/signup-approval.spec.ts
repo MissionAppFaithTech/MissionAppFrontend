@@ -57,6 +57,8 @@ async function finish(page: Page, { username }: Person) {
 }
 
 async function expectAccessible(page: Page) {
+  // Next.js sets the title a moment after a client-side navigation
+  await expect(page).toHaveTitle(/\S/);
   await page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== 'running')
   );
