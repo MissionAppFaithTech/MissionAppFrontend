@@ -13,6 +13,8 @@ s3_secret=$(random)
     JWT_SECRET BFF_SHARED_SECRET RESEND_API_KEY; do
     echo "$name=$(random)"
   done
+  # `localhost` is IPv6 only on the runner, and the suite calls 127.0.0.1.
+  echo "HOST=127.0.0.1"
   echo "REDIS_PASSWORD=$redis_password"
   echo "S3_SECRET_KEY=$s3_secret"
 } >>.env

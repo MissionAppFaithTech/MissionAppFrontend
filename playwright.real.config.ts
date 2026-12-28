@@ -35,7 +35,8 @@ export default defineConfig({
       // NOTE: always a fresh backend, so the database is recreated every run
       reuseExistingServer: false,
       timeout: 180 * 1000,
-      stdout: 'ignore',
+      // On GitHub the log is the only way to see why the API did not start.
+      stdout: process.env.CI ? 'pipe' : 'ignore',
     },
     {
       command: `pnpm start -p ${FRONTEND_PORT}`,
