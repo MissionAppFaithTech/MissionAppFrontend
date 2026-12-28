@@ -35,7 +35,7 @@ describe('missionary sign-up completion', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Cadastro realizado!' })).toBeInTheDocument();
-    expect(screen.getByText('Seu cadastro será analisado')).toBeInTheDocument();
+    expect(screen.getByText('Aguardando aprovação')).toBeInTheDocument();
     expect(screen.getByText('ana@missao.org')).toBeInTheDocument();
     expect(useMissionaryRegisterStore.getState().step).toBe(4);
   });

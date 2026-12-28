@@ -160,11 +160,7 @@ export default function PublicMissionaryProfileView({
           {campaign === undefined ? (
             <ExampleDataBadge subject="campanha" sx={{ alignSelf: 'flex-start' }} />
           ) : null}
-          <MissionaryCampaignSection
-            campaign={missionaryCampaign}
-            missionaryName={profile.displayName}
-            isOwnProfile={false}
-          />
+          <MissionaryCampaignSection campaign={missionaryCampaign} />
         </>
       )}
     </Stack>

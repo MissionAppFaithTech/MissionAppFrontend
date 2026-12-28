@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { approveMissionary, createMissionary, login } from './support/accounts';
+import { createMissionary, login } from './support/accounts';
 
 /**
  * End-to-end donations flow against the real AdonisJS backend + Postgres
@@ -14,7 +14,6 @@ test.describe('Configurações Financeiras e Doação Pública (backend real)', 
     request,
   }) => {
     const account = await createMissionary(request);
-    approveMissionary(account.username);
     await login(page, account.email, account.password);
 
     // 1. Fresh missionary starts with Status: Pendente

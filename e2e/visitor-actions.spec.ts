@@ -182,7 +182,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expectReportPrompt(page, testInfo, 'Mais opções do projeto', 'denunciar este projeto');
 
     await page.getByRole('tab', { name: /campanha/i }).click();
-    await expect(page.getByRole('button', { name: /ofertar na campanha/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /ver página da campanha/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /ofertar na campanha/i })).toHaveCount(0);
     await scan(page, testInfo);
 
     // The old supporter address now lands on the one public profile.

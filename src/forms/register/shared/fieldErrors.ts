@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api/client';
 export const REGISTER_FIELD_LABELS: Record<string, string> = {
   fullName: 'Nome completo',
   email: 'E-mail',
+  confirmEmail: 'Confirmar e-mail',
   birthDate: 'Data de nascimento',
   gender: 'Gênero',
   document: 'CPF ou passaporte',

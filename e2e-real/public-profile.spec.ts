@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import {
-  approveMissionary,
   createMissionary,
+  createPendingMissionary,
   createSupporter,
   login,
   type TestAccount,
@@ -43,7 +43,6 @@ test.describe('Perfil público do missionário (backend real)', () => {
 
   test.beforeEach(async ({ request }) => {
     owner = await createMissionary(request);
-    approveMissionary(owner.username);
   });
 
   test('a visitor reads the real posts and is asked to log in to like them', async ({
@@ -135,7 +134,7 @@ test.describe('Perfil público do missionário (backend real)', () => {
     browser,
     request,
   }) => {
-    const pending = await createMissionary(request);
+    const pending = await createPendingMissionary(request);
     const visitor = await asAnonymous(browser);
     await visitor.page.goto(`/user/${pending.username}`);
     await expect(
@@ -153,7 +152,6 @@ test.describe('Acesso às rotas (backend real)', () => {
     request,
   }) => {
     const owner = await createMissionary(request);
-    approveMissionary(owner.username);
     const response = await request.get(`/profile/missionary/${owner.username}`, {
       maxRedirects: 0,
     });

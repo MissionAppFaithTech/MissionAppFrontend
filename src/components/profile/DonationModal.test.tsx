@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockProfile } from '@/mocks/profile';
 import DonationModal from '@/components/profile/DonationModal';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { PixKeyType } from '@/types/profile';
@@ -163,19 +164,15 @@ describe('DonationModal Component', () => {
     expect(screen.queryByText(/mensagem aos apoiadores/i)).not.toBeInTheDocument();
   });
 
-  it('renders modal title, example data badge and defaults to Pix tab when neither config nor username is provided', () => {
-    render(
-      <DonationModal
-        open={true}
-        onClose={vi.fn()}
-        missionaryName="Samuel Mendonça"
-        isOwnProfile={false}
-      />
-    );
+  it('shows no key at all without real data, only that donations are not set up', () => {
+    render(<DonationModal open onClose={vi.fn()} missionaryName="Samuel Mendonça" />);
 
-    expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
-    expect(screen.getByText(/dados de exemplo/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /copiar chave pix/i })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: /ofertar na missão/i });
+    expect(
+      within(dialog).getByText(/ainda não concluiu a configuração de métodos de doação/i)
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /copiar/i })).not.toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/@|agência/i);
   });
 
   it('shows the PIX key only, without a QR Code (ADR-0008)', () => {
@@ -265,7 +262,12 @@ describe('DonationModal Component', () => {
       configurable: true,
     });
     render(
-      <DonationModal open onClose={vi.fn()} missionaryName="Samuel Mendonça" isOwnProfile={false} />
+      <DonationModal
+        open
+        onClose={vi.fn()}
+        missionaryName="Samuel Mendonça"
+        financialConfig={mockProfile.financial}
+      />
     );
 
     expect(screen.getByRole('tablist', { name: 'Forma de doação' })).toBeInTheDocument();
@@ -383,7 +385,14 @@ describe('DonationModal Component', () => {
   it('announces in the dialog and in the toast when the copy fails', async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
-    render(<DonationModal open onClose={vi.fn()} missionaryName="Samuel Mendonça" />);
+    render(
+      <DonationModal
+        open
+        onClose={vi.fn()}
+        missionaryName="Samuel Mendonça"
+        financialConfig={mockProfile.financial}
+      />
+    );
 
     await user.click(screen.getByRole('button', { name: /copiar chave pix/i }));
 

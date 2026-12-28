@@ -26,7 +26,8 @@ const options = (page: Page) => visible(page.getByRole('listbox')).getByRole('op
 async function openMinistryStep(page: Page) {
   await page.goto('/register/missionaries');
   await field(page, /nome completo/i).fill('João Missionário');
-  await field(page, /e-mail/i).fill('joao.busca@missionapp.test');
+  await field(page, /^e-mail/i).fill('joao.busca@missionapp.test');
+  await field(page, /confirmar e-mail/i).fill('joao.busca@missionapp.test');
   await field(page, /data de nascimento/i).fill('10051990');
   await visible(page.getByRole('radio', { name: 'Masculino' })).check();
   await field(page, /cpf ou passaporte/i).fill('52998224725');

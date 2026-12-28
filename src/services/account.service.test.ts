@@ -47,16 +47,9 @@ describe('account.service', () => {
   });
 
   it('signs up a missionary sealing all confidential PII into encryptedEnvelope before calling the BFF action', async () => {
-    const user = { id: '2', fullName: 'João', email: null, role: 'MISSIONARY' };
     vi.mocked(registerMissionaryAction).mockResolvedValue({
       ok: true,
-      data: {
-        user: user as never,
-        missionary: { id: 'mis-1' },
-        workAddress: null,
-        missionaryAgency: { id: 'a', name: 'JOCUM' },
-        faithCommunity: null,
-      },
+      data: { next: 'await_approval' },
     });
     const payload = {
       fullName: 'João',
@@ -72,7 +65,9 @@ describe('account.service', () => {
       missionaryAgencyId: 'a',
     };
 
-    await expect(registerMissionary(payload)).resolves.toEqual({ user });
+    await expect(registerMissionary(payload)).resolves.toEqual({
+      next: 'await_approval',
+    });
 
     expect(registerMissionaryAction).toHaveBeenCalledTimes(1);
     const sent = vi.mocked(registerMissionaryAction).mock.calls[0][0] as Record<string, unknown>;

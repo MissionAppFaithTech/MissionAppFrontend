@@ -7,9 +7,7 @@ test.describe('Missionary Campaign & Dedicated Campaign Page E2E Flow', () => {
     await mockMissionarySession(page);
   });
 
-  test('navigates to missionary campaign tab, checks layout, carousel and opens Ofertar modal', async ({
-    page,
-  }) => {
+  test('navigates to missionary campaign tab, checks layout and carousel', async ({ page }) => {
     // 1. Visit missionary campaign tab
     await page.goto('/profile/campaign');
 
@@ -31,22 +29,8 @@ test.describe('Missionary Campaign & Dedicated Campaign Page E2E Flow', () => {
       page.getByText(/dia oficial nas igrejas: 20 de outubro de 2026/i).filter({ visible: true })
     ).toBeVisible();
 
-    // 4. Check Ofertar button and modal
-    const ofertarBtn = page.getByRole('button', { name: /ofertar na campanha/i });
-    await expect(ofertarBtn).toBeVisible();
-    await ofertarBtn.click();
-
-    // Verify Donation Modal opened
-    await expect(page.getByRole('heading', { name: /ofertar na missão/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /copiar chave pix/i })).toBeVisible();
-
-    // Close modal
-    const closeBtn = page.getByRole('button', { name: /fechar/i });
-    if (await closeBtn.isVisible()) {
-      await closeBtn.click();
-    } else {
-      await page.keyboard.press('Escape');
-    }
+    // 4. Campaigns take no donation (no Pix of their own)
+    await expect(page.getByRole('button', { name: /ofertar/i })).toHaveCount(0);
 
     // 5. Navigate to Dedicated Campaign Page
     const verPaginaBtn = page.getByRole('link', { name: /ver página da campanha/i });

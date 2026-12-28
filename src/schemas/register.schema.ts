@@ -8,29 +8,50 @@ import {
 } from '@/schemas/catalog-create.schema';
 import { requiredEmailSchema } from '@/schemas/email';
 
-export const missionaryStep1Schema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(1, 'Informe seu nome completo')
-    .max(255, 'Use no máximo 255 caracteres'),
-  birthDate: z.string().min(1, 'Informe sua data de nascimento'),
-  gender: z.enum(['feminino', 'masculino'], {
-    message: 'Selecione o gênero',
-  }),
-  document: z.string().trim().min(1, 'Informe CPF ou passaporte'),
-  phone: z
-    .string()
-    .min(1, 'Informe seu telefone')
-    .refine(
-      (val) => {
-        if (!val.replace(/\D/g, '')) return false;
-        return isValidInternationalPhone(val);
-      },
-      { message: 'Informe um telefone válido' }
-    ),
-  email: requiredEmailSchema,
-});
+type EmailConfirmation = { email: string; confirmEmail: string };
+
+/** Capital letters do not make another address: the API stores it in lower case. */
+const emailsMatch = ({ email, confirmEmail }: EmailConfirmation) =>
+  email.trim().toLowerCase() === confirmEmail.trim().toLowerCase();
+
+const EMAILS_DIFFER = {
+  message: 'Os e-mails precisam ser iguais',
+  path: ['confirmEmail'],
+  // Checked as soon as both are filled in, even with other fields still empty.
+  when: ({ value }: { value: unknown }) => {
+    const { email, confirmEmail } = value as Partial<EmailConfirmation>;
+    return Boolean(email && confirmEmail);
+  },
+};
+
+const confirmEmail = z.string().trim().min(1, 'Confirme seu e-mail');
+
+export const missionaryStep1Schema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(1, 'Informe seu nome completo')
+      .max(255, 'Use no máximo 255 caracteres'),
+    birthDate: z.string().min(1, 'Informe sua data de nascimento'),
+    gender: z.enum(['feminino', 'masculino'], {
+      message: 'Selecione o gênero',
+    }),
+    document: z.string().trim().min(1, 'Informe CPF ou passaporte'),
+    phone: z
+      .string()
+      .min(1, 'Informe seu telefone')
+      .refine(
+        (val) => {
+          if (!val.replace(/\D/g, '')) return false;
+          return isValidInternationalPhone(val);
+        },
+        { message: 'Informe um telefone válido' }
+      ),
+    email: requiredEmailSchema,
+    confirmEmail,
+  })
+  .refine(emailsMatch, EMAILS_DIFFER);
 
 export type MissionaryStep1FormData = z.infer<typeof missionaryStep1Schema>;
 
@@ -110,6 +131,7 @@ export const supporterStep1Schema = z
         { message: 'Informe um telefone válido' }
       ),
     email: requiredEmailSchema,
+    confirmEmail,
     faithCommunity: z.string(),
     faithCommunityName: z.string().optional(),
     communityDetails: catalogDetailsDraft.extend({
@@ -118,6 +140,7 @@ export const supporterStep1Schema = z
       pastorPhone: z.string(),
     }),
   })
+  .refine(emailsMatch, EMAILS_DIFFER)
   .superRefine((data, ctx) => {
     if (
       data.faithCommunity === SELECT_OTHER &&

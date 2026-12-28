@@ -126,44 +126,29 @@ describe('registerMissionaryAction', () => {
     faithCommunityId: COMMUNITY_ID,
     encryptedEnvelope: SEALED_ENVELOPE,
   };
-  const user = { id: 'usr-7', fullName: 'João', email: null, role: 'MISSIONARY' };
-  const profile = {
-    missionary: { id: 'mis-7', missionaryAgencyId: AGENCY_ID },
-    workAddress: null,
-    missionaryAgency: { id: AGENCY_ID, name: 'JOCUM' },
-    faithCommunity: { id: COMMUNITY_ID, name: 'Igreja Batista Central' },
-  };
+  /** The account waits for approval: no tokens come back. */
+  const created = () => ({ data: { next: 'await_approval', user: { id: 'usr-7' } } });
 
-  it('signs up in one request with sealed PII and keeps the MISSIONARY session it returns', async () => {
-    mockBackend({
-      'POST /accounts/missionaries': () => ({
-        data: { user, ...profile, accessToken: 'acc-m', refreshToken: 'ref-m' },
-      }),
-    });
+  it('signs up in one request with sealed PII and leaves no cookie behind', async () => {
+    mockBackend({ 'POST /accounts/missionaries': created });
 
     await expect(registerMissionaryAction(input)).resolves.toEqual({
       ok: true,
-      data: { user, ...profile },
+      data: { next: 'await_approval' },
     });
-    const deviceId = cookieValue(DEVICE_COOKIE);
     expect(backendMock.backendFetch).toHaveBeenCalledTimes(1);
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/accounts/missionaries', {
       method: 'POST',
       body: input,
-      headers: { 'x-device-id': deviceId, 'x-device-kind': 'unknown' },
+      headers: {},
     });
-    expect(cookieValue(AUTH_COOKIE.accessToken)).toBe('acc-m');
-    expect(cookieValue(AUTH_COOKIE.refreshToken)).toBe('ref-m');
+    expect(cookieWrites).toEqual([]);
     // Existing catalog items: the cached searches stay valid.
     expect(cacheMock.updateTag).not.toHaveBeenCalled();
   });
 
   it('sends a new agency and community (with the pastor) instead of ids', async () => {
-    mockBackend({
-      'POST /accounts/missionaries': () => ({
-        data: { user, ...profile, accessToken: 'a', refreshToken: 'r' },
-      }),
-    });
+    mockBackend({ 'POST /accounts/missionaries': created });
     const { missionaryAgencyId: _a, faithCommunityId: _c, ...rest } = input;
 
     await registerMissionaryAction({

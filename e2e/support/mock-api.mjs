@@ -623,30 +623,14 @@ const routes = {
         ],
       });
     }
+    // The account waits for approval: no session comes back.
     const sub = `e2e-signup-${body.username}`;
-    const profile = profileOf(sub);
-    profile.user = {
-      ...profile.user,
-      id: sub,
-      email: body.email,
-      username: body.username,
-      role: 'MISSIONARY',
-    };
-    return send(response, 200, {
+    const { user, missionary } = profileOf(sub);
+    return send(response, 201, {
       data: {
-        user: redactUserForWeb(profile.user),
-        missionary: { ...profile.missionary, identityDocument: null },
-        workAddress: null,
-        missionaryAgency: body.missionaryAgency
-          ? { id: 'ma-e2e-new', name: body.missionaryAgency.name }
-          : { id: body.missionaryAgencyId, name: 'JOCUM' },
-        faithCommunity: body.faithCommunity
-          ? { id: 'fc-e2e-new', name: body.faithCommunity.name }
-          : body.faithCommunityId
-            ? { id: body.faithCommunityId, name: 'Igreja Batista Central' }
-            : null,
-        accessToken: accessTokenFor(sub),
-        refreshToken: `refresh-${sub}`,
+        next: 'await_approval',
+        user: redactUserForWeb({ ...user, id: sub, username: body.username }),
+        missionary: { ...missionary, status: 'PENDING_APPROVAL', identityDocument: null },
       },
     });
   },

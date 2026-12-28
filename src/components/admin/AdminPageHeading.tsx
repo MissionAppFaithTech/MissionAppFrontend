@@ -1,3 +1,4 @@
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -48,6 +49,9 @@ export default function AdminPageHeading({ detail = false }: { detail?: boolean 
       >
         {detail ? 'Análise de cadastro' : 'Missionários cadastrados'}
       </Typography>
+      <Alert severity="warning" role="note" sx={{ mb: 2, fontWeight: 600 }}>
+        Dados de exemplo. Ações desta tela não aprovam nenhum cadastro.
+      </Alert>
       <Typography variant="body2" color="text.secondary">
         {detail
           ? 'Confira as informações enviadas pelo missionário antes de aprovar ou reprovar o cadastro.'

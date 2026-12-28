@@ -1,11 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import {
-  approveMissionary,
-  createMissionary,
-  createSupporter,
-  login,
-  type TestAccount,
-} from './support/accounts';
+import { createMissionary, createSupporter, login, type TestAccount } from './support/accounts';
 
 /**
  * Impact project (RF 9) against the real backend, storage and queue workers:
@@ -56,7 +50,6 @@ test.describe('Projeto de impacto (backend real)', () => {
 
   test.beforeEach(async ({ request }) => {
     owner = await createMissionary(request);
-    approveMissionary(owner.username);
   });
 
   test('the owner creates it with a real cover, edits it and the profile shows the changes', async ({

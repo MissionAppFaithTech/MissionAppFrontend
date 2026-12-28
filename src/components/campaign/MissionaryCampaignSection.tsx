@@ -1,12 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
-import VolunteerActivismIcon from '@mui/icons-material/VolunteerActivism';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -17,22 +15,14 @@ import PillButton from '@/components/common/PillButton';
 import CampaignBadge from '@/components/campaign/CampaignBadge';
 import CampaignMediaCarousel from '@/components/campaign/CampaignMediaCarousel';
 import CampaignVideoPlayer from '@/components/campaign/CampaignVideoPlayer';
-import DonationModal from '@/components/profile/DonationModal';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { CampaignData } from '@/types/campaign';
 
 type MissionaryCampaignSectionProps = {
   campaign?: CampaignData | null;
-  missionaryName?: string;
-  isOwnProfile?: boolean;
 };
 
-export default function MissionaryCampaignSection({
-  campaign,
-  missionaryName = 'Samuel Mendonça',
-  isOwnProfile = false,
-}: MissionaryCampaignSectionProps) {
-  const [donationModalOpen, setDonationModalOpen] = useState(false);
+export default function MissionaryCampaignSection({ campaign }: MissionaryCampaignSectionProps) {
   const notify = useFeedbackStore((s) => s.notify);
 
   // Informative Empty State when missionary has no active campaign (RF 10.4)
@@ -218,7 +208,7 @@ export default function MissionaryCampaignSection({
                 </Stack>
               )}
 
-              {/* Botões de Ação Principais: Ofertar e Página da Campanha */}
+              {/* Ação principal: a página da campanha */}
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1.5}
@@ -228,24 +218,6 @@ export default function MissionaryCampaignSection({
                   width: '100%',
                 }}
               >
-                {/* Botão OFERTAR */}
-                <PillButton
-                  tone="softBlue"
-                  size="medium"
-                  onClick={() => setDonationModalOpen(true)}
-                  aria-label="Ofertar na campanha"
-                  sx={{
-                    minHeight: 46,
-                    px: 4,
-                    width: { xs: '100%', sm: 'auto' },
-                    fontSize: '0.95rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  <VolunteerActivismIcon sx={{ fontSize: 20, mr: 1 }} />
-                  Ofertar
-                </PillButton>
-
                 {/* Botão Página da Campanha */}
                 <PillButton
                   component={Link}
@@ -302,14 +274,6 @@ export default function MissionaryCampaignSection({
           </Stack>
         </CardContent>
       </Card>
-
-      {/* Modal de Ofertar */}
-      <DonationModal
-        open={donationModalOpen}
-        onClose={() => setDonationModalOpen(false)}
-        missionaryName={missionaryName}
-        isOwnProfile={isOwnProfile}
-      />
     </>
   );
 }

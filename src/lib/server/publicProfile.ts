@@ -17,18 +17,23 @@ export async function getPublicProfile(username: string): Promise<ProfileData | 
   'use cache';
   const normalized = username.trim().toLowerCase();
   cacheTag(profileTag(normalized));
-  cacheLife('public');
 
   // Same rule as the backend: anything else can never be a username.
-  if (!/^[a-z0-9_]{3,32}$/.test(normalized)) return null;
+  if (!/^[a-z0-9_]{3,32}$/.test(normalized)) {
+    cacheLife('public');
+    return null;
+  }
 
   try {
     const result = await publicBackendFetch<{ data: { missionary: PublicMissionaryProfile } }>(
       `/public/missionaries/${encodeURIComponent(normalized)}`
     );
+    cacheLife('public');
     return mapPublicProfile(result.data.missionary);
   } catch (error) {
-    if (error instanceof BackendApiError && error.status === 404) return null;
-    throw error;
+    if (!(error instanceof BackendApiError && error.status === 404)) throw error;
+    // Nothing expires this entry when the team approves the missionary.
+    cacheLife('missingProfile');
+    return null;
   }
 }

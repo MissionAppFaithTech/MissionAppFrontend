@@ -36,7 +36,7 @@ describe('supporter sign-up access step and completion', () => {
     expect(screen.getByLabelText(/nome completo/i)).toBeInTheDocument();
   });
 
-  it('shows the confirmation with the e-mail once the sign-up finishes', () => {
+  it('leads to the new profile once the sign-up finishes', () => {
     useSupporterRegisterStore.setState({ step: 2, formData: { email: 'maria@igreja.org' } });
     renderWithQuery(<RegisterSupportersPage />);
 
@@ -44,7 +44,7 @@ describe('supporter sign-up access step and completion', () => {
     act(() => useSupporterRegisterStore.setState({ step: 3 }));
 
     expect(screen.getByRole('heading', { name: 'Cadastro realizado!' })).toBeInTheDocument();
-    expect(screen.getByText('maria@igreja.org')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir para meu perfil' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Trocar perfil' })).not.toBeInTheDocument();
     expect(screen.queryByText('Já tem uma conta?')).not.toBeInTheDocument();
   });

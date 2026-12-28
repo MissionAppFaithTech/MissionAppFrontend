@@ -140,34 +140,4 @@ test.describe('Mobile-First Layout & Touch Targets Verification', () => {
     await page.keyboard.press('Escape');
     await expect(previewModal).not.toBeVisible();
   });
-
-  test('Campaign page has responsive Ofertar action and opens donation modal with full mobile width', async ({
-    page,
-    isMobile,
-  }) => {
-    await page.goto('/profile/campaign');
-    await page.waitForLoadState('networkidle');
-
-    // Ofertar button
-    const ofertarBtn = page.getByRole('button', { name: /ofertar/i }).first();
-    await expect(ofertarBtn).toBeVisible();
-    const ofertarBox = await ofertarBtn.boundingBox();
-    expect(ofertarBox).not.toBeNull();
-    if (ofertarBox && isMobile) {
-      expect(ofertarBox.height).toBeGreaterThanOrEqual(44);
-    }
-
-    await ofertarBtn.click();
-
-    const donationDialog = page.getByRole('dialog');
-    await expect(donationDialog).toBeVisible();
-
-    // In modal, check responsive dialog dimensions
-    const dialogBox = await donationDialog.boundingBox();
-    expect(dialogBox).not.toBeNull();
-    if (dialogBox && isMobile) {
-      // In mobile, modal should occupy most of the viewport width
-      expect(dialogBox.width).toBeGreaterThan(300);
-    }
-  });
 });

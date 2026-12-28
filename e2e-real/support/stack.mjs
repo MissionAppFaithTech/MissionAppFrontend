@@ -144,8 +144,8 @@ export function resetDatabase() {
   // Backend seeds create users only. Complete the two local missionary fixtures
   // in app_e2e so owner flows exercise actual missionary permissions and IDs.
   psql(
-    `INSERT INTO missionaries (id, user_id, missionary_agency_id, created_at)
-     SELECT uuidv7(), id,
+    `INSERT INTO missionaries (id, user_id, status, missionary_agency_id, created_at)
+     SELECT uuidv7(), id, 'APPROVED',
        (SELECT id FROM missionary_agencies ORDER BY id LIMIT 1), NOW() FROM users
      WHERE username IN ('missionary_seed_1', 'missionary_seed_2')
        AND role = 'MISSIONARY'

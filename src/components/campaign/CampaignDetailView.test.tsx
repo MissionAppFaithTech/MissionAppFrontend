@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import CampaignDetailView from './CampaignDetailView';
@@ -31,14 +31,16 @@ describe('CampaignDetailView component', () => {
     expect(screen.getByText('Projeto social na favela do Lixão')).toBeInTheDocument();
   });
 
-  it('opens DonationModal when clicking "Ofertar na Campanha"', async () => {
-    const user = userEvent.setup();
+  it('offers no donation, neither to the campaign nor to its projects', () => {
     render(<CampaignDetailView campaign={mockCampaign} />);
 
-    const ofertarBtn = screen.getByRole('button', { name: /ofertar na campanha/i });
-    await user.click(ofertarBtn);
-
-    expect(screen.getByRole('heading', { name: /ofertar na missão/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ofertar/i })).not.toBeInTheDocument();
+    // The project still leads to its missionary, whose profile has the real donation data.
+    const project = mockCampaign.associatedImpactProjects!.find((p) => p.missionaryUsername)!;
+    expect(screen.getByRole('link', { name: /^Ver perfil de/ })).toHaveAttribute(
+      'href',
+      `/user/${project.missionaryUsername}`
+    );
   });
 
   it('copies current URL to clipboard and displays toast when clicking share button', async () => {
@@ -82,9 +84,6 @@ describe('CampaignDetailView component', () => {
     );
     const project = mockCampaign.associatedImpactProjects![0];
 
-    expect(
-      screen.getByRole('button', { name: `Ofertar no projeto ${project.title}` })
-    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: project.title })).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Acessar Link Oficial (abre em nova aba)' })
@@ -98,24 +97,7 @@ describe('CampaignDetailView component', () => {
     expect(container.querySelector('img[alt=""]')).not.toBeNull();
   });
 
-  it('offers on a project in the name of its missionary, and closes the modal', async () => {
-    const user = userEvent.setup();
-    render(<CampaignDetailView campaign={mockCampaign} />);
-    const project = mockCampaign.associatedImpactProjects![0];
-
-    await user.click(screen.getByRole('button', { name: `Ofertar no projeto ${project.title}` }));
-
-    const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog).getByText(`Apoie o ministério de ${project.missionaryName}`)
-    ).toBeInTheDocument();
-
-    await user.click(within(dialog).getByRole('button', { name: 'Fechar modal de doação' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  });
-
-  it('falls back to sensible names and defaults for a sparse campaign', async () => {
-    const user = userEvent.setup();
+  it('falls back to sensible names and defaults for a sparse campaign', () => {
     const sparse: CampaignData = {
       ...mockCampaign,
       title: '',
@@ -145,18 +127,6 @@ describe('CampaignDetailView component', () => {
       'href',
       '/user/joaozinho'
     );
-
-    // A project without a missionary keeps the campaign's default recipient.
-    await user.click(
-      screen.getByRole('button', { name: 'Ofertar no projeto Projeto sem missionário' })
-    );
-    expect(screen.getByText('Apoie o ministério de Samuel Mendonça')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Fechar modal de doação' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
-    // An untitled campaign is offered as "Campanha Oficial".
-    await user.click(screen.getByRole('button', { name: 'Ofertar na campanha' }));
-    expect(screen.getByText('Apoie o ministério de Campanha Oficial')).toBeInTheDocument();
   });
 
   it('says so when no impact project is linked yet', () => {

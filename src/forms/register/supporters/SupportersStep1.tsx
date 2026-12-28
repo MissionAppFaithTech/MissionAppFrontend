@@ -9,6 +9,7 @@ import { useSupporterRegisterWizard } from '@/components/register/supporters/Sup
 import CreateFaithCommunityModal from '@/forms/register/shared/CreateFaithCommunityModal';
 import GenderField from '@/forms/register/shared/GenderField';
 import CatalogAutocomplete from '@/forms/register/shared/CatalogAutocomplete';
+import EmailFields from '@/forms/register/shared/EmailFields';
 import RegisterStepForm from '@/forms/register/shared/RegisterStepForm';
 import { useOtherCatalogEntry } from '@/forms/register/shared/useOtherCatalogEntry';
 import { EMPTY_FAITH_COMMUNITY, SELECT_OTHER } from '@/forms/register/options';
@@ -29,6 +30,8 @@ export default function SupportersStep1() {
     register,
     handleSubmit,
     control,
+    getValues,
+    trigger,
     watch,
     setValue,
     formState: { errors, isSubmitting, submitCount },
@@ -40,6 +43,7 @@ export default function SupportersStep1() {
     defaultValues: {
       fullName: formData.fullName || '',
       email: formData.email || '',
+      confirmEmail: formData.email || '',
       birthDate: formData.birthDate || '',
       gender: (formData.gender as 'feminino' | 'masculino') || undefined,
       phone: formData.phone || '',
@@ -52,7 +56,11 @@ export default function SupportersStep1() {
   const communityDetails = watch('communityDetails');
   const communityName = watch('faithCommunityName');
 
-  const handleStepSubmit = async (data: SupporterStep1FormData) => {
+  // The confirmation only guards against typos: it is never kept (ADR-0046).
+  const handleStepSubmit = async ({
+    confirmEmail: _typedTwice,
+    ...data
+  }: SupporterStep1FormData) => {
     await yieldToMain();
     completeStep1(data);
   };
@@ -80,25 +88,15 @@ export default function SupportersStep1() {
         helperText={errors.fullName?.message}
       />
 
-      <TextField
-        {...register('email')}
-        label="E-mail"
-        type="email"
-        required
-        fullWidth
-        placeholder="seu@email.com"
-        slotProps={{
-          htmlInput: {
-            autoComplete: 'email',
-            inputMode: 'email',
-            enterKeyHint: 'next',
-            autoCapitalize: 'none',
-            autoCorrect: 'off',
-            spellCheck: false,
+      <EmailFields
+        email={register('email', {
+          // The first address fixed later must clear (or raise) the mismatch below.
+          onBlur: () => {
+            if (getValues('confirmEmail')) void trigger('confirmEmail');
           },
-        }}
-        error={Boolean(errors.email)}
-        helperText={errors.email?.message}
+        })}
+        confirmEmail={register('confirmEmail')}
+        errors={errors}
       />
 
       <Controller
