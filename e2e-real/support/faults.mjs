@@ -49,11 +49,14 @@ export async function startFaultProxies({ api, writer }) {
   const proxies = { api: proxy(API_PROXY_PORT, api), writer: proxy(WRITER_PROXY_PORT, writer) };
   await proxies.api.restore();
   await proxies.writer.restore();
+  const routes = Object.entries(proxies).flatMap(([name, { refuse, restore }]) => [
+    { path: `/${name}/refuse`, run: refuse },
+    { path: `/${name}/restore`, run: restore },
+  ]);
   createHttpServer(async (request, response) => {
-    const [, name, action] = request.url.split('/');
-    const run = request.method === 'POST' ? proxies[name]?.[action] : undefined;
-    if (run) await run();
-    response.writeHead(run ? 204 : 404).end();
+    const route = routes.find(({ path }) => request.method === 'POST' && path === request.url);
+    if (route) await route.run();
+    response.writeHead(route ? 204 : 404).end();
   }).listen(CONTROL_PORT, '127.0.0.1');
 }
 

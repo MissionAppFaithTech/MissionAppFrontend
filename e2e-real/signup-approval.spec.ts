@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoViolations } from './support/accessibility';
 import {
   ACCOUNT_PASSWORD,
   ADMIN,
@@ -57,18 +57,6 @@ async function finish(page: Page, { username }: Person) {
   await expect(heading(page)).toBeFocused();
 }
 
-async function expectAccessible(page: Page) {
-  // Next.js sets the title a moment after a client-side navigation
-  await expect(page).toHaveTitle(/\S/);
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== 'running')
-  );
-  const axe = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(axe.violations).toEqual([]);
-}
-
 const authCookies = async (page: Page) =>
   (await page.context().cookies()).filter(({ name }) => isSessionCookie(name));
 
@@ -91,7 +79,7 @@ test.describe('Cadastro e aprovação (backend real)', () => {
 
     await expect(page.getByText('Sua conta está pronta e você já está conectado.')).toBeVisible();
     await expect(page.getByText(/confirme seu e-mail|7 dias/i)).toHaveCount(0);
-    await expectAccessible(page);
+    await expectNoViolations(page);
     await page.getByRole('link', { name: 'Ir para meu perfil' }).click();
     await expect(page).toHaveURL(/\/profile\/supporter/);
     expect(await authCookies(page)).toHaveLength(2);
@@ -147,7 +135,7 @@ test.describe('Cadastro e aprovação (backend real)', () => {
     );
     await expect(page.getByRole('link', { name: 'missionapp.faithtech@gmail.com' })).toBeVisible();
     await expect(page.getByRole('link', { name: /ir para login|meu perfil/i })).toHaveCount(0);
-    await expectAccessible(page);
+    await expectNoViolations(page);
     expect(await authCookies(page)).toEqual([]);
 
     // Only the right password tells that the account is waiting.
@@ -218,7 +206,7 @@ test.describe('Telas com dados de exemplo (backend real)', () => {
       hasText: 'Dados de exemplo. Ações desta tela não aprovam nenhum cadastro.',
     });
     await expect(notice).toBeVisible();
-    await expectAccessible(page);
+    await expectNoViolations(page);
     await page
       .getByRole('link', { name: /ver cadastro|analisar/i })
       .first()

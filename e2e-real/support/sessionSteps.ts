@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
+import { expectNoViolations } from './accessibility';
 import { createMissionary, login, type TestAccount } from './accounts';
 import { E2E_DATABASE, psqlQuery } from './stack.mjs';
 
@@ -24,16 +24,7 @@ export async function openSettings(page: Page) {
 }
 
 export async function expectAccessible(page: Page) {
-  await expect(page).toHaveTitle(/\S/);
-  await page.waitForFunction(() =>
-    document.getAnimations().every(({ playState, effect }) => {
-      return playState !== 'running' || effect?.getTiming().iterations === Infinity;
-    })
-  );
-  const axe = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(axe.violations).toEqual([]);
+  await expectNoViolations(page);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
