@@ -40,6 +40,16 @@ const eslintConfig = defineConfig([
       // Prevenção de código depreciado e duplicidades de importação
       'import/no-deprecated': 'error',
       'import/no-duplicates': 'error',
+
+      // Promise.all abandons the other operations at the first failure
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Promise',
+          property: 'all',
+          message: 'Use settleAll (@/lib/settleAll), which waits for every operation.',
+        },
+      ],
     },
   },
   {

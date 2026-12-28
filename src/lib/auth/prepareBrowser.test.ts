@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { settleAll } from '@/lib/settleAll';
 
 describe('prepareBrowser', () => {
   let fetchSpy: MockInstance<typeof fetch>;
@@ -14,7 +15,7 @@ describe('prepareBrowser', () => {
   });
 
   it('asks once per page load, whatever the form', async () => {
-    await Promise.all([prepareBrowser('login'), prepareBrowser('login')]);
+    await settleAll([prepareBrowser('login'), prepareBrowser('login')]);
     await prepareBrowser('signup');
 
     expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/auth/browser', {

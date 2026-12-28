@@ -15,7 +15,8 @@ test.describe('Landing Page E2E', () => {
     const startCta = page.getByRole('link', { name: /comece agora/i }).first();
     await startCta.scrollIntoViewIfNeeded();
     await expect(startCta).toBeVisible();
-    await Promise.all([page.waitForURL('**/select-role'), startCta.click()]);
+    await startCta.click();
+    await page.waitForURL('**/select-role');
     await expect(page).toHaveURL(/.*select-role/);
   });
 
@@ -30,10 +31,8 @@ test.describe('Landing Page E2E', () => {
       'href',
       /^\/campaign\//
     );
-    await Promise.all([
-      page.waitForURL('**/bring-mission-app-to-your-church'),
-      campaign.getByRole('link', { name: 'Leve o Mission App para sua igreja' }).click(),
-    ]);
+    await campaign.getByRole('link', { name: 'Leve o Mission App para sua igreja' }).click();
+    await page.waitForURL('**/bring-mission-app-to-your-church');
 
     const adoption = page.getByRole('region', {
       name: 'Como a igreja adota as campanhas recorrentes do Mission App',
@@ -55,10 +54,10 @@ test.describe('Landing Page E2E', () => {
       name: 'Forme um grupo de mobilizadores na sua igreja',
     });
     await callout.scrollIntoViewIfNeeded();
-    await Promise.all([
-      page.waitForURL('**/missionary-council'),
-      callout.getByRole('link', { name: 'Aprenda como fundar um conselho missionário' }).click(),
-    ]);
+    await callout
+      .getByRole('link', { name: 'Aprenda como fundar um conselho missionário' })
+      .click();
+    await page.waitForURL('**/missionary-council');
     await expect(
       page
         .getByRole('navigation', { name: 'Navegação rápida entre as seções do guia' })

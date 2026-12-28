@@ -33,7 +33,8 @@ test.describe('Auth Flow E2E', () => {
     const forgotLink = page.getByRole('link', { name: /esqueceu sua senha/i });
     await expect(forgotLink).toBeVisible();
 
-    await Promise.all([page.waitForURL('**/forgot-password'), forgotLink.click()]);
+    await forgotLink.click();
+    await page.waitForURL('**/forgot-password');
 
     await expect(page).toHaveURL(/.*forgot-password/);
   });

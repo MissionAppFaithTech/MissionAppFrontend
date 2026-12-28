@@ -13,6 +13,7 @@ import {
 } from '@/lib/api/bff';
 import { AUTH_COOKIE } from '@/lib/auth/cookies';
 import { DEVICE_COOKIE } from '@/lib/auth/device';
+import { settleAll } from '@/lib/settleAll';
 
 const DEVICE_ID = '6f1c2a9e-4b7d-4e2a-9c3f-1d2e3f4a5b6c';
 
@@ -137,7 +138,7 @@ describe('refreshTokens', () => {
     expect(second).toBe(first);
 
     resolve({ data: NEW_TOKENS });
-    await expect(Promise.all([first, second])).resolves.toEqual([NEW_TOKENS, NEW_TOKENS]);
+    await expect(settleAll([first, second])).resolves.toEqual([NEW_TOKENS, NEW_TOKENS]);
     expect(backendFetch).toHaveBeenCalledTimes(1);
   });
 
@@ -149,7 +150,7 @@ describe('refreshTokens', () => {
       },
     }));
 
-    const [a, b] = await Promise.all([refreshTokens('rt-a'), refreshTokens('rt-b')]);
+    const [a, b] = await settleAll([refreshTokens('rt-a'), refreshTokens('rt-b')]);
     expect(a.accessToken).toBe('access-for-rt-a');
     expect(b.accessToken).toBe('access-for-rt-b');
     expect(backendFetch).toHaveBeenCalledTimes(2);
@@ -563,7 +564,7 @@ describe('withSession', () => {
     const handlerA = okHandler();
     const handlerB = okHandler();
 
-    const pending = Promise.all([
+    const pending = settleAll([
       withSession(TAG, FALLBACK, handlerA),
       withSession(TAG, FALLBACK, handlerB),
     ]);
