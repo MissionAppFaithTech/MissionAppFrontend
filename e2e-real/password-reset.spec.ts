@@ -11,6 +11,7 @@ const ANSWER = /se o email informado estiver cadastrado/i;
 const NEW_PASSWORD = 'NovaSenha@E2e2';
 
 async function askForLink(page: Page, email: string) {
+  await page.waitForLoadState('networkidle');
   await visible(page.getByRole('textbox', { name: 'E-mail' })).fill(email);
   await visible(page.getByRole('button', { name: /enviar link/i })).click();
 }

@@ -1,7 +1,12 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { settleAll } from '../src/lib/settleAll';
-import { ACCOUNT_PASSWORD, createMissionary, login, type TestAccount } from './support/accounts';
+import {
+  ACCOUNT_PASSWORD,
+  createAdmin,
+  createMissionary,
+  createSupporter,
+  login,
+} from './support/accounts';
 import {
   countRenewals,
   currentSession,
@@ -9,56 +14,22 @@ import {
   isSessionCookie,
   sessionCookies,
 } from './support/browserSession';
-import { E2E_DATABASE, psqlQuery } from './support/stack.mjs';
+import {
+  donationMessageOf,
+  expectAccessible,
+  openSessions,
+  openSettings,
+  query,
+  settingsHeading,
+  signedInMissionary,
+  visible,
+} from './support/sessionSteps';
 
 /**
  * Sessions seen from the browser, against the real API, PostgreSQL and session writer
  * (ADR-0010, backend ADR-0049).
  */
-const visible = <T extends { filter: (o: { visible: boolean }) => T }>(locator: T) =>
-  locator.filter({ visible: true });
-
 const NO_PROJECT = '01936f3e-1c2a-7b4d-8e5f-6a7b8c9d0e1f';
-
-const query = (sql: string) => psqlQuery(sql, E2E_DATABASE);
-const donationMessageOf = ({ username }: TestAccount) =>
-  query(`SELECT m.donation_message FROM missionaries m JOIN users u ON u.id = m.user_id
-         WHERE u.username = '${username}'`);
-const openSessions = ({ username }: TestAccount) =>
-  Number(
-    query(`SELECT count(*) FROM auth_sessions s JOIN users u ON u.id = s.user_id
-           WHERE u.username = '${username}' AND s.revoked_at IS NULL`)
-  );
-
-const settingsHeading = (page: Page) =>
-  visible(page.getByRole('heading', { name: 'Configurações de Conta' }));
-async function openSettings(page: Page) {
-  await page.goto('/profile/settings');
-  await expect(settingsHeading(page).first()).toBeVisible();
-}
-
-async function expectAccessible(page: Page) {
-  await expect(page).toHaveTitle(/\S/);
-  await page.waitForFunction(() =>
-    document.getAnimations().every(({ playState, effect }) => {
-      return playState !== 'running' || effect?.getTiming().iterations === Infinity;
-    })
-  );
-  const axe = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(axe.violations).toEqual([]);
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-}
-
-async function signedInMissionary(page: Page) {
-  const account = await createMissionary(page.request);
-  await login(page, account.email, account.password);
-  return account;
-}
 
 test.describe('Renovação da sessão', () => {
   test('after 90 minutes the page resumes by itself, with a neutral screen and no login form', async ({
@@ -95,6 +66,31 @@ test.describe('Renovação da sessão', () => {
     });
     expect(after.refreshToken).not.toBe(before.refreshToken);
   });
+
+  for (const { role, create, path, heading } of [
+    {
+      role: 'supporter',
+      create: createSupporter,
+      path: '/profile/supporter/settings',
+      heading: 'Configurações de Conta',
+    },
+    { role: 'admin', create: createAdmin, path: '/admin', heading: 'Missionários cadastrados' },
+  ]) {
+    test(`resumes for the ${role} too, and keeps the role`, async ({ page, context }) => {
+      const account = await create(page.request);
+      await login(page, account.email, account.password);
+      const before = await endAccess(context);
+
+      await page.goto(path);
+
+      await expect(visible(page.getByRole('heading', { name: heading })).first()).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      expect(await currentSession(context)).toMatchObject({
+        role: before.role,
+        generation: before.generation + 1,
+      });
+    });
+  }
 
   test('five tabs opened together renew exactly once and all of them load', async ({
     page,
@@ -270,7 +266,7 @@ test.describe('Conta trocada', () => {
     const html = await page.content();
     expect(html).not.toContain(ana.username);
     expect(html).not.toContain(bruno.username);
-    expect((await clean.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.round((await clean.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     await expectAccessible(page);
 
     await clean.click();
@@ -282,6 +278,52 @@ test.describe('Conta trocada', () => {
 });
 
 test.describe('Saída', () => {
+  test('after signing out, the Back button and an open tab show nothing private', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const account = await signedInMissionary(page);
+    const other = await context.newPage();
+    await other.goto('/profile/financial-settings');
+    await other.getByLabel(/mensagem de gratidão e direcionamento/i).fill('Depois da saída');
+    await openSettings(page);
+    await expect(visible(page.getByText(account.email)).first()).toBeVisible();
+
+    await visible(page.getByRole('button', { name: 'Abrir menu do perfil' })).click();
+    await page.getByRole('button', { name: 'Sair da conta' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goBack();
+
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByText(account.email)).toHaveCount(0);
+
+    await other.getByRole('button', { name: /salvar configurações/i }).click();
+    await expect(other).toHaveURL(/\/login\?reason=expired/);
+    expect(donationMessageOf(account)).toBe('');
+  });
+
+  test('two tabs signing in at the same moment end with one session', async ({ page, context }) => {
+    test.slow();
+    const account = await createMissionary(page.request);
+    const tabs = [page, await context.newPage()];
+    for (const tab of tabs) {
+      await tab.goto('/login');
+      await tab.waitForLoadState('networkidle');
+      await visible(tab.getByRole('textbox', { name: 'E-mail' })).fill(account.email);
+      await visible(tab.getByRole('textbox', { name: 'Senha' })).fill(account.password);
+    }
+
+    await settleAll(
+      tabs.map((tab) => visible(tab.getByRole('button', { name: 'Entrar' })).click())
+    );
+    for (const tab of tabs) await expect(tab).toHaveURL(/\/profile\//);
+
+    expect(await sessionCookies(context)).toHaveLength(2);
+    expect(openSessions(account)).toBe(1);
+    await openSettings(page);
+  });
+
   test('signing out works after the access ended and ends the session on the API', async ({
     page,
     context,

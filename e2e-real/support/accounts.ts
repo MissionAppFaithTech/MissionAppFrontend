@@ -155,6 +155,13 @@ export const ADMIN = {
   password: backendEnvFile().SEED_USER_PASSWORD || 'password123',
 };
 
+/** An administrator of the test's own, promoted straight in the database. */
+export async function createAdmin(request: APIRequestContext): Promise<TestAccount> {
+  const admin = await createSupporter(request);
+  psql(`UPDATE users SET role = 'ADMIN' WHERE username = '${admin.username}'`, E2E_DATABASE);
+  return admin;
+}
+
 let workerAdmin: Promise<Record<string, string>> | null = null;
 
 /**
@@ -164,8 +171,7 @@ let workerAdmin: Promise<Record<string, string>> | null = null;
 function adminHeaders(request: APIRequestContext): Promise<Record<string, string>> {
   workerAdmin ??= (async () => {
     const binding = randomBinding();
-    const admin = await createSupporter(request);
-    psql(`UPDATE users SET role = 'ADMIN' WHERE username = '${admin.username}'`, E2E_DATABASE);
+    const admin = await createAdmin(request);
     const encryptedEnvelope = await sealPiiEnvelope(
       await getBackendEnvelopeKey(request),
       'auth.login',
@@ -223,7 +229,7 @@ export async function login(page: Page, email: string, password: string) {
   await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
   await page.getByRole('textbox', { name: 'Senha' }).fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/profile\//, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/(profile\/|admin)/, { timeout: 15_000 });
   await page.waitForLoadState('networkidle');
 }
 

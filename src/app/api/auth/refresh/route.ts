@@ -14,6 +14,18 @@ const FALLBACK = 'Estamos restabelecendo o acesso. Tente novamente em instantes.
 /** Above this the access was just renewed by another tab: spending the token again is useless. */
 const FRESH_SECONDS = 60;
 
+/** Failures to open the connection: nothing was sent, so the token is still good. */
+const NOT_CONNECTED = new Set([
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+const neverSent = (error: unknown) =>
+  error instanceof TypeError &&
+  NOT_CONNECTED.has(String((error.cause as { code?: string } | undefined)?.code));
+
 const refuse = (status: number, code: string) =>
   bffErrorResponse(new BackendApiError(code, status, { code }), FALLBACK, 'api/auth/refresh');
 
@@ -42,6 +54,7 @@ async function renew(session: SealedSession): Promise<NextResponse> {
     return response;
   } catch (error) {
     if (error instanceof BackendApiError) return bffErrorResponse(error, FALLBACK, 'refresh');
+    if (neverSent(error)) return refuse(503, 'E_AUTH_UNAVAILABLE');
     console.error('[api/auth/refresh] uncertain renewal', error);
     return refuse(502, 'E_REFRESH_UNCERTAIN');
   }

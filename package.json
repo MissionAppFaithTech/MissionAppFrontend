@@ -22,6 +22,7 @@
     "test:e2e": "playwright test",
     "test:a11y": "playwright test e2e/a11y.spec.ts",
     "test:e2e:real": "playwright test -c playwright.real.config.ts",
+    "test:e2e:browsers": "E2E_ALL_BROWSERS=1 playwright test -c playwright.real.config.ts",
     "test:mutation": "stryker run",
     "sonar": "node scripts/sonar/analyze.mjs",
     "test:responsive": "node scripts/responsive-test.cjs",

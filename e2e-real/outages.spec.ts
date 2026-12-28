@@ -1,0 +1,178 @@
+import { expect, test, type Page } from '@playwright/test';
+import { login } from './support/accounts';
+import { countRenewals, currentSession, endAccess, sessionCookies } from './support/browserSession';
+import { fault } from './support/faults.mjs';
+import {
+  donationMessageOf,
+  expectAccessible,
+  openSessions,
+  openSettings,
+  settingsHeading,
+  signedInMissionary,
+  visible,
+} from './support/sessionSteps';
+
+/**
+ * What a person sees while a real service is down, and that nothing is lost when it
+ * comes back. One at a time: every spec shares these services.
+ */
+test.describe.configure({ mode: 'default' });
+
+test.afterEach(async () => {
+  await fault('writer', 'restore');
+  await fault('api', 'restore');
+});
+
+const retry = (page: Page) => visible(page.getByRole('button', { name: 'Tentar novamente' }));
+const restoring = (page: Page) =>
+  visible(page.getByText('Estamos restabelecendo o acesso. Tente novamente em instantes.'));
+
+async function saveMessage(page: Page, message: string) {
+  await page.goto('/profile/financial-settings');
+  await page.getByLabel(/mensagem de gratidão e direcionamento/i).fill(message);
+  await page.getByRole('button', { name: /salvar configurações/i }).click();
+}
+
+test('without the session writer, whoever is signed in keeps working', async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const account = await signedInMissionary(page);
+  await fault('writer', 'refuse');
+
+  await openSettings(page);
+  await saveMessage(page, 'Salvo sem o escritor');
+  await expect(
+    visible(page.getByText('Configurações financeiras salvas com sucesso!')).first()
+  ).toBeVisible();
+  expect(donationMessageOf(account)).toBe('Salvo sem o escritor');
+
+  const visitor = await browser.newContext();
+  const visitorPage = await visitor.newPage();
+  await visitorPage.goto(`/user/${account.username}`);
+  await expect(visible(visitorPage.getByText(`@${account.username}`)).first()).toBeVisible();
+  await visitor.close();
+});
+
+test('without the session writer, signing in waits, keeps the form and then works', async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const account = await signedInMissionary(page);
+  const phone = await browser.newContext();
+  const form = await phone.newPage();
+  await form.goto('/login');
+  await form.waitForLoadState('networkidle');
+  await fault('writer', 'refuse');
+
+  const email = visible(form.getByRole('textbox', { name: 'E-mail' }));
+  await email.fill(account.email);
+  await visible(form.getByRole('textbox', { name: 'Senha' })).fill(account.password);
+  await visible(form.getByRole('button', { name: 'Entrar' })).click();
+
+  await expect(
+    visible(form.getByRole('alert')).filter({ hasText: /tente novamente em instantes/i })
+  ).toBeVisible();
+  await expect(email).toHaveValue(account.email);
+  expect(await sessionCookies(phone)).toEqual([]);
+  expect(openSessions(account)).toBe(1);
+
+  await fault('writer', 'restore');
+  await expect(async () => {
+    await login(form, account.email, account.password);
+  }).toPass({ timeout: 30_000 });
+  expect(openSessions(account)).toBe(2);
+  await phone.close();
+});
+
+for (const service of ['writer', 'api'] as const) {
+  test(`an access that ends without the ${service} waits, and resumes without a password`, async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const account = await signedInMissionary(page);
+    const before = await endAccess(context);
+    const renewals = countRenewals(context);
+    await fault(service, 'refuse');
+
+    await page.goto('/profile/settings');
+
+    await expect(restoring(page)).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/profile\/settings$/);
+    expect(await page.content()).not.toContain(account.username);
+    await expectAccessible(page);
+    // Waiting is not a loop of requests.
+    await page.waitForTimeout(8_000);
+    expect(renewals).toHaveLength(1);
+    expect(await currentSession(context)).toMatchObject({ generation: before.generation });
+
+    await fault(service, 'restore');
+    await expect(async () => {
+      if (await retry(page).isVisible()) await retry(page).click({ timeout: 6_000 });
+      await expect(settingsHeading(page).first()).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 40_000 });
+    expect(await currentSession(context)).toMatchObject({
+      contextId: before.contextId,
+      generation: before.generation + 1,
+    });
+    expect(openSessions(account)).toBe(1);
+  });
+}
+
+test('without the API, nobody is signed out by a page or a form', async ({ page, context }) => {
+  test.slow();
+  const account = await signedInMissionary(page);
+  await page.goto('/profile/financial-settings');
+  const message = page.getByLabel(/mensagem de gratidão e direcionamento/i);
+  await message.fill('Escrito durante a queda');
+  await fault('api', 'refuse');
+
+  await page.getByRole('button', { name: /salvar configurações/i }).click();
+  await expect(visible(page.getByRole('alert')).first()).toBeVisible();
+  await expect(message).toHaveValue('Escrito durante a queda');
+  expect(donationMessageOf(account)).toBe('');
+
+  const another = await context.newPage();
+  await another.goto('/profile/settings');
+  await expect(another).not.toHaveURL(/\/login/);
+  expect(await sessionCookies(context)).toHaveLength(2);
+
+  await fault('api', 'restore');
+  await page.getByRole('button', { name: /salvar configurações/i }).click();
+  await expect(
+    visible(page.getByText('Configurações financeiras salvas com sucesso!')).first()
+  ).toBeVisible();
+  expect(donationMessageOf(account)).toBe('Escrito durante a queda');
+});
+
+test('without the API, signing out still cleans this browser', async ({ page, context }) => {
+  await signedInMissionary(page);
+  await openSettings(page);
+  await fault('api', 'refuse');
+
+  await visible(page.getByRole('button', { name: 'Abrir menu do perfil' })).click();
+  await page.getByRole('button', { name: 'Sair da conta' }).click();
+
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await sessionCookies(context)).toEqual([]);
+});
+
+test('without the session writer, "Encerrar todas" says it failed and ends nothing', async ({
+  page,
+  context,
+}) => {
+  const account = await signedInMissionary(page);
+  await openSettings(page);
+  await fault('writer', 'refuse');
+
+  await visible(page.getByRole('button', { name: 'Encerrar todas as sessões' })).click();
+
+  const section = visible(page.getByRole('region', { name: 'Sessões' }));
+  await expect(section.getByRole('alert')).toContainText(/tente novamente em instantes/i);
+  expect(openSessions(account)).toBe(1);
+  expect(await sessionCookies(context)).toHaveLength(2);
+});

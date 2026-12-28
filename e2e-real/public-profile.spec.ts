@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import {
   createMissionary,
   createPendingMissionary,
@@ -36,6 +36,15 @@ async function openPosts(page: Page, username: string) {
 async function asAnonymous(browser: Browser) {
   const context = await browser.newContext();
   return { context, page: await context.newPage() };
+}
+
+/** The button changes before the API answers, and a reload cancels a request on its way. */
+async function clickAndSave(page: Page, button: Locator) {
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().includes('/user/')
+  );
+  await button.click();
+  expect((await saved).ok()).toBe(true);
 }
 
 test.describe('Perfil público do missionário (backend real)', () => {
@@ -86,7 +95,7 @@ test.describe('Perfil público do missionário (backend real)', () => {
     await expect(fan.getByRole('button', { name: 'Abrir menu do perfil' })).toBeVisible();
     await expect(fan.getByText(/crie sua conta para acompanhar/i)).toHaveCount(0);
 
-    await fan.getByRole('button', { name: 'Seguir', exact: true }).click();
+    await clickAndSave(fan, fan.getByRole('button', { name: 'Seguir', exact: true }));
     await expect(fan.getByRole('button', { name: 'Seguindo', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -100,7 +109,7 @@ test.describe('Perfil público do missionário (backend real)', () => {
       .filter({ hasText: 'Culto na escola' })
       .getByRole('button', { name: /curtir postagem/i });
     await expect(like).toHaveAccessibleName('Curtir postagem · 0 curtidas');
-    await like.click();
+    await clickAndSave(fan, like);
     await expect(like).toHaveAccessibleName('Curtir postagem · 1 curtida');
     await fan.reload();
     await fan.getByRole('tab', { name: /postagens/i }).click();

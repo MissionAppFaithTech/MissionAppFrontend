@@ -168,6 +168,36 @@ describe('POST /api/auth/refresh', () => {
   });
 });
 
+describe('POST /api/auth/refresh while the API is unreachable', () => {
+  const failure = (code: string) =>
+    Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(), { code }) });
+
+  beforeEach(() => signInLapsed());
+
+  it.each(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'])(
+    'can be tried again after %s: the token never left',
+    async (code) => {
+      backendMock.backendFetch.mockRejectedValue(failure(code));
+      const response = await renew();
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toMatchObject({ code: 'E_AUTH_UNAVAILABLE' });
+      expect(setCookies(response)).toEqual([]);
+    }
+  );
+
+  it.each(['UND_ERR_SOCKET', 'ECONNRESET', 'UND_ERR_HEADERS_TIMEOUT'])(
+    'is uncertain after %s: the token may have been used',
+    async (code) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      backendMock.backendFetch.mockRejectedValue(failure(code));
+      const response = await renew();
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toMatchObject({ code: 'E_REFRESH_UNCERTAIN' });
+      consoleError.mockRestore();
+    }
+  );
+});
+
 describe('POST /api/auth/clear-local', () => {
   const cleared = (response: Response) => setCookies(response).map((line) => line.split('=')[0]);
 

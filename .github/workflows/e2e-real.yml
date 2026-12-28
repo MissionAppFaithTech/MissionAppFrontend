@@ -58,11 +58,12 @@ jobs:
           # The test API generates its own key at each start (ADR-0046).
           NEXT_PUBLIC_SECURITY_ENVELOPE_ALLOW_UNPINNED: 'true'
         run: pnpm build
+      # The runner already has Microsoft Edge.
       - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
 
-      - name: Browser tests against the real API
-        run: pnpm test:e2e:real
+      - name: Browser tests against the real API (Chrome, Edge, Firefox and WebKit)
+        run: pnpm test:e2e:browsers
 
       - uses: actions/upload-artifact@v7
         if: failure()

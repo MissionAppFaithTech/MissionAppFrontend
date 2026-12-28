@@ -332,7 +332,8 @@ export default function ProfileSummaryCard({
               spacing={{ xs: 1, sm: 1.25 }}
               useFlexGap
               sx={{
-                flexWrap: 'wrap',
+                // NOTE: in a column that may wrap, WebKit narrows a pressed button and loses the tap
+                flexWrap: { xs: isOwnProfile ? 'wrap' : 'nowrap', sm: 'wrap' },
                 alignItems: { xs: isOwnProfile ? 'center' : 'stretch', sm: 'center' },
               }}
             >

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pageHeaders } from './support/browserSession';
-import { backendEnvFile } from './support/stack.mjs';
+import { signedInMissionary } from './support/sessionSteps';
 
 // Runs only against the disposable app_e2e stack, never a developer's database.
 const PNG = Buffer.from(
@@ -12,18 +12,8 @@ const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
 test('post CRUD through the BFF, real signed uploads and media processing', async ({
   page,
 }, info) => {
-  const email =
-    info.project.name === 'chromium'
-      ? 'missionary1@missionapp.test'
-      : 'missionary2@missionapp.test';
   const caption = `Atualização do campo ${info.project.name} ${Date.now()}`;
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
-  await page
-    .getByRole('textbox', { name: 'Senha' })
-    .fill(backendEnvFile().SEED_USER_PASSWORD ?? 'password123');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveURL(/\/profile\//);
+  await signedInMissionary(page);
   const headers = await pageHeaders(page.context());
   await page.goto('/profile/posts');
   await page.getByRole('button', { name: 'Postar', exact: true }).click();

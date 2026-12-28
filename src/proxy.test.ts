@@ -39,6 +39,14 @@ describe('proxy navigation', () => {
     }
   });
 
+  it('lets a form of an open page reach its action, which explains that the session is over', () => {
+    const submission = new NextRequest(new URL('/profile/settings', 'http://localhost:3000'), {
+      method: 'POST',
+      headers: { 'next-action': 'action-id' },
+    });
+    expect(proxy(submission).headers.get('location')).toBeNull();
+  });
+
   it.each(['/', '/user/samuel', '/campaign/1', '/explore', '/api/account/profile'])(
     'leaves %s open',
     (path) => {

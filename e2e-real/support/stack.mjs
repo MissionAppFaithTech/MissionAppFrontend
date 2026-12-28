@@ -9,6 +9,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { STORAGE_HTTPS_PORT, WRITER_PROXY_PORT } from './faults.mjs';
+import { certificateFile } from './https-proxy.mjs';
 
 // NOTE: relative to the frontend root (Playwright and `pnpm` run from there);
 // no `import.meta`, since Playwright loads this file as CommonJS
@@ -46,6 +48,32 @@ export function backendEnv() {
     DB_DATABASE: E2E_DATABASE,
     REDIS_DB: E2E_REDIS_DB,
     ELASTIC_INDEX_PREFIX: E2E_INDEX_PREFIX,
+    // Through the proxy that a spec can cut (`faults.mjs`).
+    REFRESH_WRITER_HOST: '127.0.0.1',
+    REFRESH_WRITER_PORT: String(WRITER_PROXY_PORT),
+    // The browser uploads to and reads from this address (`https-proxy.mjs`).
+    S3_ENDPOINT: `https://localhost:${STORAGE_HTTPS_PORT}`,
+    NODE_EXTRA_CA_CERTS: certificateFile(),
+  };
+}
+
+/** Where the real storage listens. */
+export function storageAddress() {
+  const values = backendEnvFile();
+  const endpoint = (values.S3_ENDPOINT ?? 'http://127.0.0.1:9000').replace(
+    /\$\{(\w+)\}/g,
+    (_, key) => values[key] ?? ''
+  );
+  const { hostname, port } = new URL(endpoint);
+  return { host: hostname, port: Number(port || 80) };
+}
+
+/** Where the real session writer listens. */
+export function writerAddress() {
+  const setting = (name, fallback) => process.env[name] ?? backendEnvFile()[name] ?? fallback;
+  return {
+    host: setting('REFRESH_WRITER_HOST', '127.0.0.1'),
+    port: Number(setting('REFRESH_WRITER_PORT', '6380')),
   };
 }
 

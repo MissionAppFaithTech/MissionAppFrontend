@@ -10,7 +10,9 @@ import { isSessionCookie } from '@/lib/session/names';
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const signedIn = request.cookies.getAll().some(({ name }) => isSessionCookie(name));
-  if (signedIn || pathname.startsWith('/api/')) return NextResponse.next();
+  // A redirected Server Action would fail as if the connection were down: it answers by itself.
+  const isAction = request.headers.has('next-action');
+  if (signedIn || isAction || pathname.startsWith('/api/')) return NextResponse.next();
 
   const decision = accessDecision(null, pathname, search);
   if (decision.allow) return NextResponse.next();
