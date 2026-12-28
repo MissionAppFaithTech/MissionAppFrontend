@@ -35,7 +35,7 @@ pnpm format:check
 pnpm typecheck
 ```
 
-O CI no GitHub (`.github/workflows/ci.yml`) roda `lint`, `format:check`, `typecheck` e `build` em pushes/PRs para `main`.
+O CI no GitHub (`.github/workflows/ci.yml`) roda `lint`, `format:check`, `typecheck`, `test`, `build` e `test:e2e` em pushes/PRs para `main`. O `e2e-real.yml` roda os testes contra a API real e não é obrigatório.
 
 Commits são validados por **Husky + commitlint** (mensagem Conventional Commits em inglês). Se a mensagem for inválida, o `git commit` falha.
 
