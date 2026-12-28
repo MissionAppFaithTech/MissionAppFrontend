@@ -17,7 +17,6 @@ import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
-import ExampleDataBadge from '@/components/common/ExampleDataBadge';
 import LiveStatus from '@/components/common/LiveStatus';
 import PillButton from '@/components/common/PillButton';
 import { holderDocumentLabel } from '@/services/donation.service';
@@ -38,14 +37,17 @@ type RemoteLoadState =
   | { key: string; status: 'ready'; config: FinancialConfigData }
   | { key: string; status: 'error'; message: string };
 
-const EXAMPLE_PIX_KEY = 'exemplo@missionapp.org';
-
 const pixKeyTypeLabels: Record<string, string> = {
   cpf: 'CPF',
   cnpj: 'CNPJ',
   email: 'E-mail',
   phone: 'Telefone',
   random: 'Chave Aleatória',
+};
+
+const accountTypeLabels: Record<string, string> = {
+  corrente: 'Conta Corrente',
+  poupanca: 'Conta Poupança',
 };
 
 const LOAD_ERROR_FALLBACK = 'Não foi possível carregar os dados de doação no momento.';
@@ -108,8 +110,6 @@ export default function DonationModal({
 
   const currentRemote = remoteState?.key === fetchKey ? remoteState : null;
 
-  // Only show clearly-labelled example data when neither financialConfig nor username is provided.
-  const isExampleData = !financialConfig && !username;
   const resolvedConfig =
     financialConfig ?? (currentRemote?.status === 'ready' ? currentRemote.config : undefined);
 
@@ -117,16 +117,11 @@ export default function DonationModal({
   const loadError =
     shouldFetchOnDemand && currentRemote?.status === 'error' ? currentRemote.message : null;
 
-  const hasPix = resolvedConfig
-    ? Boolean(resolvedConfig.pix?.enabled && resolvedConfig.pix?.key)
-    : isExampleData;
-  const hasBank = resolvedConfig
-    ? Boolean(
-        resolvedConfig.bankTransfer?.enabled &&
-        resolvedConfig.bankTransfer?.bankName &&
-        resolvedConfig.bankTransfer?.account
-      )
-    : isExampleData;
+  // Without real data there is no method: a key that is not the missionary's is never shown.
+  const pixKey = (resolvedConfig?.pix?.enabled && resolvedConfig.pix.key) || '';
+  const hasPix = pixKey !== '';
+  const transfer = resolvedConfig?.bankTransfer;
+  const hasBank = Boolean(transfer?.enabled && transfer.bankName && transfer.account);
 
   const effectiveTab: 'pix' | 'bank' =
     activeTab === 'pix' && !hasPix && hasBank
@@ -137,33 +132,18 @@ export default function DonationModal({
 
   const supporterMessage = (resolvedConfig?.supporterMessage ?? '').trim();
 
-  const pixKey = resolvedConfig ? resolvedConfig.pix?.key || '' : EXAMPLE_PIX_KEY;
   const pixKeyType = resolvedConfig?.pix?.keyType || 'email';
 
-  const bankData = resolvedConfig?.bankTransfer
-    ? {
-        banco: resolvedConfig.bankTransfer.bankNumber
-          ? `${resolvedConfig.bankTransfer.bankNumber} - ${resolvedConfig.bankTransfer.bankName}`
-          : resolvedConfig.bankTransfer.bankName,
-        agencia: resolvedConfig.bankTransfer.agency,
-        conta: resolvedConfig.bankTransfer.account,
-        tipo:
-          resolvedConfig.bankTransfer.accountType === 'corrente'
-            ? 'Conta Corrente'
-            : resolvedConfig.bankTransfer.accountType === 'poupanca'
-              ? 'Conta Poupança'
-              : 'Conta de Pagamento',
-        titular: resolvedConfig.bankTransfer.holderName || missionaryName,
-        documento: resolvedConfig.bankTransfer.holderDocument,
-      }
-    : {
-        banco: '033 - Banco Santander',
-        agencia: '1234',
-        conta: '00123456-7',
-        tipo: 'Conta Corrente',
-        titular: missionaryName,
-        documento: '123.456.789-00',
-      };
+  const bankData = {
+    banco: transfer?.bankNumber
+      ? `${transfer.bankNumber} - ${transfer.bankName}`
+      : (transfer?.bankName ?? ''),
+    agencia: transfer?.agency ?? '',
+    conta: transfer?.account ?? '',
+    tipo: accountTypeLabels[transfer?.accountType ?? ''] ?? 'Conta de Pagamento',
+    titular: transfer?.holderName || missionaryName,
+    documento: transfer?.holderDocument ?? '',
+  };
 
   const docLabel = holderDocumentLabel(bankData.documento);
 
@@ -257,7 +237,6 @@ ${docLabel}: ${bankData.documento}`;
           >
             Apoie o ministério de {missionaryName}
           </Typography>
-          {isExampleData ? <ExampleDataBadge subject="dados de doação" sx={{ mt: 0.75 }} /> : null}
         </Box>
         <IconButton
           aria-label="Fechar modal de doação"

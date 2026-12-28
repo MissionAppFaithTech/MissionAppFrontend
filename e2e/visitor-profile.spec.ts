@@ -169,6 +169,10 @@ test.describe('Public missionary profile', () => {
     await expect(dialog.getByText('***.982.247-**')).toBeVisible();
     await expect(dialog.getByText('529.982.247-25')).toHaveCount(0);
 
+    // Audit the settled dialog: mid fade-in, axe measures blended colors.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== 'running')
+    );
     const axeResults = await new AxeBuilder({ page })
       .include('[role="dialog"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

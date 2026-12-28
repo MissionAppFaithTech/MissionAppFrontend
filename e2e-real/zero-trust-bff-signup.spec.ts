@@ -34,7 +34,8 @@ test.describe('Zero-Trust BFF — cadastro, login e persistência KMS (backend r
     // 1. Complete Step 1 of supporter signup
     await page.goto('/register/supporters');
     await field(page, /nome completo/i).fill('Apoiador Zero Trust');
-    await field(page, /e-mail/i).fill(email);
+    await field(page, /^e-mail/i).fill(email);
+    await field(page, /confirmar e-mail/i).fill(email);
     await field(page, /data de nascimento/i).fill('15081992');
     await visible(page.getByRole('radio', { name: 'Masculino' })).check();
     await field(page, /telefone/i).fill(phoneDigits);

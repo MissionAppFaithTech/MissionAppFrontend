@@ -54,7 +54,7 @@ function readPersisted(): { state: Record<string, unknown> } | null {
 describe('missionaryRegisterStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    registerMissionary.mockResolvedValue({ user: {} as never });
+    registerMissionary.mockResolvedValue({ next: 'await_approval' });
     useMissionaryRegisterStore.getState().reset();
     window.sessionStorage.clear();
     window.localStorage.clear();
@@ -441,7 +441,7 @@ describe('missionaryRegisterStore', () => {
       startStep3();
       let finish: () => void = () => {};
       registerMissionary.mockImplementationOnce(
-        () => new Promise((resolve) => (finish = () => resolve({ user: {} as never })))
+        () => new Promise((resolve) => (finish = () => resolve({ next: 'await_approval' })))
       );
 
       const first = submit();

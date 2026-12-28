@@ -92,7 +92,10 @@ export async function createSupporter(request: APIRequestContext): Promise<TestA
   return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
 }
 
-export async function createMissionary(request: APIRequestContext): Promise<TestAccount> {
+/** A missionary as the sign-up leaves it: waiting for approval, unable to sign in. */
+export async function createPendingMissionary(
+  request: APIRequestContext
+): Promise<TestAccount & { missionaryId: string }> {
   const fields = accountFields('mis');
   const envelopeKey = await getBackendEnvelopeKey(request);
   const encryptedEnvelope = await sealPiiEnvelope(
@@ -134,21 +137,71 @@ export async function createMissionary(request: APIRequestContext): Promise<Test
     },
   });
   expect(response.ok(), await response.text()).toBe(true);
-  return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
+  const body = (await response.json()) as { data: { missionary: { id: string } } };
+  return {
+    email: fields.email,
+    username: fields.username,
+    password: ACCOUNT_PASSWORD,
+    missionaryId: body.data.missionary.id,
+  };
 }
 
+/** The backend's seeded administrator (`UserSeeder`). */
+export const ADMIN = {
+  email: 'admin@missionapp.test',
+  password: backendEnvFile().SEED_USER_PASSWORD || 'password123',
+};
+
+let workerAdmin: Promise<string> | null = null;
+
 /**
- * There is no approval endpoint yet: approve the new missionary in the suite's
- * own database, so its public profile is served like a reviewed account's.
+ * Signs in an administrator of this worker's own: with a shared one, the workers
+ * together would run into the sign-in limit per e-mail.
  */
-export function approveMissionary(username: string) {
-  if (!/^[a-z0-9_]+$/.test(username)) throw new Error(`Unexpected username: ${username}`);
-  psql(
-    `UPDATE users SET membership_status = 'ACTIVE' WHERE username = '${username}';
-     UPDATE missionaries SET status = 'APPROVED'
-       WHERE user_id = (SELECT id FROM users WHERE username = '${username}')`,
-    E2E_DATABASE
-  );
+function adminToken(request: APIRequestContext): Promise<string> {
+  workerAdmin ??= (async () => {
+    const admin = await createSupporter(request);
+    psql(`UPDATE users SET role = 'ADMIN' WHERE username = '${admin.username}'`, E2E_DATABASE);
+    const encryptedEnvelope = await sealPiiEnvelope(
+      await getBackendEnvelopeKey(request),
+      'auth.login',
+      { login: admin.email, password: admin.password },
+      [],
+      { requirePins: false }
+    );
+    const response = await request.post(`${API}/auth/login`, {
+      headers: signupHeaders(),
+      data: { encryptedEnvelope },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return ((await response.json()) as { data: { accessToken: string } }).data.accessToken;
+  })();
+  return workerAdmin;
+}
+
+/** What anyone may read of a supporter, straight from the API: the site has no page for it. */
+export async function publicSupporter(request: APIRequestContext, username: string) {
+  const response = await request.get(`${API}/public/supporters/${username}`, {
+    headers: signupHeaders(),
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { data: { supporter: Record<string, unknown> } }).data
+    .supporter;
+}
+
+/** Approves through the real endpoint, as an administrator would. */
+export async function approveMissionary(request: APIRequestContext, missionaryId: string) {
+  const response = await request.post(`${API}/admin/missionaries/${missionaryId}/approve`, {
+    headers: { authorization: `Bearer ${await adminToken(request)}` },
+  });
+  expect(response.status(), await response.text()).toBe(204);
+}
+
+/** A missionary already approved: signs in and has a public profile. */
+export async function createMissionary(request: APIRequestContext): Promise<TestAccount> {
+  const { missionaryId, ...account } = await createPendingMissionary(request);
+  await approveMissionary(request, missionaryId);
+  return account;
 }
 
 /** Logs in through the real login form and waits for the profile. */

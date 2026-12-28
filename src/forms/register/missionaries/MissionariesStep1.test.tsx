@@ -24,7 +24,8 @@ describe('MissionariesStep1 component', () => {
 
     expect(screen.getByText('Dados pessoais')).toBeInTheDocument();
     expect(screen.getByLabelText(/nome completo/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/e-mail/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^e-mail/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/confirmar e-mail/i)).toBeRequired();
     expect(screen.getByLabelText(/data de nascimento/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/cpf ou passaporte/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /continuar/i })).toBeInTheDocument();
@@ -38,11 +39,11 @@ describe('MissionariesStep1 component', () => {
 
     const summary = await screen.findByRole('alert');
     expect(summary).toHaveFocus();
-    expect(summary).toHaveTextContent('Corrija 6 campos para continuar');
+    expect(summary).toHaveTextContent('Corrija 7 campos para continuar');
     expect(
       within(summary).getByText(/nome completo: informe seu nome completo/i)
     ).toBeInTheDocument();
-    expect(within(summary).getByText(/e-mail: informe seu e-mail/i)).toBeInTheDocument();
+    expect(within(summary).getByText(/^e-mail: informe seu e-mail/i)).toBeInTheDocument();
     expect(
       within(summary).getByText(/cpf ou passaporte: informe cpf ou passaporte/i)
     ).toBeInTheDocument();
@@ -71,7 +72,7 @@ describe('MissionariesStep1 component', () => {
       within(await screen.findByRole('alert')).getByRole('button', { name: /^e-mail:/i })
     );
 
-    expect(screen.getByRole('textbox', { name: /e-mail/i })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: /^e-mail/i })).toHaveFocus();
   });
 
   it('checks a field when the user leaves it, before the end of the step', async () => {
@@ -95,7 +96,7 @@ describe('MissionariesStep1 component', () => {
     const user = userEvent.setup();
     renderStep();
 
-    const email = screen.getByRole('textbox', { name: /e-mail/i });
+    const email = screen.getByRole('textbox', { name: /^e-mail/i });
     await user.type(email, 'email-sem-arroba');
     expect(screen.queryByText(/inclua um @ no e-mail/i)).not.toBeInTheDocument();
 
@@ -110,6 +111,27 @@ describe('MissionariesStep1 component', () => {
     );
   });
 
+  it('compares the two e-mails when the person leaves them, and again when the first is fixed', async () => {
+    const user = userEvent.setup();
+    renderStep();
+    const email = screen.getByRole('textbox', { name: /^e-mail/i });
+    const confirmation = screen.getByRole('textbox', { name: /confirmar e-mail/i });
+
+    await user.type(email, 'ana@missao.og');
+    await user.type(confirmation, 'Ana@Missao.org');
+    expect(screen.queryByText('Os e-mails precisam ser iguais')).not.toBeInTheDocument();
+    await user.tab();
+    await waitFor(() =>
+      expect(confirmation).toHaveAccessibleDescription('Os e-mails precisam ser iguais')
+    );
+
+    // The typo was in the first field: fixing it there is enough, whatever the capitals.
+    await user.clear(email);
+    await user.type(email, 'ana@missao.org');
+    await user.tab();
+    await waitFor(() => expect(confirmation).not.toHaveAttribute('aria-invalid', 'true'));
+  });
+
   it('marks the required fields and announces the step position', () => {
     renderStep();
 
@@ -118,8 +140,8 @@ describe('MissionariesStep1 component', () => {
     );
     expect(screen.getByText(/são obrigatórios/i)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /nome completo/i })).toBeRequired();
-    expect(screen.getByRole('textbox', { name: /e-mail/i })).toBeRequired();
-    expect(screen.getByRole('textbox', { name: /e-mail/i })).toHaveAttribute(
+    expect(screen.getByRole('textbox', { name: /^e-mail/i })).toBeRequired();
+    expect(screen.getByRole('textbox', { name: /^e-mail/i })).toHaveAttribute(
       'autocomplete',
       'email'
     );
@@ -136,7 +158,7 @@ describe('MissionariesStep1 component', () => {
     const summary = await screen.findByRole('alert');
     expect(summary).toHaveFocus();
     expect(summary).toHaveTextContent('E-mail: Este e-mail já está em uso');
-    expect(screen.getByRole('textbox', { name: /e-mail/i })).toHaveAccessibleDescription(
+    expect(screen.getByRole('textbox', { name: /^e-mail/i })).toHaveAccessibleDescription(
       'Este e-mail já está em uso'
     );
   });
@@ -162,7 +184,8 @@ describe('MissionariesStep1 component', () => {
     renderStep();
 
     await user.type(screen.getByRole('textbox', { name: /nome completo/i }), 'Ana Souza');
-    await user.type(screen.getByRole('textbox', { name: /e-mail/i }), 'ana@missao.org');
+    await user.type(screen.getByRole('textbox', { name: /^e-mail/i }), 'ana@missao.org');
+    await user.type(screen.getByRole('textbox', { name: /confirmar e-mail/i }), 'ana@missao.org');
     const birthDate = screen.getByRole('textbox', { name: /data de nascimento/i });
     await user.type(birthDate, '15031990');
     expect(birthDate).toHaveValue('15/03/1990');
@@ -175,6 +198,8 @@ describe('MissionariesStep1 component', () => {
     await user.click(screen.getByRole('button', { name: /continuar/i }));
 
     await waitFor(() => expect(useMissionaryRegisterStore.getState().step).toBe(2));
+    // The confirmation only guards against typos: never kept, in memory or storage.
+    expect(useMissionaryRegisterStore.getState().formData).not.toHaveProperty('confirmEmail');
     expect(useMissionaryRegisterStore.getState().formData).toMatchObject({
       fullName: 'Ana Souza',
       email: 'ana@missao.org',

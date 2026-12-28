@@ -17,7 +17,8 @@ const field = (page: Page, name: RegExp) => visible(page.getByRole('textbox', { 
 
 async function fillPersonalData(page: Page, email: string) {
   await field(page, /nome completo/i).fill('Maria Apoiadora');
-  await field(page, /e-mail/i).fill(email);
+  await field(page, /^e-mail/i).fill(email);
+  await field(page, /confirmar e-mail/i).fill(email);
   await field(page, /data de nascimento/i).fill('10051995');
   await visible(page.getByRole('radio', { name: 'Feminino' })).check();
   await field(page, /telefone/i).fill('21987654321');
@@ -50,10 +51,10 @@ test.describe('Cadastro — validação por etapa e acessibilidade', () => {
 
     const summary = visible(summaryOf(page));
     await expect(summary).toBeFocused();
-    await expect(summary).toContainText('Corrija 5 campos para continuar');
+    await expect(summary).toContainText('Corrija 6 campos para continuar');
 
     await summary.getByRole('button', { name: /^E-mail:/ }).click();
-    await expect(field(page, /e-mail/i)).toBeFocused();
+    await expect(field(page, /^e-mail/i)).toBeFocused();
 
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axe.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))).toEqual(
@@ -78,13 +79,13 @@ test.describe('Cadastro — validação por etapa e acessibilidade', () => {
     const summary = visible(summaryOf(page));
     await expect(summary).toBeFocused();
     await expect(summary).toContainText(/E-mail: .*em uso/);
-    await expect(field(page, /e-mail/i)).toHaveAttribute('aria-invalid', 'true');
-    await expect(field(page, /e-mail/i)).toHaveValue('usado@missionapp.test');
+    await expect(field(page, /^e-mail/i)).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, /^e-mail/i)).toHaveValue('usado@missionapp.test');
 
     // Fixing the e-mail clears its error.
-    await field(page, /e-mail/i).fill('livre@missionapp.test');
+    await field(page, /^e-mail/i).fill('livre@missionapp.test');
     await page.keyboard.press('Tab');
-    await expect(field(page, /e-mail/i)).toHaveAttribute('aria-invalid', 'false');
+    await expect(field(page, /^e-mail/i)).toHaveAttribute('aria-invalid', 'false');
   });
 
   test('fits a 360 px phone with readable steps and full-width actions', async ({ page }) => {

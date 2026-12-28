@@ -24,6 +24,13 @@ const nextConfig: NextConfig = {
       revalidate: 300,
       expire: 60 * 60 * 24,
     },
+    // A username without a public profile: it may be approved at any moment, on
+    // the API, with nothing to expire the tag here.
+    missingProfile: {
+      stale: 30,
+      revalidate: 15,
+      expire: 300,
+    },
     // Catalog searches (agencies, faith communities; backend ADR-0041): the
     // catalogs change rarely and a new item expires the tag at once (`updateTag`),
     // so a search is served from the cache for 10 minutes before revalidating.

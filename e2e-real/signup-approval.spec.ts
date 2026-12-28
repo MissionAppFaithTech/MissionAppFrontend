@@ -1,0 +1,233 @@
+import { randomInt } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  ACCOUNT_PASSWORD,
+  ADMIN,
+  approveMissionary,
+  createPendingMissionary,
+  login,
+  loginRefused,
+  publicSupporter,
+} from './support/accounts';
+import { settleAll } from '../src/lib/settleAll';
+import { E2E_DATABASE, psqlQuery } from './support/stack.mjs';
+
+/**
+ * Sign-up from the first field to the public profile against the real API: a
+ * supporter is ready at once, a missionary waits for an administrator
+ * (backend ADR-0048).
+ */
+
+const visible = <T extends { filter: (o: { visible: boolean }) => T }>(locator: T) =>
+  locator.filter({ visible: true });
+
+const field = (page: Page, name: RegExp) => visible(page.getByRole('textbox', { name }));
+const heading = (page: Page) => visible(page.getByRole('heading', { level: 2 }));
+
+function person(prefix: string) {
+  const username = `${prefix}_${Date.now().toString(36)}${randomInt(1000, 9999)}`;
+  return {
+    username,
+    email: `${username}@missionapp.test`,
+    fullName: `Pessoa ${username}`,
+    phone: `219${String(randomInt(10_000_000, 99_999_999))}`,
+  };
+}
+
+type Person = ReturnType<typeof person>;
+
+async function fillPersonalData(page: Page, { fullName, email, phone }: Person) {
+  await field(page, /nome completo/i).fill(fullName);
+  await field(page, /^e-mail/i).fill(email);
+  await field(page, /confirmar e-mail/i).fill(email);
+  await field(page, /data de nascimento/i).fill('10051990');
+  await visible(page.getByRole('radio', { name: 'Feminino' })).check();
+  await field(page, /telefone/i).fill(phone);
+}
+
+async function finish(page: Page, { username }: Person) {
+  await expect(heading(page)).toContainText('Dados de acesso');
+  await field(page, /nome de usuário/i).fill(username);
+  await visible(page.getByLabel(/^senha/i)).fill(ACCOUNT_PASSWORD);
+  await visible(page.getByLabel(/confirmar senha/i)).fill(ACCOUNT_PASSWORD);
+  await visible(page.getByRole('button', { name: 'Finalizar cadastro' })).click();
+  await expect(heading(page)).toHaveText('Cadastro realizado!');
+  await expect(heading(page)).toBeFocused();
+}
+
+async function expectAccessible(page: Page) {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running')
+  );
+  const axe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(axe.violations).toEqual([]);
+}
+
+const authCookies = async (page: Page) =>
+  (await page.context().cookies()).filter(({ name }) => /^ma_(access|refresh)_token$/.test(name));
+
+const PENDING_MESSAGE =
+  'Seu cadastro ainda está em análise. Avisaremos por e-mail quando o acesso for liberado.';
+
+/** Picks the first result of a catalog search. */
+async function pick(page: Page, name: RegExp, term: string, option: string) {
+  await visible(page.getByRole('combobox', { name })).pressSequentially(term, { delay: 30 });
+  await visible(page.getByRole('option', { name: option })).click();
+}
+
+test.describe('Cadastro e aprovação (backend real)', () => {
+  test('a supporter signs up, is signed in and has a public profile', async ({ page, request }) => {
+    const supporter = person('apo');
+    await page.goto('/register/supporters');
+    await fillPersonalData(page, supporter);
+    await visible(page.getByRole('button', { name: 'Continuar' })).click();
+    await finish(page, supporter);
+
+    await expect(page.getByText('Sua conta está pronta e você já está conectado.')).toBeVisible();
+    await expect(page.getByText(/confirme seu e-mail|7 dias/i)).toHaveCount(0);
+    await expectAccessible(page);
+    await page.getByRole('link', { name: 'Ir para meu perfil' }).click();
+    await expect(page).toHaveURL(/\/profile\/supporter/);
+    expect(await authCookies(page)).toHaveLength(2);
+
+    expect(await publicSupporter(request, supporter.username)).toMatchObject({
+      username: supporter.username,
+      fullName: supporter.fullName,
+    });
+  });
+
+  test('two different e-mails stop the sign-up at the field, until they match', async ({
+    page,
+  }) => {
+    const supporter = person('dif');
+    await page.goto('/register/supporters');
+    await fillPersonalData(page, supporter);
+    const confirmation = field(page, /confirmar e-mail/i);
+    await confirmation.fill(`x${supporter.email}`);
+    await visible(page.getByRole('button', { name: 'Continuar' })).click();
+
+    const summary = visible(page.getByRole('alert')).filter({ hasText: 'Corrija 1 campo' });
+    await expect(summary).toBeFocused();
+    await expect(confirmation).toHaveAccessibleDescription('Os e-mails precisam ser iguais');
+    await summary.getByRole('button', { name: /^Confirmar e-mail:/ }).click();
+    await expect(confirmation).toBeFocused();
+
+    await confirmation.fill(supporter.email.toUpperCase());
+    await visible(page.getByRole('button', { name: 'Continuar' })).click();
+    await expect(heading(page)).toContainText('Dados de acesso');
+  });
+
+  test('a missionary waits without a session, is approved and then signs in', async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.slow();
+    const missionary = person('mis');
+    await page.goto('/register/missionaries');
+    await fillPersonalData(page, missionary);
+    await field(page, /cpf ou passaporte/i).fill(`AB${randomInt(1_000_000, 9_999_999)}`);
+    await visible(page.getByRole('button', { name: 'Continuar' })).click();
+    await expect(heading(page)).toContainText('Dados ministeriais');
+    await pick(page, /agência missionária/i, 'jocum', 'JOCUM Brasil (Jovens Com Uma Missão)');
+    await field(page, /projeto ou atuação/i).fill('Alfabetização de adultos');
+    await pick(page, /comunidade de fé/i, 'lagoinha', 'Igreja Batista da Lagoinha');
+    await visible(page.getByRole('button', { name: 'Continuar' })).click();
+    await finish(page, missionary);
+
+    await expect(page.getByText('Aguardando aprovação')).toBeVisible();
+    await expect(page.getByText(/^Nossa equipe vai analisar/)).toHaveText(
+      `Nossa equipe vai analisar suas informações. Quando o acesso for liberado, avisaremos em ${missionary.email}. Até lá, não é possível entrar.`
+    );
+    await expect(page.getByRole('link', { name: 'missionapp.faithtech@gmail.com' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /ir para login|meu perfil/i })).toHaveCount(0);
+    await expectAccessible(page);
+    expect(await authCookies(page)).toEqual([]);
+
+    // Only the right password tells that the account is waiting.
+    const waiting = await loginRefused(page, missionary.email, ACCOUNT_PASSWORD);
+    await expect(waiting).toHaveText(PENDING_MESSAGE);
+    expect(await authCookies(page)).toEqual([]);
+    const wrong = await loginRefused(page, missionary.email, 'Errada@123');
+    await expect(wrong).not.toContainText('análise');
+
+    const visitor = await browser.newContext();
+    const profile = await visitor.newPage();
+    await profile.goto(`/user/${missionary.username}`);
+    await expect(
+      visible(profile.getByRole('heading', { level: 1, name: 'Página não encontrada' }))
+    ).toBeVisible();
+
+    const id = psqlQuery(
+      `SELECT m.id FROM missionaries m JOIN users u ON u.id = m.user_id WHERE u.username = '${missionary.username}'`,
+      E2E_DATABASE
+    );
+    await approveMissionary(request, id);
+
+    await login(page, missionary.email, ACCOUNT_PASSWORD);
+    // The "not found" seen above is forgotten in seconds, not kept for the day.
+    await expect(async () => {
+      await profile.goto(`/user/${missionary.username}`);
+      await expect(
+        visible(profile.getByRole('heading', { name: missionary.fullName })).first()
+      ).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 35_000 });
+    await visitor.close();
+  });
+
+  test('approving twice changes nothing and leaves one record and one notice', async ({
+    request,
+  }) => {
+    const { missionaryId, username } = await createPendingMissionary(request);
+    await settleAll([
+      approveMissionary(request, missionaryId),
+      approveMissionary(request, missionaryId),
+    ]);
+
+    const count = (sql: string) => Number(psqlQuery(sql, E2E_DATABASE));
+    const user = `(SELECT id FROM users WHERE username = '${username}')`;
+    expect(
+      count(
+        `SELECT count(*) FROM user_action_audits WHERE target_id = ${user} AND action_type = 'MEMBERSHIP_APPROVED'`
+      )
+    ).toBe(1);
+    expect(
+      count(
+        `SELECT count(*) FROM security_notifications WHERE user_id = ${user} AND event_type = 'MISSIONARY_APPROVED'`
+      )
+    ).toBe(1);
+  });
+});
+
+test.describe('Telas com dados de exemplo (backend real)', () => {
+  test('both admin pages say that their actions approve nobody', async ({ page }) => {
+    await page.goto('/login');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('textbox', { name: 'E-mail' }).fill(ADMIN.email);
+    await page.getByRole('textbox', { name: 'Senha' }).fill(ADMIN.password);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await expect(page).toHaveURL(/\/admin/);
+
+    const notice = page.getByRole('note').filter({
+      hasText: 'Dados de exemplo. Ações desta tela não aprovam nenhum cadastro.',
+    });
+    await expect(notice).toBeVisible();
+    await expectAccessible(page);
+    await page
+      .getByRole('link', { name: /ver cadastro|analisar/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/admin\/missionaries\//);
+    await expect(notice).toBeVisible();
+  });
+
+  test('a campaign page offers no donation and shows no Pix key', async ({ page }) => {
+    await page.goto('/campaign/campanha-educacao-esperanca');
+    await expect(visible(page.getByRole('heading', { level: 1 }))).toBeVisible();
+    await expect(page.getByRole('button', { name: /ofertar/i })).toHaveCount(0);
+    await expect(page.getByText(/chave pix|exemplo@/i)).toHaveCount(0);
+  });
+});

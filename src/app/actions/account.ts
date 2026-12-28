@@ -17,7 +17,7 @@ import {
   signupInputSchema,
   updateAccountProfileInputSchema,
 } from '@/schemas/actions.schema';
-import type { BackendUser, MissionaryProfilePayload } from '@/types/backend';
+import type { BackendUser } from '@/types/backend';
 
 /** Account mutations (ADR-0006 & Zero-Trust BFF ADR-0046). */
 
@@ -70,76 +70,62 @@ export type SealedMissionarySignupInput = SealedSignupInput & {
   faithCommunity?: CatalogItemInput & { pastorName?: string; pastorPhone?: string };
 };
 
-type SignupResponse<T> = { data: AuthTokensResponse['data'] & T };
+const SIGNUP_FALLBACK = 'Não foi possível conectar ao servidor de cadastro';
 
 /**
- * Posts a public sign-up and stores the session it returns in httpOnly cookies,
- * sending the device headers the backend keys the session on.
+ * Creates a supporter, who is signed in right away: the session the API returns
+ * is stored in httpOnly cookies, with the device headers it is keyed on.
  */
-async function signUp<T>(
-  path: string,
-  body: object,
-  fallbackMessage: string,
-  tag: string
-): Promise<ActionResult<SignupResponse<T>['data']>> {
-  try {
-    const store = await cookies();
-    const deviceId = deviceIdFor(store);
-    const result = await backendFetch<SignupResponse<T>>(path, {
-      method: 'POST',
-      body,
-      headers: { ...deviceHeaders(await headers(), deviceId), ...browserHeaders(store) },
-    });
-    setAuthCookies(store, {
-      accessToken: result.data.accessToken,
-      refreshToken: result.data.refreshToken,
-    });
-    rememberDeviceId(store, deviceId);
-    return { ok: true, data: result.data };
-  } catch (error) {
-    return actionFailure(error, fallbackMessage, tag);
-  }
-}
-
 export async function registerAccountAction(
   input: SealedSignupInput
 ): Promise<ActionResult<{ user: AuthUser }>> {
   const parsed = parseInput(signupInputSchema, input, 'Dados de cadastro inválidos');
   if (!parsed.ok) return parsed;
 
-  const result = await signUp(
-    '/accounts',
-    parsed.data,
-    'Não foi possível conectar ao servidor de cadastro',
-    'actions/accounts'
-  );
-  return result.ok ? { ok: true, data: { user: result.data.user } } : result;
+  try {
+    const store = await cookies();
+    const deviceId = deviceIdFor(store);
+    const { data } = await backendFetch<AuthTokensResponse>('/accounts', {
+      method: 'POST',
+      body: parsed.data,
+      headers: { ...deviceHeaders(await headers(), deviceId), ...browserHeaders(store) },
+    });
+    setAuthCookies(store, { accessToken: data.accessToken, refreshToken: data.refreshToken });
+    rememberDeviceId(store, deviceId);
+    return { ok: true, data: { user: data.user } };
+  } catch (error) {
+    return actionFailure(error, SIGNUP_FALLBACK, 'actions/accounts');
+  }
 }
 
 /**
  * Signs up a missionary in one request (`POST /accounts/missionaries`).
  * Confidential PII (`email`, `phoneNumber`, `password`, `birthDate`,
  * `identityDocument`) arrives sealed in `encryptedEnvelope` (ADR-0046).
+ *
+ * The account waits for the team's approval, so there is no session to store
+ * (backend ADR-0048).
  */
 export async function registerMissionaryAction(
   input: SealedMissionarySignupInput
-): Promise<ActionResult<{ user: AuthUser } & MissionaryProfilePayload>> {
+): Promise<ActionResult<{ next: 'await_approval' }>> {
   const parsed = parseInput(missionarySignupInputSchema, input, 'Dados de cadastro inválidos');
   if (!parsed.ok) return parsed;
 
-  const result = await signUp<MissionaryProfilePayload>(
-    '/accounts/missionaries',
-    parsed.data,
-    'Não foi possível conectar ao servidor de cadastro',
-    'actions/accounts-missionaries'
-  );
-  if (!result.ok) return result;
+  try {
+    await backendFetch('/accounts/missionaries', {
+      method: 'POST',
+      body: parsed.data,
+      headers: browserHeaders(await cookies()),
+    });
+  } catch (error) {
+    return actionFailure(error, SIGNUP_FALLBACK, 'actions/accounts-missionaries');
+  }
   // A new agency or church registered with the account must show up in the
   // next catalog search (backend ADR-0041).
   if (parsed.data.missionaryAgency) updateTag(catalogTag('missionaryAgencies'));
   if (parsed.data.faithCommunity) updateTag(catalogTag('faithCommunities'));
-  const { user, missionary, workAddress, missionaryAgency, faithCommunity } = result.data;
-  return { ok: true, data: { user, missionary, workAddress, missionaryAgency, faithCommunity } };
+  return { ok: true, data: { next: 'await_approval' } };
 }
 
 /**

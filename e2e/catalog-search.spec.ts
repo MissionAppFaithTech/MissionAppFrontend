@@ -17,7 +17,9 @@ const combobox = (page: Page, name: RegExp) => visible(page.getByRole('combobox'
 
 async function fillPersonalData(page: Page, document: string) {
   await field(page, /nome completo/i).fill('João Missionário');
-  await field(page, /e-mail/i).fill(`joao.${Date.now() % 100000}@missionapp.test`);
+  const email = `joao.${Date.now() % 100000}@missionapp.test`;
+  await field(page, /^e-mail/i).fill(email);
+  await field(page, /confirmar e-mail/i).fill(email);
   await field(page, /data de nascimento/i).fill('10051990');
   await visible(page.getByRole('radio', { name: 'Masculino' })).check();
   await field(page, /cpf ou passaporte/i).fill(document);
@@ -155,7 +157,7 @@ test.describe('Busca de agências e comunidades de fé', () => {
     await visible(page.getByRole('button', { name: 'Finalizar cadastro' })).click();
 
     await expect(visible(page.getByRole('heading', { name: 'Cadastro realizado!' }))).toBeVisible();
-    await expect(visible(page.getByText('Seu cadastro será analisado'))).toBeVisible();
+    await expect(visible(page.getByText('Aguardando aprovação'))).toBeVisible();
     // It stays (it used to vanish right after a remount).
     await page.waitForTimeout(1000);
     await expect(visible(page.getByRole('heading', { name: 'Cadastro realizado!' }))).toBeVisible();
@@ -163,10 +165,8 @@ test.describe('Busca de agências e comunidades de fé', () => {
       'href',
       '/'
     );
-    await expect(visible(page.getByRole('link', { name: /ir para login/i }))).toHaveAttribute(
-      'href',
-      '/login'
-    );
+    // Signing in is not possible yet, so nothing leads there.
+    await expect(page.getByRole('link', { name: /ir para login|meu perfil/i })).toHaveCount(0);
   });
 
   test('fits a 360 px phone with the list open, without accessibility violations', async ({

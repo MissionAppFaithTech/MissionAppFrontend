@@ -39,6 +39,9 @@ describe('getPublicProfile', () => {
     );
 
     await expect(getPublicProfile('pendente')).resolves.toBeNull();
+    // Kept for seconds: the team may approve this missionary at any moment.
+    expect(cacheLife).toHaveBeenCalledTimes(1);
+    expect(cacheLife).toHaveBeenCalledWith('missingProfile');
   });
 
   it.each(['ab', 'Ana Souza', 'ana-souza', 'a'.repeat(33), '../admin'])(

@@ -244,10 +244,16 @@ test.describe('Dialogs and preferences - WCAG 2.2 AA', () => {
   test('DonationModal open dialog satisfies WCAG 2.2 AA accessibility standards', async ({
     page,
   }) => {
-    await page.goto('/profile/campaign', { waitUntil: 'domcontentloaded' });
+    await page.goto('/user/samuel_missionary', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
-    await openDialog(page, page.getByRole('button', { name: /ofertar/i }).first());
+    await openDialog(
+      page,
+      page
+        .getByRole('button', { name: /^Ofertar$/ })
+        .filter({ visible: true })
+        .first()
+    );
     await settleForScan(page);
 
     const accessibilityScanResults = await new AxeBuilder({ page })

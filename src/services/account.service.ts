@@ -63,7 +63,7 @@ export async function registerAccount(payload: SignupPayload): Promise<{ user: A
  */
 export async function registerMissionary(
   payload: MissionarySignupInput
-): Promise<{ user: AuthUser }> {
+): Promise<{ next: 'await_approval' }> {
   const {
     fullName,
     username,
@@ -103,7 +103,7 @@ export async function registerMissionary(
     ...(identityDocument !== undefined ? { identityDocument } : {}),
   };
 
-  const { user } = await callAction(() =>
+  return callAction(() =>
     callSealedAction({
       purpose: 'account.missionary_signup',
       publicFields,
@@ -111,5 +111,4 @@ export async function registerMissionary(
       action: registerMissionaryAction,
     })
   );
-  return { user };
 }

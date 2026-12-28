@@ -12,7 +12,7 @@ describe('CampaignContent', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: mockCampaign.title })).toBeInTheDocument();
     expect(screen.getByText(mockCampaign.subtitle)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /ofertar na campanha/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ofertar/i })).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: /projetos de impacto vinculados/i })
     ).toBeInTheDocument();

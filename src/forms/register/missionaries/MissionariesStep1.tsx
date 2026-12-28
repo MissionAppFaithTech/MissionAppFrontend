@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { TextField } from '@mui/material';
 import PhoneField from '@/components/common/PhoneField';
 import GenderField from '@/forms/register/shared/GenderField';
+import EmailFields from '@/forms/register/shared/EmailFields';
 import RegisterStepForm from '@/forms/register/shared/RegisterStepForm';
 import { maskBirthDate, maskCpfOrPassport } from '@/lib/masks';
 import { validateOnLeave } from '@/lib/formValidation';
@@ -24,6 +25,8 @@ export default function MissionariesStep1() {
     register,
     handleSubmit,
     control,
+    getValues,
+    trigger,
     formState: { errors, isSubmitting, submitCount },
   } = useForm<MissionaryStep1FormData>({
     resolver: zodResolver(missionaryStep1Schema),
@@ -33,6 +36,7 @@ export default function MissionariesStep1() {
     defaultValues: {
       fullName: formData.fullName || '',
       email: formData.email || '',
+      confirmEmail: formData.email || '',
       birthDate: formData.birthDate || '',
       gender: (formData.gender as 'feminino' | 'masculino') || undefined,
       document: formData.document || '',
@@ -40,7 +44,11 @@ export default function MissionariesStep1() {
     },
   });
 
-  const handleStepSubmit = async (data: MissionaryStep1FormData) => {
+  // The confirmation only guards against typos: it is never kept (ADR-0046).
+  const handleStepSubmit = async ({
+    confirmEmail: _typedTwice,
+    ...data
+  }: MissionaryStep1FormData) => {
     await yieldToMain();
     completeStep1(data);
   };
@@ -68,25 +76,15 @@ export default function MissionariesStep1() {
         helperText={errors.fullName?.message}
       />
 
-      <TextField
-        {...register('email')}
-        label="E-mail"
-        type="email"
-        required
-        fullWidth
-        placeholder="seu@email.com"
-        slotProps={{
-          htmlInput: {
-            autoComplete: 'email',
-            inputMode: 'email',
-            enterKeyHint: 'next',
-            autoCapitalize: 'none',
-            autoCorrect: 'off',
-            spellCheck: false,
+      <EmailFields
+        email={register('email', {
+          // The first address fixed later must clear (or raise) the mismatch below.
+          onBlur: () => {
+            if (getValues('confirmEmail')) void trigger('confirmEmail');
           },
-        }}
-        error={Boolean(errors.email)}
-        helperText={errors.email?.message}
+        })}
+        confirmEmail={register('confirmEmail')}
+        errors={errors}
       />
 
       <Controller

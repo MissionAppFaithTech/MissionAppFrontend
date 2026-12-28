@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
@@ -8,7 +7,6 @@ import CampaignIcon from '@mui/icons-material/Campaign';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import LaunchIcon from '@mui/icons-material/Launch';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
-import VolunteerActivismIcon from '@mui/icons-material/VolunteerActivism';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -22,7 +20,6 @@ import PillButton from '@/components/common/PillButton';
 import CampaignBadge from '@/components/campaign/CampaignBadge';
 import CampaignMediaCarousel from '@/components/campaign/CampaignMediaCarousel';
 import CampaignVideoPlayer from '@/components/campaign/CampaignVideoPlayer';
-import DonationModal from '@/components/profile/DonationModal';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { CampaignData } from '@/types/campaign';
 import { scrollToSection } from '@/lib/a11y';
@@ -32,10 +29,6 @@ type CampaignDetailViewProps = {
 };
 
 export default function CampaignDetailView({ campaign }: CampaignDetailViewProps) {
-  const [donationModalOpen, setDonationModalOpen] = useState(false);
-  const [selectedMissionary, setSelectedMissionary] = useState(
-    campaign.missionaryName || 'Samuel Mendonça'
-  );
   const notify = useFeedbackStore((s) => s.notify);
 
   const handleShare = async () => {
@@ -355,32 +348,6 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                       spacing={1}
                                       sx={{ pt: 0.5, alignItems: { xs: 'stretch', sm: 'center' } }}
                                     >
-                                      <PillButton
-                                        tone="softBlue"
-                                        size="small"
-                                        aria-label={`Ofertar no projeto ${project.title}`}
-                                        onClick={() => {
-                                          if (project.missionaryName) {
-                                            setSelectedMissionary(project.missionaryName);
-                                          }
-                                          setDonationModalOpen(true);
-                                        }}
-                                        sx={{
-                                          fontSize: '0.8125rem',
-                                          fontWeight: 700,
-                                          minHeight: 44,
-                                          py: 0.5,
-                                          px: 2,
-                                          justifyContent: 'center',
-                                        }}
-                                      >
-                                        <VolunteerActivismIcon
-                                          aria-hidden
-                                          sx={{ fontSize: 16, mr: 0.5 }}
-                                        />
-                                        Ofertar
-                                      </PillButton>
-
                                       {project.missionaryUsername && (
                                         <PillButton
                                           component={Link}
@@ -543,25 +510,6 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
 
                     {/* Ações Primárias */}
                     <Stack spacing={1.5}>
-                      {/* Botão OFERTAR */}
-                      <PillButton
-                        tone="softBlue"
-                        size="medium"
-                        onClick={() => {
-                          setSelectedMissionary(campaign.title || 'Campanha Oficial');
-                          setDonationModalOpen(true);
-                        }}
-                        aria-label="Ofertar na campanha"
-                        sx={{
-                          minHeight: 48,
-                          fontSize: '1rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        <VolunteerActivismIcon sx={{ fontSize: 22, mr: 1 }} />
-                        Ofertar na Campanha
-                      </PillButton>
-
                       {/* Botão Ir para a Seção de Projetos de Impacto (RF 13.3) */}
                       <PillButton
                         tone="primaryOutline"
@@ -625,14 +573,6 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
           </Grid>
         </Grid>
       </Container>
-
-      {/* Modal de Ofertar */}
-      <DonationModal
-        open={donationModalOpen}
-        onClose={() => setDonationModalOpen(false)}
-        missionaryName={selectedMissionary}
-        isOwnProfile={false}
-      />
     </Box>
   );
 }

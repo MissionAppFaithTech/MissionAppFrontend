@@ -37,6 +37,7 @@ describe('register.schema', () => {
       const result = supporterStep1Schema.safeParse({
         fullName: 'Apoiador Teste',
         email: 'apoiador@teste.com',
+        confirmEmail: 'apoiador@teste.com',
         birthDate: '15/05/1990',
         gender: 'masculino',
         phone: '+5511987654321',
@@ -62,6 +63,7 @@ describe('register.schema', () => {
       const invalidEmail = supporterStep1Schema.safeParse({
         fullName: 'Apoiador Teste',
         email: 'not-an-email',
+        confirmEmail: 'not-an-email',
         birthDate: '15/05/1990',
         gender: 'masculino',
         phone: '+5511987654321',
@@ -74,6 +76,7 @@ describe('register.schema', () => {
     const supporter = {
       fullName: 'Apoiador Teste',
       email: 'apoiador@teste.com',
+      confirmEmail: 'apoiador@teste.com',
       birthDate: '15/05/1990',
       gender: 'masculino',
       phone: '+5511987654321',
@@ -111,6 +114,7 @@ describe('register.schema', () => {
       const result = missionaryStep1Schema.safeParse({
         fullName: 'Missionário Teste',
         email: 'missionario@teste.com',
+        confirmEmail: 'missionario@teste.com',
         birthDate: '20/10/1985',
         gender: 'feminino',
         document: '123.456.789-00',
@@ -124,6 +128,7 @@ describe('register.schema', () => {
       const result = missionaryStep1Schema.safeParse({
         fullName: 'Missionário Teste',
         email: 'email-invalido',
+        confirmEmail: 'email-invalido',
         birthDate: '20/10/1985',
         gender: 'feminino',
         document: '123.456.789-00',
@@ -137,6 +142,7 @@ describe('register.schema', () => {
       const base = {
         fullName: 'Missionário Teste',
         email: 'missionario@teste.com',
+        confirmEmail: 'missionario@teste.com',
         birthDate: '20/10/1985',
         gender: 'feminino',
         document: '123.456.789-00',
@@ -148,6 +154,22 @@ describe('register.schema', () => {
       expect(messagesOf(missionaryStep1Schema.safeParse({ ...base, phone: '+55 1' }))).toEqual({
         phone: 'Informe um telefone válido',
       });
+    });
+  });
+
+  describe.each([
+    ['supporter', supporterStep1Schema],
+    ['missionary', missionaryStep1Schema],
+  ])('e-mail typed twice in the %s step', (_, schema) => {
+    const messageFor = (email: string, confirmEmail: string) =>
+      messagesOf(schema.safeParse({ email, confirmEmail })).confirmEmail;
+
+    it.each([
+      ['ana@missao.org', 'ana@missao.og', 'Os e-mails precisam ser iguais'],
+      ['ana@missao.org', '', 'Confirme seu e-mail'],
+      ['ana@missao.org', ' Ana@Missao.org ', undefined],
+    ])('%s and "%s" → %s, even with the other fields empty', (email, confirmation, message) => {
+      expect(messageFor(email, confirmation)).toBe(message);
     });
   });
 
