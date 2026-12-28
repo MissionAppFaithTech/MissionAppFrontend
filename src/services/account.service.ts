@@ -5,7 +5,7 @@ import {
   registerMissionaryAction,
   type MissionarySignupInput,
 } from '@/app/actions/account';
-import { callAction } from '@/lib/api/callAction';
+import { callPublicAction } from '@/lib/api/callAction';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
 
 export type SignupPayload = {
@@ -46,7 +46,7 @@ export function toApiGender(gender: Gender | '' | undefined): 'MALE' | 'FEMALE' 
 export async function registerAccount(payload: SignupPayload): Promise<{ user: AuthUser }> {
   const { fullName, username, gender, email, phoneNumber, password, passwordConfirmation } =
     payload;
-  return callAction(() =>
+  return callPublicAction(() =>
     callSealedAction({
       purpose: 'account.signup',
       publicFields: { fullName, username, gender },
@@ -103,7 +103,7 @@ export async function registerMissionary(
     ...(identityDocument !== undefined ? { identityDocument } : {}),
   };
 
-  return callAction(() =>
+  return callPublicAction(() =>
     callSealedAction({
       purpose: 'account.missionary_signup',
       publicFields,

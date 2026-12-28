@@ -6,9 +6,23 @@
  * global teardown.
  */
 import { spawn } from 'node:child_process';
-import { BACKEND_DIR, backendEnv, resetDatabase } from './stack.mjs';
+import { STORAGE_HTTPS_PORT, startFaultProxies } from './faults.mjs';
+import { startHttpsProxy } from './https-proxy.mjs';
+import {
+  BACKEND_DIR,
+  BACKEND_PORT,
+  backendEnv,
+  resetDatabase,
+  storageAddress,
+  writerAddress,
+} from './stack.mjs';
 
 resetDatabase();
+await startFaultProxies({
+  api: { host: '127.0.0.1', port: Number(BACKEND_PORT) },
+  writer: writerAddress(),
+});
+await startHttpsProxy(STORAGE_HTTPS_PORT, storageAddress());
 
 const ace = (...args) =>
   spawn('node', ['ace', ...args], { cwd: BACKEND_DIR, env: backendEnv(), stdio: 'inherit' });

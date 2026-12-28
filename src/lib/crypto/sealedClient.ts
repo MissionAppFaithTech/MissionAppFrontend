@@ -1,4 +1,6 @@
 import type { ActionResult } from '@/lib/server/action';
+import { reportSessionEnd } from '@/lib/api/client';
+import { ensureSession } from '@/lib/session/pageSession';
 import {
   clearEnvelopeKeyCache,
   createEphemeralReadKey,
@@ -51,6 +53,7 @@ export async function fetchSealedRead<
   options?: { signal?: AbortSignal; fallbackMessage?: string }
 ): Promise<SealedReadEnvelope<TOuter, TConfidential>> {
   const fallback = options?.fallbackMessage ?? 'Não foi possível carregar os dados confidenciais.';
+  const contextId = await ensureSession();
   const { privateKey, publicKeyHeader } = await createEphemeralReadKey();
 
   const response = await fetch(bffPath, {
@@ -59,15 +62,18 @@ export async function fetchSealedRead<
     headers: {
       Accept: 'application/json',
       'x-client-encryption-key': publicKeyHeader,
+      ...(contextId ? { 'x-missionapp-context': contextId } : {}),
     },
   });
 
   const body = (await response.json().catch(() => null)) as {
     message?: string;
+    code?: string;
     data?: Record<string, unknown> & { encryptedPii?: string };
   } | null;
 
   if (!response.ok || !body?.data?.encryptedPii) {
+    reportSessionEnd(response.status, body?.code);
     throw new Error(body?.message || fallback);
   }
 

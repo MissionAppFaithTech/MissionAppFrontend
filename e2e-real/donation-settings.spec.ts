@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoViolations } from './support/accessibility';
 import { createMissionary, login } from './support/accounts';
 import { E2E_DATABASE, psqlQuery } from './support/stack.mjs';
 
@@ -82,10 +82,7 @@ test.describe('Configurações Financeiras e Doação Pública (backend real)', 
     ).toBeVisible();
 
     // Axe accessibility check on missionary settings page
-    const settingsAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(settingsAxe.violations).toEqual([]);
+    await expectNoViolations(page);
 
     // 5. Anonymous visitor opens /user/:username and clicks "Ofertar" -> masked public modal
     const guestContext = await browser.newContext();
@@ -109,11 +106,7 @@ test.describe('Configurações Financeiras e Doação Pública (backend real)', 
       await expect(modal.getByText('529.982.247-25')).toHaveCount(0);
       await expect(modal.getByText('52998224725')).toHaveCount(0);
 
-      const modalAxe = await new AxeBuilder({ page: guestPage })
-        .include('[role="dialog"]')
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(modalAxe.violations).toEqual([]);
+      await expectNoViolations(guestPage, '[role="dialog"]');
     } finally {
       await guestContext.close();
     }

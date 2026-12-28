@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDonationSettingsSensitive } from '@/hooks/useDonationSettingsSensitive';
+import { SESSION_EXPIRED_EVENT } from '@/lib/session/pageSession';
 import { loadMyDonationSettings } from '@/lib/server/donation';
 import type { FinancialConfigData } from '@/types/profile';
 import { MissionaryFinancialSettingsContent } from './page';
@@ -124,12 +125,15 @@ describe('FinancialSettingsPage (/profile/financial-settings)', () => {
     await expect(MissionaryFinancialSettingsContent()).rejects.toThrow('NEXT_REDIRECT:/login');
   });
 
-  it('redirects expired sessions to /login with reason and next', async () => {
+  it('ends the session in the browser when the API says it is over', async () => {
     vi.mocked(loadMyDonationSettings).mockResolvedValue({ kind: 'expired' });
+    const onEnd = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onEnd);
 
-    await expect(MissionaryFinancialSettingsContent()).rejects.toThrow(
-      'NEXT_REDIRECT:/login?reason=expired&next=/profile/financial-settings'
-    );
+    render(await MissionaryFinancialSettingsContent());
+
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onEnd);
   });
 
   it('redirects non-missionary roles (403) back to /profile', async () => {

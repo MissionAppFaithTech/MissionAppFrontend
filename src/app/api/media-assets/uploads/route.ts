@@ -18,12 +18,13 @@ export async function POST(request: Request) {
   if (!body.ok) return body.response;
 
   return withSession(
+    request,
     'api/media-assets/uploads',
     'Não foi possível preparar o envio da imagem',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{
         data: { mediaAsset: BackendMediaAsset; upload: BackendMediaUpload };
-      }>('/media-assets/uploads', { method: 'POST', body: body.data, accessToken });
+      }>('/media-assets/uploads', { method: 'POST', body: body.data, session });
       return NextResponse.json({ data: result.data });
     }
   );

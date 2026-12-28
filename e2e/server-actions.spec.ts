@@ -76,6 +76,6 @@ test.describe('Mutations through Server Actions', () => {
 
     await expect(page).toHaveURL(/\/login$/);
     const cookies = await page.context().cookies();
-    expect(cookies.find((cookie) => cookie.name === 'ma_access_token')).toBeUndefined();
+    expect(cookies.filter(({ name }) => /^__Host-ma-(proof|tokens)-/.test(name))).toEqual([]);
   });
 });

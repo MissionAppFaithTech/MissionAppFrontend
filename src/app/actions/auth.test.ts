@@ -1,26 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRefreshCache } from '@/lib/api/bff';
-import { AUTH_COOKIE } from '@/lib/auth/cookies';
-import { DEVICE_COOKIE, deviceCookieMaxAge } from '@/lib/auth/device';
+import { proofDigest } from '@/lib/session/proof';
+import { readSession } from '@/lib/session/readSession';
+import { sessionKeys } from '@/lib/session/sealedSession';
 import {
-  ACCESS,
-  NEW_TOKENS,
-  authCookiesCleared,
+  CONTEXT,
+  LAPSED,
+  ON_SESSION,
+  SESSION,
   backendError,
   backendMock,
-  cookieValue,
   cookieWrites,
   headersMock,
-  jwt,
+  issuedSession,
   mockBackend,
-  onlyNewToken,
   resetActionHarness,
+  sessionCookieNames,
+  signInLapsed,
   setCookie,
-  setSession,
+  signOut,
 } from '@/test/actionHarness';
 import {
   endAllSessionsAction,
-  endSessionAction,
   loginAction,
   logoutAction,
   requestPasswordResetAction,
@@ -31,80 +31,82 @@ vi.mock('next/headers', async () => (await import('@/test/actionHarness')).heade
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
 const user = { id: 'usr-1', fullName: 'Ana', email: null, role: 'MISSIONARY' };
-const KNOWN_DEVICE_ID = '0b8e5d4c-3a2f-4e1d-8c7b-6a5f4e3d2c1b';
-const SESSION_ID = '019a1b2c-3d4e-7f50-8a6b-7c8d9e0f1a2b';
 const SEALED_ENVELOPE = 'jwe.sealed.envelope.payload.0123456789abcdef';
 
 beforeEach(() => {
-  clearRefreshCache();
   resetActionHarness();
 });
 
+/** The session in the browser's jar, opened as the next request would. */
+async function storedSession() {
+  const { cookies } = await headersMock.headers().then((sent) => ({ cookies: sent.get('cookie') }));
+  const reading = await readSession(cookies ?? '', sessionKeys);
+  return reading.kind === 'session' ? reading.session : reading.kind;
+}
+
 describe('loginAction', () => {
-  it('logs in via opaque envelope, stores tokens in httpOnly cookies and returns only the user', async () => {
-    setSession();
-    mockBackend({
-      'POST /auth/login': () => ({
-        data: { user, accessToken: 'acc', refreshToken: 'ref' },
-      }),
-    });
+  it('stores the session sealed, bound to this browser, and returns only the user', async () => {
+    signOut();
+    const issued = issuedSession();
+    mockBackend({ 'POST /auth/login': () => ({ data: { user, ...issued } }) });
 
     const result = await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
     expect(result).toEqual({ ok: true, data: { user } });
-    const deviceId = cookieValue(DEVICE_COOKIE);
-    expect(deviceId).toMatch(/^[\w-]{16,128}$/);
-    expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/login', {
+    const [, sent] = backendMock.backendFetch.mock.calls[0];
+    const binding = (sent as { headers: Record<string, string> }).headers[
+      'x-missionapp-browser-binding'
+    ];
+    expect(sent).toMatchObject({
       method: 'POST',
       body: { encryptedEnvelope: SEALED_ENVELOPE },
-      headers: { 'x-device-id': deviceId, 'x-device-kind': 'unknown' },
     });
-    expect(cookieValue(AUTH_COOKIE.accessToken)).toBe('acc');
-    expect(cookieValue(AUTH_COOKIE.refreshToken)).toBe('ref');
-    expect(cookieWrites.find((write) => write.name === DEVICE_COOKIE)?.maxAge).toBe(
-      deviceCookieMaxAge
-    );
+    expect(await storedSession()).toMatchObject({
+      contextId: issued.session.contextId,
+      accessToken: issued.accessToken,
+      proofDigest: binding,
+    });
+    // The proof itself is only in its own cookie: the API and the page see a digest.
+    const proof = cookieWrites.find(({ value }) => proofDigest(value) === binding)?.value;
+    expect(proof).toBeDefined();
+    expect(JSON.stringify([result, sent])).not.toContain(proof);
+    expect(JSON.stringify(cookieWrites)).not.toContain(issued.refreshToken);
+    // There was no other session to end.
+    expect(backendMock.backendFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('reuses the device id of earlier logins so the API replaces that session (ADR-0007)', async () => {
-    setSession();
-    setCookie(DEVICE_COOKIE, KNOWN_DEVICE_ID);
-    headersMock.headers.mockResolvedValueOnce(
-      new Headers({
-        'user-agent':
-          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
-      })
-    );
+  it('takes the place of the session the browser had and ends it', async () => {
+    setCookie('__Host-ma-device', 'this-browser');
+    const issued = issuedSession({ role: 'ADMIN' });
     mockBackend({
-      'POST /auth/login': () => ({ data: { user, accessToken: 'acc', refreshToken: 'ref' } }),
+      'POST /auth/login': () => ({ data: { user, ...issued } }),
+      'DELETE /auth/logout': () => null,
     });
 
     await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
-    expect(backendMock.backendFetch).toHaveBeenCalledWith(
-      '/auth/login',
-      expect.objectContaining({
-        headers: {
-          'x-device-id': KNOWN_DEVICE_ID,
-          'x-device-kind': 'mobile',
-          'x-device-name': 'Chrome no Android',
-        },
-      })
+    expect(await storedSession()).toMatchObject({
+      contextId: issued.session.contextId,
+      role: 'ADMIN',
+    });
+    // The cookie that only names the browser is none of this code's business.
+    expect(cookieWrites.map(({ name }) => name)).not.toContain('__Host-ma-device');
+    expect(backendMock.backendFetch).toHaveBeenLastCalledWith(
+      '/auth/logout',
+      expect.objectContaining({ body: { fid: SESSION.fid } })
     );
-    expect(cookieValue(DEVICE_COOKIE)).toBe(KNOWN_DEVICE_ID);
   });
 
-  it('replaces a device cookie the API would refuse', async () => {
-    setSession();
-    setCookie(DEVICE_COOKIE, 'curto');
-    mockBackend({
-      'POST /auth/login': () => ({ data: { user, accessToken: 'acc', refreshToken: 'ref' } }),
-    });
+  it('stores nothing when the answer is incomplete', async () => {
+    signOut();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockBackend({ 'POST /auth/login': () => ({ data: { user, accessToken: 'acc' } }) });
 
-    await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
+    const result = await loginAction({ encryptedEnvelope: SEALED_ENVELOPE });
 
-    expect(cookieValue(DEVICE_COOKIE)).not.toBe('curto');
-    expect(cookieValue(DEVICE_COOKIE)).toMatch(/^[\w-]{16,128}$/);
+    expect(result).toMatchObject({ ok: false, status: 502 });
+    expect(cookieWrites).toEqual([]);
+    vi.mocked(console.error).mockRestore();
   });
 
   it('rejects plaintext login/password without calling the backend (Zero-Trust BFF)', async () => {
@@ -118,7 +120,7 @@ describe('loginAction', () => {
   });
 
   it('maps wrong credentials to pt-BR and sets no cookie', async () => {
-    setSession();
+    signOut();
     mockBackend({
       'POST /auth/login': () => {
         throw backendError(400, {
@@ -149,60 +151,61 @@ describe('loginAction', () => {
 });
 
 describe('logoutAction', () => {
-  it('revokes the session with the refresh token and clears the cookies', async () => {
+  const LOGOUT = (session: typeof SESSION) => ({
+    method: 'DELETE',
+    body: { fid: session.fid },
+    headers: {
+      'x-missionapp-browser-binding': session.proofDigest,
+      'x-missionapp-context': session.contextId,
+    },
+  });
+
+  it('ends the session on the API and removes it from the browser', async () => {
     mockBackend({ 'DELETE /auth/logout': () => null });
 
-    await expect(logoutAction()).resolves.toEqual({
+    await expect(logoutAction(CONTEXT)).resolves.toEqual({
       ok: true,
       data: { message: 'Você saiu da sua conta.' },
     });
-    expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/logout', {
-      method: 'DELETE',
-      body: { refreshToken: 'rt-1' },
-      accessToken: ACCESS,
+    expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/logout', LOGOUT(SESSION));
+    expect(sessionCookieNames()).toEqual([]);
+  });
+
+  it('works after the access ended', async () => {
+    signInLapsed();
+    mockBackend({ 'DELETE /auth/logout': () => null });
+
+    await expect(logoutAction(LAPSED.contextId)).resolves.toMatchObject({ ok: true });
+    expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/logout', LOGOUT(LAPSED));
+    expect(sessionCookieNames()).toEqual([]);
+  });
+
+  it('leaves alone a session that another tab opened', async () => {
+    await expect(logoutAction(LAPSED.contextId)).resolves.toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'E_CONTEXT_CHANGED',
     });
-    expect(authCookiesCleared()).toBe(true);
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+    expect(cookieWrites).toEqual([]);
   });
 
-  it('keeps the device cookie: it names the browser, not the session (ADR-0007)', async () => {
-    setCookie(DEVICE_COOKIE, KNOWN_DEVICE_ID);
-    mockBackend({ 'DELETE /auth/logout': () => null });
-
-    await logoutAction();
-
-    expect(cookieValue(DEVICE_COOKIE)).toBe(KNOWN_DEVICE_ID);
-    expect(cookieWrites.some((write) => write.name === DEVICE_COOKIE)).toBe(false);
-  });
-
-  it('does not send an expired bearer', async () => {
-    setSession(jwt({ sub: 'usr-1', exp: Math.floor(Date.now() / 1000) - 10 }), 'rt-1');
-    mockBackend({ 'DELETE /auth/logout': () => null });
-
-    await logoutAction();
-
-    expect(backendMock.backendFetch).toHaveBeenCalledWith(
-      '/auth/logout',
-      expect.objectContaining({ accessToken: undefined })
-    );
-  });
-
-  it('still clears the cookies when the backend fails', async () => {
+  it('still clears the browser when the API fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     backendMock.backendFetch.mockRejectedValue(new TypeError('fetch failed'));
 
-    await expect(logoutAction()).resolves.toMatchObject({ ok: true });
-    expect(authCookiesCleared()).toBe(true);
+    await expect(logoutAction(CONTEXT)).resolves.toMatchObject({ ok: true });
+    expect(sessionCookieNames()).toEqual([]);
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();
   });
 
-  it('skips the backend without a refresh token', async () => {
-    setSession(ACCESS);
+  it('has nothing to do for a visitor', async () => {
+    signOut();
 
-    await logoutAction();
-
+    await expect(logoutAction(null)).resolves.toMatchObject({ ok: true });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
-    expect(authCookiesCleared()).toBe(true);
+    expect(cookieWrites).toEqual([]);
   });
 });
 
@@ -363,75 +366,19 @@ describe('resetPasswordAction', () => {
   });
 });
 
-describe('endSessionAction', () => {
-  it("ends another device's session and keeps this one", async () => {
-    mockBackend({ [`DELETE /auth/sessions/${SESSION_ID}`]: () => ({ message: 'ok' }) });
-
-    await expect(endSessionAction(SESSION_ID)).resolves.toEqual({
-      ok: true,
-      data: { message: 'Sessão encerrada.' },
-    });
-    expect(backendMock.backendFetch).toHaveBeenCalledWith(`/auth/sessions/${SESSION_ID}`, {
-      method: 'DELETE',
-      accessToken: ACCESS,
-    });
-    expect(cookieWrites).toEqual([]);
-  });
-
-  it('rejects an id that is not a session id without calling the backend', async () => {
-    await expect(endSessionAction('../auth/sessions')).resolves.toMatchObject({
-      ok: false,
-      status: 422,
-      message: 'Sessão inválida',
-    });
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
-  });
-
-  it('maps a session that no longer exists', async () => {
-    mockBackend({
-      [`DELETE /auth/sessions/${SESSION_ID}`]: () => {
-        throw backendError(404, { message: 'Session not found', code: 'E_SESSION_NOT_FOUND' });
-      },
-    });
-
-    await expect(endSessionAction(SESSION_ID)).resolves.toMatchObject({
-      ok: false,
-      status: 404,
-      code: 'E_SESSION_NOT_FOUND',
-    });
-  });
-
-  it('answers 401 without a session', async () => {
-    setSession();
-
-    await expect(endSessionAction(SESSION_ID)).resolves.toMatchObject({ ok: false, status: 401 });
-  });
-});
-
 describe('endAllSessionsAction', () => {
   it('ends every session on the backend and clears the auth cookies', async () => {
     mockBackend({ 'DELETE /auth/sessions': () => null });
 
-    await expect(endAllSessionsAction()).resolves.toEqual({
+    await expect(endAllSessionsAction(CONTEXT)).resolves.toEqual({
       ok: true,
       data: { message: 'Todas as sessões foram encerradas.' },
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/auth/sessions', {
       method: 'DELETE',
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
-    expect(authCookiesCleared()).toBe(true);
-  });
-
-  it('never stores refreshed tokens over the cleared session', async () => {
-    mockBackend({
-      'POST /auth/refresh': () => ({ data: NEW_TOKENS }),
-      'DELETE /auth/sessions': onlyNewToken(null),
-    });
-
-    await expect(endAllSessionsAction()).resolves.toMatchObject({ ok: true });
-    expect(cookieValue(AUTH_COOKIE.accessToken)).toBeUndefined();
-    expect(cookieValue(AUTH_COOKIE.refreshToken)).toBeUndefined();
+    expect(sessionCookieNames()).toEqual([]);
   });
 
   it('keeps the cookies when the backend fails', async () => {
@@ -441,14 +388,14 @@ describe('endAllSessionsAction', () => {
       },
     });
 
-    await expect(endAllSessionsAction()).resolves.toMatchObject({ ok: false, status: 500 });
+    await expect(endAllSessionsAction(CONTEXT)).resolves.toMatchObject({ ok: false, status: 500 });
     expect(cookieWrites).toEqual([]);
   });
 
   it('answers 401 without a session', async () => {
-    setSession();
+    signOut();
 
-    await expect(endAllSessionsAction()).resolves.toMatchObject({ ok: false, status: 401 });
+    await expect(endAllSessionsAction(CONTEXT)).resolves.toMatchObject({ ok: false, status: 401 });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 });

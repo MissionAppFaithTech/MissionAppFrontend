@@ -367,7 +367,8 @@ export default function NavigationPageContent() {
               direction={{ xs: 'column', sm: 'row' }}
               spacing={1}
               useFlexGap
-              sx={{ flexWrap: 'wrap', gap: 0.75 }}
+              // NOTE: see ProfileSummaryCard: a stacked column must not wrap in WebKit
+              sx={{ flexWrap: { xs: 'nowrap', sm: 'wrap' }, gap: 0.75 }}
             >
               <Chip
                 label="Não Registrado (Visitante)"

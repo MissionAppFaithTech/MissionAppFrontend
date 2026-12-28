@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRefreshCache } from '@/lib/api/bff';
 import {
-  ACCESS,
+  CONTEXT,
+  ON_SESSION,
   backendError,
   backendMock,
   mockBackend,
   resetActionHarness,
-  setSession,
+  signOut,
 } from '@/test/actionHarness';
 import {
   completeMediaUploadAction,
@@ -29,7 +29,6 @@ const ticket = {
 };
 
 beforeEach(() => {
-  clearRefreshCache();
   resetActionHarness();
 });
 
@@ -38,25 +37,25 @@ describe('requestProfilePictureUploadAction', () => {
     mockBackend({ 'POST /media-assets/uploads': () => ({ data: ticket }) });
 
     await expect(
-      requestProfilePictureUploadAction({ mimeType: 'image/png', fileSizeBytes: 2048 })
+      requestProfilePictureUploadAction(CONTEXT, { mimeType: 'image/png', fileSizeBytes: 2048 })
     ).resolves.toEqual({ ok: true, data: ticket });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/media-assets/uploads', {
       method: 'POST',
       body: { purpose: 'PROFILE_PICTURE', mimeType: 'image/png', fileSizeBytes: 2048 },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
   });
 
   it('refuses other types and files over 5 MB before calling the API', async () => {
     await expect(
-      requestProfilePictureUploadAction({ mimeType: 'image/gif', fileSizeBytes: 10 })
+      requestProfilePictureUploadAction(CONTEXT, { mimeType: 'image/gif', fileSizeBytes: 10 })
     ).resolves.toMatchObject({
       ok: false,
       status: 422,
       message: 'Envie uma imagem JPG, PNG ou WebP de até 5 MB',
     });
     await expect(
-      requestProfilePictureUploadAction({
+      requestProfilePictureUploadAction(CONTEXT, {
         mimeType: 'image/jpeg',
         fileSizeBytes: 5 * 1024 * 1024 + 1,
       })
@@ -65,10 +64,10 @@ describe('requestProfilePictureUploadAction', () => {
   });
 
   it('needs a session', async () => {
-    setSession();
+    signOut();
 
     await expect(
-      requestProfilePictureUploadAction({ mimeType: 'image/png', fileSizeBytes: 10 })
+      requestProfilePictureUploadAction(CONTEXT, { mimeType: 'image/png', fileSizeBytes: 10 })
     ).resolves.toMatchObject({ ok: false, status: 401 });
   });
 });
@@ -77,19 +76,19 @@ describe('completeMediaUploadAction', () => {
   it('confirms the upload of the asset', async () => {
     mockBackend({ [`POST /media-assets/${ASSET_ID}/completion`]: () => ({ data: {} }) });
 
-    await expect(completeMediaUploadAction(ASSET_ID)).resolves.toEqual({
+    await expect(completeMediaUploadAction(CONTEXT, ASSET_ID)).resolves.toEqual({
       ok: true,
       data: { id: ASSET_ID },
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith(`/media-assets/${ASSET_ID}/completion`, {
       method: 'POST',
       body: {},
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
   });
 
   it('rejects an id that is not a UUID (no path injection)', async () => {
-    await expect(completeMediaUploadAction('../auth/logout')).resolves.toMatchObject({
+    await expect(completeMediaUploadAction(CONTEXT, '../auth/logout')).resolves.toMatchObject({
       ok: false,
       status: 422,
     });
@@ -106,7 +105,7 @@ describe('completeMediaUploadAction', () => {
       },
     });
 
-    await expect(completeMediaUploadAction(ASSET_ID)).resolves.toMatchObject({
+    await expect(completeMediaUploadAction(CONTEXT, ASSET_ID)).resolves.toMatchObject({
       ok: false,
       status: 409,
       message: 'Upload já confirmado',
@@ -129,12 +128,12 @@ describe('getMediaAssetAction', () => {
       }),
     });
 
-    await expect(getMediaAssetAction(ASSET_ID)).resolves.toEqual({
+    await expect(getMediaAssetAction(CONTEXT, ASSET_ID)).resolves.toEqual({
       ok: true,
       data: { id: ASSET_ID, status: 'READY', url: 'https://cdn.test/p.optimized.webp' },
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith(`/media-assets/${ASSET_ID}`, {
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
   });
 
@@ -145,14 +144,14 @@ describe('getMediaAssetAction', () => {
       }),
     });
 
-    await expect(getMediaAssetAction(ASSET_ID)).resolves.toEqual({
+    await expect(getMediaAssetAction(CONTEXT, ASSET_ID)).resolves.toEqual({
       ok: true,
       data: { id: ASSET_ID, status: 'PROCESSING', url: null },
     });
   });
 
   it('rejects an id that is not a UUID (no path injection)', async () => {
-    await expect(getMediaAssetAction('../account/profile')).resolves.toMatchObject({
+    await expect(getMediaAssetAction(CONTEXT, '../account/profile')).resolves.toMatchObject({
       ok: false,
       status: 422,
       message: 'Arquivo inválido',
@@ -167,7 +166,7 @@ describe('getMediaAssetAction', () => {
       },
     });
 
-    await expect(getMediaAssetAction(ASSET_ID)).resolves.toMatchObject({
+    await expect(getMediaAssetAction(CONTEXT, ASSET_ID)).resolves.toMatchObject({
       ok: false,
       status: 403,
     });
@@ -181,7 +180,7 @@ describe('getMediaAssetAction', () => {
       },
     });
 
-    await expect(getMediaAssetAction(ASSET_ID)).resolves.toEqual({
+    await expect(getMediaAssetAction(CONTEXT, ASSET_ID)).resolves.toEqual({
       ok: false,
       status: 502,
       message: 'Não foi possível verificar o processamento da foto',
@@ -191,8 +190,11 @@ describe('getMediaAssetAction', () => {
   });
 
   it('needs a session', async () => {
-    setSession();
+    signOut();
 
-    await expect(getMediaAssetAction(ASSET_ID)).resolves.toMatchObject({ ok: false, status: 401 });
+    await expect(getMediaAssetAction(CONTEXT, ASSET_ID)).resolves.toMatchObject({
+      ok: false,
+      status: 401,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { sealPiiEnvelope } from '../../src/lib/crypto/piiEnvelope';
 import type { BackendSecurityEnvelopeKey } from '../../src/types/backend';
@@ -25,6 +25,9 @@ function signupHeaders(): Record<string, string> {
   const ip = `2001:db8::${Array.from({ length: 4 }, () => randomInt(0x10000).toString(16)).join(':')}`;
   return secret ? { 'x-missionapp-bff-secret': secret, 'x-missionapp-client-ip': ip } : {};
 }
+
+/** Digest of a browser's proof (backend ADR-0049); the API only compares it. */
+const randomBinding = () => randomBytes(32).toString('base64url');
 
 let sequence = 0;
 function unique(prefix: string) {
@@ -86,7 +89,7 @@ export async function createSupporter(request: APIRequestContext): Promise<TestA
       gender: fields.gender,
       encryptedEnvelope,
     },
-    headers: signupHeaders(),
+    headers: { ...signupHeaders(), 'x-missionapp-browser-binding': randomBinding() },
   });
   expect(response.ok(), await response.text()).toBe(true);
   return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
@@ -152,16 +155,23 @@ export const ADMIN = {
   password: backendEnvFile().SEED_USER_PASSWORD || 'password123',
 };
 
-let workerAdmin: Promise<string> | null = null;
+/** An administrator of the test's own, promoted straight in the database. */
+export async function createAdmin(request: APIRequestContext): Promise<TestAccount> {
+  const admin = await createSupporter(request);
+  psql(`UPDATE users SET role = 'ADMIN' WHERE username = '${admin.username}'`, E2E_DATABASE);
+  return admin;
+}
+
+let workerAdmin: Promise<Record<string, string>> | null = null;
 
 /**
  * Signs in an administrator of this worker's own: with a shared one, the workers
  * together would run into the sign-in limit per e-mail.
  */
-function adminToken(request: APIRequestContext): Promise<string> {
+function adminHeaders(request: APIRequestContext): Promise<Record<string, string>> {
   workerAdmin ??= (async () => {
-    const admin = await createSupporter(request);
-    psql(`UPDATE users SET role = 'ADMIN' WHERE username = '${admin.username}'`, E2E_DATABASE);
+    const binding = randomBinding();
+    const admin = await createAdmin(request);
     const encryptedEnvelope = await sealPiiEnvelope(
       await getBackendEnvelopeKey(request),
       'auth.login',
@@ -170,11 +180,19 @@ function adminToken(request: APIRequestContext): Promise<string> {
       { requirePins: false }
     );
     const response = await request.post(`${API}/auth/login`, {
-      headers: signupHeaders(),
+      headers: { ...signupHeaders(), 'x-missionapp-browser-binding': binding },
       data: { encryptedEnvelope },
     });
     expect(response.ok(), await response.text()).toBe(true);
-    return ((await response.json()) as { data: { accessToken: string } }).data.accessToken;
+    const { data } = (await response.json()) as {
+      data: { accessToken: string; session: { contextId: string } };
+    };
+    return {
+      ...signupHeaders(),
+      authorization: `Bearer ${data.accessToken}`,
+      'x-missionapp-browser-binding': binding,
+      'x-missionapp-context': data.session.contextId,
+    };
   })();
   return workerAdmin;
 }
@@ -192,7 +210,7 @@ export async function publicSupporter(request: APIRequestContext, username: stri
 /** Approves through the real endpoint, as an administrator would. */
 export async function approveMissionary(request: APIRequestContext, missionaryId: string) {
   const response = await request.post(`${API}/admin/missionaries/${missionaryId}/approve`, {
-    headers: { authorization: `Bearer ${await adminToken(request)}` },
+    headers: await adminHeaders(request),
   });
   expect(response.status(), await response.text()).toBe(204);
 }
@@ -211,7 +229,7 @@ export async function login(page: Page, email: string, password: string) {
   await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
   await page.getByRole('textbox', { name: 'Senha' }).fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/profile\//, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/(profile\/|admin)/, { timeout: 15_000 });
   await page.waitForLoadState('networkidle');
 }
 

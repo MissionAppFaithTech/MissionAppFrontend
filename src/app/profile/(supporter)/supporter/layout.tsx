@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from 'react';
+import PrivateArea from '@/components/auth/PrivateArea';
 import AccountScope from '@/components/auth/AccountScope';
 import RoleGate from '@/components/common/RoleGate';
 import ProfileLayoutShell from '@/components/layout/ProfileLayoutShell';
@@ -8,11 +9,13 @@ export default function SupporterProfileLayout({ children }: { children: ReactNo
   return (
     // The shell keeps local state (photo upload); it must restart for another account.
     <Suspense fallback={<SupporterShell>{null}</SupporterShell>}>
-      <AccountScope>
-        <SupporterShell>
-          <RoleGate>{children}</RoleGate>
-        </SupporterShell>
-      </AccountScope>
+      <PrivateArea role="SUPPORTER">
+        <AccountScope>
+          <SupporterShell>
+            <RoleGate>{children}</RoleGate>
+          </SupporterShell>
+        </AccountScope>
+      </PrivateArea>
     </Suspense>
   );
 }

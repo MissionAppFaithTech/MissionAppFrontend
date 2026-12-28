@@ -1,9 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {
-  fakeAccessToken,
-  missionaryProfileFixture,
-  mockMissionarySession,
-} from './support/session';
+import { missionaryProfileFixture, mockMissionarySession } from './support/session';
 
 // ADR-0005: the owner's profile is read on the server (from e2e/support/mock-api.mjs),
 // so the page arrives with the data and the browser never asks the BFF for it.
@@ -37,17 +33,9 @@ test.describe('Owner profile read on the server', () => {
   test('a session the backend already ended goes to login with the expired notice', async ({
     page,
     context,
-    baseURL,
   }) => {
     // `e2e-revoked` is answered with 401 by the fake backend.
-    await context.addCookies([
-      {
-        name: 'ma_access_token',
-        value: fakeAccessToken('MISSIONARY', 'e2e-revoked'),
-        url: baseURL ?? 'http://localhost:3000',
-        httpOnly: true,
-      },
-    ]);
+    await mockMissionarySession(page, context, 'e2e-revoked');
 
     await page.goto('/profile/about');
 

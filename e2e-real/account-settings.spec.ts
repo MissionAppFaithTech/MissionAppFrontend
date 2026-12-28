@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoViolations } from './support/accessibility';
 import {
   ACCOUNT_PASSWORD,
   createMissionary,
@@ -163,15 +163,7 @@ test.describe('Configurações de Conta (backend real)', () => {
     await openSettings(page, 'missionary');
     await page.getByRole('button', { name: 'Desativar Conta de Missionário' }).click();
     const dialog = page.getByRole('dialog', { name: 'Confirmar Desativação de Conta' });
-    // Audit the settled dialog: mid fade-in, axe measures blended colors.
-    await page.waitForFunction(() =>
-      document.getAnimations().every((animation) => animation.playState !== 'running')
-    );
-    const axe = await new AxeBuilder({ page })
-      .include('[role="dialog"]')
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(axe.violations).toEqual([]);
+    await expectNoViolations(page, '[role="dialog"]');
 
     await dialog.getByLabel(/^Senha atual/).fill('Errada@123');
     await dialog.getByRole('button', { name: 'Desativar conta' }).click();

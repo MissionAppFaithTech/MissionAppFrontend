@@ -7,6 +7,8 @@ import CardContent from '@mui/material/CardContent';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import PrivateArea from '@/components/auth/PrivateArea';
+import { SessionEnded } from '@/components/auth/SessionRecovery';
 import PillButton from '@/components/common/PillButton';
 import FinancialSettingsSealedLoader from '@/components/profile/FinancialSettingsSealedLoader';
 import { loadMyDonationSettings } from '@/lib/server/donation';
@@ -51,9 +53,7 @@ export async function MissionaryFinancialSettingsContent() {
   const result = await loadMyDonationSettings();
 
   if (result.kind === 'anonymous') redirect('/login');
-  if (result.kind === 'expired') {
-    redirect('/login?reason=expired&next=/profile/financial-settings');
-  }
+  if (result.kind === 'expired') return <SessionEnded />;
   if (result.kind === 'forbidden') redirect('/profile');
 
   if (result.kind === 'error') {
@@ -103,7 +103,9 @@ export async function MissionaryFinancialSettingsContent() {
 export default function FinancialSettingsPage() {
   return (
     <Suspense fallback={<FinancialSettingsLoading />}>
-      <MissionaryFinancialSettingsContent />
+      <PrivateArea role="MISSIONARY" nested>
+        <MissionaryFinancialSettingsContent />
+      </PrivateArea>
     </Suspense>
   );
 }

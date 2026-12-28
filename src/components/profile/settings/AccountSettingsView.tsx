@@ -21,7 +21,7 @@ import ThemeModeSwitch from '@/components/common/ThemeModeSwitch';
 import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
 import { useOwnerSensitivePii } from '@/hooks/useOwnerSensitivePii';
 import AccountClosureSection from '@/components/profile/settings/AccountClosureSection';
-import ActiveSessionsSection from '@/components/profile/settings/ActiveSessionsSection';
+import SessionsSection from '@/components/profile/settings/SessionsSection';
 import CatalogLinkSection from '@/components/profile/settings/CatalogLinkSection';
 import EmailChangeForm from '@/components/profile/settings/EmailChangeForm';
 import PasswordChangeForm from '@/components/profile/settings/PasswordChangeForm';
@@ -309,7 +309,7 @@ export default function AccountSettingsView({ role }: AccountSettingsViewProps) 
           />
         )}
 
-        <ActiveSessionsSection />
+        <SessionsSection />
 
         <AccountClosureSection role={role} />
 

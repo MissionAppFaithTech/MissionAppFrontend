@@ -307,7 +307,7 @@ describe('profile.service saves (Server Actions)', () => {
       await expect(updateHeader({ fullName: 'Pastor Elias', biography: null })).resolves.toEqual(
         user
       );
-      expect(updateAccountProfileAction).toHaveBeenCalledWith({
+      expect(updateAccountProfileAction).toHaveBeenCalledWith(null, {
         fullName: 'Pastor Elias',
         biography: null,
       });
@@ -337,7 +337,9 @@ describe('profile.service saves (Server Actions)', () => {
     await expect(updatePublicContacts({ publicEmail: 'contato@missao.org' })).resolves.toEqual(
       missionary
     );
-    expect(updatePublicContactsAction).toHaveBeenCalledWith({ publicEmail: 'contato@missao.org' });
+    expect(updatePublicContactsAction).toHaveBeenCalledWith(null, {
+      publicEmail: 'contato@missao.org',
+    });
   });
 
   it('updateAbout seals workAddress.zip and district into encryptedEnvelope while sending public fields', async () => {
@@ -366,7 +368,7 @@ describe('profile.service saves (Server Actions)', () => {
     ).resolves.toEqual(data);
 
     expect(updateAboutAction).toHaveBeenCalledTimes(1);
-    const sent = vi.mocked(updateAboutAction).mock.calls[0][0] as Record<string, unknown>;
+    const sent = vi.mocked(updateAboutAction).mock.calls[0][1] as Record<string, unknown>;
     expect(sent).toMatchObject({
       lifeVerse: 'Fp 4:13',
       missionaryAgencyId: 'agency-2',
@@ -404,7 +406,7 @@ describe('profile.service saves (Server Actions)', () => {
       fieldErrors: { currentPassword: 'Senha atual incorreta' },
     });
 
-    const sent = vi.mocked(changePasswordAction).mock.calls[0][0] as Record<string, unknown>;
+    const sent = vi.mocked(changePasswordAction).mock.calls[0][1] as Record<string, unknown>;
     expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
     const unsealed = await envelopeHelper!.unseal(
       String(sent.encryptedEnvelope),
@@ -428,7 +430,7 @@ describe('profile.service saves (Server Actions)', () => {
     ).resolves.toBeUndefined();
 
     expect(changeEmailAction).toHaveBeenCalledTimes(1);
-    const sentPayload = vi.mocked(changeEmailAction).mock.calls[0][0] as Record<string, unknown>;
+    const sentPayload = vi.mocked(changeEmailAction).mock.calls[0][1] as Record<string, unknown>;
     expect(Object.keys(sentPayload)).toEqual(['encryptedEnvelope']);
     expect(sentPayload.email).toBeUndefined();
     expect(sentPayload.currentPassword).toBeUndefined();
@@ -447,7 +449,7 @@ describe('profile.service saves (Server Actions)', () => {
       closeAccount({ role: 'supporter', currentPassword: 'Senha@123', confirmation: 'EXCLUIR' })
     ).resolves.toBe('DELETED');
 
-    const sent = vi.mocked(closeAccountAction).mock.calls[0][0] as Record<string, unknown>;
+    const sent = vi.mocked(closeAccountAction).mock.calls[0][1] as Record<string, unknown>;
     expect(sent).toMatchObject({ role: 'supporter', confirmation: 'EXCLUIR' });
     expect(sent.currentPassword).toBeUndefined();
     const unsealed = await envelopeHelper!.unseal(String(sent.encryptedEnvelope), 'account.close');

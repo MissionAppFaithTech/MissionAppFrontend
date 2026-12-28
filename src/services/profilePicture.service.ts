@@ -49,13 +49,15 @@ export async function uploadPictureFile(file: File): Promise<string> {
   const invalid = profilePictureError(file);
   if (invalid) throw new ApiError(invalid, 422);
 
-  const ticket = await callAction(() =>
-    requestProfilePictureUploadAction({ mimeType: file.type, fileSizeBytes: file.size })
+  const ticket = await callAction((contextId) =>
+    requestProfilePictureUploadAction(contextId, { mimeType: file.type, fileSizeBytes: file.size })
   );
 
   await uploadMediaFile(file, ticket);
 
-  const { id } = await callAction(() => completeMediaUploadAction(ticket.mediaAsset.id));
+  const { id } = await callAction((contextId) =>
+    completeMediaUploadAction(contextId, ticket.mediaAsset.id)
+  );
   return id;
 }
 
@@ -74,7 +76,7 @@ export async function waitForProcessedPicture(
     await sleep(delay);
     let asset;
     try {
-      asset = await callAction(() => getMediaAssetAction(mediaAssetId));
+      asset = await callAction((contextId) => getMediaAssetAction(contextId, mediaAssetId));
     } catch {
       return null;
     }

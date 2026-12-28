@@ -84,8 +84,8 @@ Pastas **raiz** e **`src/`** (o que cada uma faz):
 | `src/`                    | Código da aplicação.                                                                        |
 | `src/app/`                | Rotas, layouts, metadata e SEO (`sitemap`, `robots`) — App Router do Next.js.               |
 | `src/app/actions/`        | Server Actions: todas as mutações (login, logout, cadastro, perfil, catálogos).             |
-| `src/app/api/`            | Route handlers de leitura para as ilhas do cliente (sessões, catálogos, username, CEP).     |
-| `src/proxy.ts`            | Renova a sessão antes de cada render e protege `/profile/**`.                               |
+| `src/app/api/`            | Route handlers de leitura para as ilhas do cliente (catálogos, username, CEP) e sessão.     |
+| `src/proxy.ts`            | Leva o visitante de uma página privada ao login. Não renova a sessão.                       |
 | `src/components/`         | UI reutilizável e blocos de página (landing, layout, profile, register…).                   |
 | `src/forms/`              | Formulários (login, senha, wizards de cadastro).                                            |
 | `src/hooks/`              | Hooks de cliente (disponibilidade de username, CEP, preferências).                          |
@@ -141,7 +141,7 @@ Pastas **raiz** e **`src/`** (o que cada uma faz):
 │   ├── test/               # Helpers de teste
 │   ├── theme/              # Design system / MUI
 │   ├── types/
-│   └── proxy.ts            # Renovação de sessão e guarda de rotas
+│   └── proxy.ts            # Guarda de navegação
 ├── e2e/                    # Playwright + API falsa
 ├── e2e-real/               # Playwright + backend e banco reais
 ├── docs/architecture/      # ADRs
@@ -164,9 +164,9 @@ O front é **server-first**: os dados chegam prontos no HTML, e o navegador só 
 | Peça                                     | Como funciona                                                                                                                                            | ADR        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | **Server Components + Cache Components** | Sessão e perfil do dono são lidos no servidor. Páginas públicas usam `'use cache'` com tag por entidade (ex.: `profile:<username>`, 5 min).              | 0005, 0004 |
-| **Sessão**                               | Cookies httpOnly. O `proxy.ts` renova o token antes de cada render; o navegador nunca vê o token.                                                        | 0006       |
+| **Sessão**                               | Tokens num cookie httpOnly cifrado. Uma aba renova por todas, e cada página só age pela sessão que a abriu.                                              | 0010       |
 | **Server Actions**                       | Todas as mutações. Validam a entrada com Zod, chamam a API e devolvem a página já atualizada (`updateTag` + `refresh`).                                  | 0006       |
-| **TanStack Query**                       | Só nas "ilhas": trechos interativos que buscam dados no navegador (username disponível, listas do cadastro, sessões ativas).                             | 0002       |
+| **TanStack Query**                       | Só nas "ilhas": trechos interativos que buscam dados no navegador (username disponível, listas do cadastro).                                             | 0002       |
 | **Zustand**                              | Só estado que existe no navegador (rascunho do cadastro, preferências de acessibilidade, avisos). Código de servidor não importa stores (regra de lint). | 0003       |
 | **Erros da API**                         | A API responde `{ message, code, errors? }`; o front traduz pelo `code` e pelas regras de validação, nunca pelo texto.                                   | —          |
 
@@ -261,20 +261,21 @@ corepack enable   # passa a usar o pnpm fixado em packageManager
 
 ## 💻 Scripts disponíveis
 
-| Comando              | Descrição                                  |
-| -------------------- | ------------------------------------------ |
-| `pnpm dev`           | App em desenvolvimento                     |
-| `pnpm build`         | Build de produção                          |
-| `pnpm start`         | Servidor de produção                       |
-| `pnpm lint`          | ESLint                                     |
-| `pnpm format`        | Formata com Prettier                       |
-| `pnpm format:check`  | Verifica formatação sem alterar arquivos   |
-| `pnpm typecheck`     | Verifica tipos TypeScript (`tsc --noEmit`) |
-| `pnpm test`          | Testes unitários (Vitest)                  |
-| `pnpm test:e2e`      | Testes e2e (Playwright, com axe)           |
-| `pnpm test:e2e:real` | E2e com o backend e o banco reais          |
-| `pnpm test:a11y`     | Só a verificação de acessibilidade (axe)   |
-| `pnpm test:mutation` | Testes de mutação (Stryker)                |
+| Comando                  | Descrição                                          |
+| ------------------------ | -------------------------------------------------- |
+| `pnpm dev`               | App em desenvolvimento                             |
+| `pnpm build`             | Build de produção                                  |
+| `pnpm start`             | Servidor de produção                               |
+| `pnpm lint`              | ESLint                                             |
+| `pnpm format`            | Formata com Prettier                               |
+| `pnpm format:check`      | Verifica formatação sem alterar arquivos           |
+| `pnpm typecheck`         | Verifica tipos TypeScript (`tsc --noEmit`)         |
+| `pnpm test`              | Testes unitários (Vitest)                          |
+| `pnpm test:e2e`          | Testes e2e (Playwright, com axe)                   |
+| `pnpm test:e2e:real`     | E2e com o backend e o banco reais                  |
+| `pnpm test:e2e:browsers` | O mesmo, também no Edge, Firefox e WebKit (Safari) |
+| `pnpm test:a11y`         | Só a verificação de acessibilidade (axe)           |
+| `pnpm test:mutation`     | Testes de mutação (Stryker)                        |
 
 ---
 
@@ -284,7 +285,8 @@ corepack enable   # passa a usar o pnpm fixado em packageManager
 
 - **Unitários:** `pnpm test` (Vitest + Testing Library). Server Actions são testadas com o harness de `src/test/actionHarness.ts`.
 - **E2e:** `pnpm build && pnpm test:e2e`. O Playwright sobe o app e uma API falsa (`e2e/support/mock-api.mjs`, porta 3335), então a suíte nunca toca uma API real. Roda em desktop e Pixel 5, com axe. Sem Google Chrome, use `PW_BUNDLED_CHROMIUM=1`.
-- **E2e com backend real:** `pnpm build && pnpm test:e2e:real`. Precisa do repositório do backend ao lado (`../MissionAppBackend`, ou `MISSIONAPP_BACKEND_DIR`), com o `.env` configurado e a infraestrutura de pé (`just up`). A suíte sobe uma instância isolada do backend na porta 3334, com o banco `app_e2e` recriado por migrations e seeds a cada execução e apagado no fim, e o Next na porta 3100. Ela usa o Redis db 2 e índices de busca próprios (`e2e_*`, recriados a cada execução e apagados no fim) e sobe os workers das filas. Use só endereços `.test`, que não recebem e-mail. Os seus servidores de dev (3000/3333) e o banco `app` não são tocados. As specs novas que dependem da API ficam em `e2e-real/`; a suíte com a API falsa continua sendo a obrigatória no CI. A suíte real também roda no GitHub (`.github/workflows/e2e-real.yml`) com o `main` da API, sem bloquear o merge: ela falha enquanto o PR correspondente da API não entra.
+- **E2e com backend real:** `pnpm build && pnpm test:e2e:real`. Precisa do repositório do backend ao lado (`../MissionAppBackend`, ou `MISSIONAPP_BACKEND_DIR`), com o `.env` configurado e a infraestrutura de pé (`just up`). A suíte sobe uma instância isolada do backend na porta 3334, com o banco `app_e2e` recriado por migrations e seeds a cada execução e apagado no fim, e o Next na porta 3100. Ela usa o Redis db 2 e índices de busca próprios (`e2e_*`, recriados a cada execução e apagados no fim) e sobe os workers das filas. Use só endereços `.test`, que não recebem e-mail. Os seus servidores de dev (3000/3333) e o banco `app` não são tocados. As specs novas que dependem da API ficam em `e2e-real/`; a suíte com a API falsa continua sendo a obrigatória no CI. A suíte real também roda no GitHub (`.github/workflows/e2e-real.yml`) com o branch de mesmo nome da API, ou o `main` se ele não existir, sem bloquear o merge.
+- **Todos os navegadores:** `pnpm build && pnpm test:e2e:browsers` repete os testes contra o backend real no Edge, no Firefox e no WebKit, o motor do Safari, em computador e iPhone. Rode antes `pnpm exec playwright install firefox webkit`. O Edge precisa estar instalado, ou indicado em `PW_EDGE_PATH`. Se o WebKit pedir bibliotecas do sistema, suba a imagem oficial `mcr.microsoft.com/playwright` com `run-server` e informe o endereço em `PW_WEBKIT_WS`. O Safari de verdade só existe em aparelhos da Apple: confira nele antes de um lançamento.
 - **Mutação:** `pnpm test:mutation` (escopo em `stryker.config.json`).
 
 Antes de abrir PR: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, os e2e do fluxo alterado e `pnpm test:e2e:real` (ver [`CONTRIBUTING.md`](./CONTRIBUTING.md)).

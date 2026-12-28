@@ -26,9 +26,13 @@ describe('backendFetch', () => {
     fetchMock.mockReset();
   });
 
-  it('sends the forwarded client IP headers, the bearer token and the JSON body', async () => {
+  it('sends the forwarded client IP headers, the session and the JSON body', async () => {
     await expect(
-      backendFetch('/account/profile', { method: 'PATCH', body: { a: 1 }, accessToken: 'tok' })
+      backendFetch('/account/profile', {
+        method: 'PATCH',
+        body: { a: 1 },
+        session: { accessToken: 'tok', proofDigest: 'digest', contextId: 'context' },
+      })
     ).resolves.toEqual({ data: { ok: true } });
 
     const [url, init] = fetchMock.mock.calls[0];
@@ -37,6 +41,8 @@ describe('backendFetch', () => {
     expect(init.body).toBe('{"a":1}');
     expect(init.headers).toMatchObject({
       Authorization: 'Bearer tok',
+      'x-missionapp-browser-binding': 'digest',
+      'x-missionapp-context': 'context',
       'x-client-type': 'web',
       'x-missionapp-bff-secret': 'segredo',
       'x-missionapp-client-ip': '203.0.113.9',

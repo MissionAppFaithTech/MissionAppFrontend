@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoViolations } from './support/accessibility';
 
 /**
  * Typo-tolerant catalog search against the real backend (ADR-0042) and the
@@ -77,10 +77,7 @@ test.describe('Busca de catálogos tolerante a erros (backend real)', () => {
     await search(page, /comunidade de fé/i, 'lagoina');
     await expect(options(page).first()).toHaveText('Igreja Batista da Lagoinha');
 
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-      .analyze();
-    expect(results.violations).toEqual([]);
+    await expectNoViolations(page);
   });
 
   test('an unrelated term finds nothing and offers "+ Adicionar"', async ({ page }) => {

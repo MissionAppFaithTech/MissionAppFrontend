@@ -1,0 +1,117 @@
+import { ApiError } from '@/lib/api/apiError';
+import type { SessionSnapshot } from '@/lib/auth/session';
+import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
+
+/** Texts of ADR-0010, shared by the forms and the screens. */
+export const SESSION_TEXT = {
+  resuming: 'Retomando sua sessão…',
+  unavailable: 'Estamos restabelecendo o acesso. Tente novamente em instantes.',
+  changed: 'A conta mudou em outra aba. Reabra a página.',
+  conflict:
+    'Encontramos sessões que não conseguimos identificar com segurança neste navegador. Para continuar, limpe a sessão local e entre novamente.',
+  security: 'Encerramos suas sessões por segurança. Entre novamente para continuar.',
+  expired: 'Sua sessão expirou. Entre novamente para continuar.',
+} as const;
+
+export type SessionEnd = 'expired' | 'security';
+
+/** Dispatched when the page's session is over; `SessionWatcher` cleans up and leaves. */
+export const SESSION_EXPIRED_EVENT = 'missionapp:session-expired';
+
+export function announceSessionEnd(reason: SessionEnd) {
+  window.dispatchEvent(new CustomEvent<SessionEnd>(SESSION_EXPIRED_EVENT, { detail: reason }));
+}
+
+type PageSession = { contextId: string; accessExpiresAt: number };
+
+/** Renews before the access ends, so that a request in flight does not outlive it. */
+const EARLY_SECONDS = 15;
+
+let page: Promise<PageSession | null> = Promise.resolve(null);
+
+/**
+ * Ties this page to the session the server rendered it with. A page never moves to
+ * another account by itself: only a new render changes it.
+ */
+export function bindPageSession(snapshot: Promise<SessionSnapshot>) {
+  const previous = page;
+  page = Promise.resolve(snapshot).then(
+    async ({ contextId, accessExpiresAt }) => {
+      if (!contextId || accessExpiresAt === null) return null;
+      const known = await previous;
+      // The layout's snapshot may be older than a renewal made by this page.
+      const sameSession = known?.contextId === contextId;
+      const newest = sameSession
+        ? Math.max(known.accessExpiresAt, accessExpiresAt)
+        : accessExpiresAt;
+      return { contextId, accessExpiresAt: newest };
+    },
+    () => null
+  );
+}
+
+/** The session this page belongs to; `null` for a visitor. */
+export async function pageContextId(): Promise<string | null> {
+  return (await page)?.contextId ?? null;
+}
+
+function failure(result: Exclude<RenewalResult, { kind: 'fresh' }>): ApiError {
+  switch (result.kind) {
+    case 'changed':
+      return new ApiError(SESSION_TEXT.changed, 409, {}, 'E_CONTEXT_CHANGED');
+    case 'conflict':
+      return new ApiError(SESSION_TEXT.conflict, 409, {}, 'E_SESSION_CONFLICT');
+    case 'unavailable':
+      return new ApiError(
+        SESSION_TEXT.unavailable,
+        503,
+        {},
+        'E_AUTH_UNAVAILABLE',
+        result.retryAfterSeconds
+      );
+    case 'ended':
+      announceSessionEnd(result.reason);
+      return new ApiError(SESSION_TEXT[result.reason], 401, {}, 'E_SESSION_ENDED');
+    case 'unsupported':
+      announceSessionEnd('expired');
+      return new ApiError(SESSION_TEXT.expired, 401, {}, 'E_SESSION_ENDED');
+  }
+}
+
+/**
+ * Call before a private request: renews an access that is ending, then answers with the
+ * context to send. The request itself is then sent once and never repeated.
+ *
+ * @returns The page's context, or `null` for a visitor.
+ * @throws {ApiError} The session ended, changed or cannot be renewed now.
+ */
+export async function ensureSession(): Promise<string | null> {
+  const session = await page;
+  if (!session) return null;
+  const remaining = session.accessExpiresAt - Date.now() / 1000;
+  if (remaining > EARLY_SECONDS) return session.contextId;
+
+  const result = await renewSession(session.contextId);
+  if (result.kind === 'fresh') {
+    session.accessExpiresAt = result.accessExpiresAt;
+    return session.contextId;
+  }
+  // Without tab coordination the access just runs until it ends.
+  if (result.kind === 'unsupported' && remaining > 0) return session.contextId;
+  throw failure(result);
+}
+
+/** Removes the page's ended session from this browser. Best effort. */
+export async function clearLocalSession(contextId?: string): Promise<boolean> {
+  try {
+    const response = await fetch('/api/auth/clear-local', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(contextId ? { contextId } : {}),
+      cache: 'no-store',
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

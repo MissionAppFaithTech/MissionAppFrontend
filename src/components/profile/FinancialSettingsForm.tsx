@@ -36,6 +36,7 @@ import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { updateDonationSettingsAction } from '@/app/actions/donation';
+import { tryAction } from '@/lib/api/callAction';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
@@ -249,19 +250,23 @@ export default function FinancialSettingsForm({
       };
 
       const result = hasConfidentialChanges
-        ? await callSealedAction({
-            purpose: 'missionary.donation_settings.update',
-            publicFields,
-            confidential: {
-              ...(payload.currentPassword !== undefined
-                ? { currentPassword: payload.currentPassword }
-                : {}),
-              ...(payload.pix !== undefined ? { pix: payload.pix } : {}),
-              ...(payload.bankTransfer !== undefined ? { bankTransfer: payload.bankTransfer } : {}),
-            },
-            action: updateDonationSettingsAction,
-          })
-        : await updateDonationSettingsAction(publicFields);
+        ? await tryAction((contextId) =>
+            callSealedAction({
+              purpose: 'missionary.donation_settings.update',
+              publicFields,
+              confidential: {
+                ...(payload.currentPassword !== undefined
+                  ? { currentPassword: payload.currentPassword }
+                  : {}),
+                ...(payload.pix !== undefined ? { pix: payload.pix } : {}),
+                ...(payload.bankTransfer !== undefined
+                  ? { bankTransfer: payload.bankTransfer }
+                  : {}),
+              },
+              action: (input) => updateDonationSettingsAction(contextId, input),
+            })
+          )
+        : await tryAction((contextId) => updateDonationSettingsAction(contextId, publicFields));
       if (!result.ok) {
         wait.start(result);
         if (result.fieldErrors?.currentPassword) {

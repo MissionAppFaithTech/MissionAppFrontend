@@ -11,7 +11,7 @@ writer_password=$(random)
 s3_secret=$(random)
 {
   for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY \
-    JWT_SECRET BFF_SHARED_SECRET REFRESH_ROUTING_KEY RESEND_API_KEY; do
+    BFF_SHARED_SECRET REFRESH_ROUTING_KEY RESEND_API_KEY; do
     echo "$name=$(random)"
   done
   # `localhost` is IPv6 only on the runner, and the suite calls 127.0.0.1.

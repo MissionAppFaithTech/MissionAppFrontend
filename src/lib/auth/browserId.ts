@@ -3,7 +3,7 @@ import { authCookieOptions } from '@/lib/auth/cookies';
 /**
  * Anonymous browser id (backend ADR-0047). It only feeds the API's per-browser
  * abuse limits: it never authorizes anything, says nothing about the person and
- * can be deleted at any time. `ma_device_id` still identifies the session's device.
+ * can be deleted at any time.
  *
  * `__Host-` makes the browser refuse a value set by a subdomain or over HTTP, so
  * it needs `Secure`: development on plain HTTP uses the bare name.

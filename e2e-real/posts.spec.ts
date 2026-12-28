@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { backendEnvFile } from './support/stack.mjs';
+import { pageHeaders } from './support/browserSession';
+import { signedInMissionary } from './support/sessionSteps';
 
 // Runs only against the disposable app_e2e stack, never a developer's database.
 const PNG = Buffer.from(
@@ -11,18 +12,9 @@ const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
 test('post CRUD through the BFF, real signed uploads and media processing', async ({
   page,
 }, info) => {
-  const email =
-    info.project.name === 'chromium'
-      ? 'missionary1@missionapp.test'
-      : 'missionary2@missionapp.test';
   const caption = `Atualização do campo ${info.project.name} ${Date.now()}`;
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
-  await page
-    .getByRole('textbox', { name: 'Senha' })
-    .fill(backendEnvFile().SEED_USER_PASSWORD ?? 'password123');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveURL(/\/profile\//);
+  await signedInMissionary(page);
+  const headers = await pageHeaders(page.context());
   await page.goto('/profile/posts');
   await page.getByRole('button', { name: 'Postar', exact: true }).click();
   await page.getByRole('textbox', { name: /legenda/i }).fill(caption);
@@ -38,7 +30,7 @@ test('post CRUD through the BFF, real signed uploads and media processing', asyn
   const article = page.getByRole('article').filter({ hasText: caption });
   await expect(article).toBeVisible({ timeout: 30000 });
   expect(puts).toHaveLength(3);
-  const response = await page.request.get('/api/posts?limit=20');
+  const response = await page.request.get('/api/posts?limit=20', { headers });
   expect(response.ok()).toBeTruthy();
   const post = (await response.json()).data.posts.find(
     (entry: { content: string }) => entry.content === caption
@@ -71,7 +63,7 @@ test('post CRUD through the BFF, real signed uploads and media processing', asyn
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(article).toContainText(`${caption} editada`);
   expect(puts).toHaveLength(4);
-  const updated = await (await page.request.get(`/api/posts/${post.id}`)).json();
+  const updated = await (await page.request.get(`/api/posts/${post.id}`, { headers })).json();
   expect(updated.data.post.highlightLink).toBe('https://example.org/mission');
   expect(
     updated.data.post.images
@@ -93,7 +85,7 @@ test('post CRUD through the BFF, real signed uploads and media processing', asyn
   await page.getByRole('dialog').getByRole('button', { name: 'Excluir postagem' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(article).toHaveCount(0);
-  expect((await page.request.get(`/api/posts/${post.id}`)).status()).toBe(404);
+  expect((await page.request.get(`/api/posts/${post.id}`, { headers })).status()).toBe(404);
   for (const url of remainingImageUrls) {
     await expect
       .poll(async () => (await page.request.get(url)).status(), { timeout: 30000 })

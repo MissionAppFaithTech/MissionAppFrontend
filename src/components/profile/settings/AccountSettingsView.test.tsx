@@ -257,7 +257,7 @@ describe('AccountSettingsView Component', () => {
       } as MediaQueryList);
       await user.click(screen.getByRole('link', { name: 'Sessões' }));
       expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' });
-      expect(screen.getByRole('heading', { level: 2, name: 'Sessões ativas' })).toHaveFocus();
+      expect(screen.getByRole('heading', { level: 2, name: 'Sessões' })).toHaveFocus();
     });
 
     it('leaves the link to the browser when its section is not on the page', () => {

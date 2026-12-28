@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoViolations } from './support/accessibility';
 import { createSupporter, login } from './support/accounts';
 
 /**
@@ -47,8 +47,7 @@ test('the 11th sign-in for one e-mail shows the wait and keeps what was typed, e
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(overflow).toBeLessThanOrEqual(0);
-  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
-  expect(axe.violations).toEqual([]);
+  await expectNoViolations(page);
   expect(resent).toBe(0);
 });
 

@@ -114,16 +114,16 @@ export function toCreateFaithCommunityPayload(input: FaithCommunityData) {
 }
 
 export async function createMissionaryAgency(input: MissionaryAgencyData): Promise<CatalogItem> {
-  const item = await callAction(() =>
-    createMissionaryAgencyAction(toCreateMissionaryAgencyPayload(input))
+  const item = await callAction((contextId) =>
+    createMissionaryAgencyAction(contextId, toCreateMissionaryAgencyPayload(input))
   );
   invalidateCatalogSearches('missionaryAgencies');
   return item;
 }
 
 export async function createFaithCommunity(input: FaithCommunityData): Promise<CatalogItem> {
-  const item = await callAction(() =>
-    createFaithCommunityAction(toCreateFaithCommunityPayload(input))
+  const item = await callAction((contextId) =>
+    createFaithCommunityAction(contextId, toCreateFaithCommunityPayload(input))
   );
   invalidateCatalogSearches('faithCommunities');
   return item;
@@ -157,8 +157,8 @@ export async function updateFaithCommunity(
   id: string,
   input: FaithCommunityData
 ): Promise<CatalogItem> {
-  const item = await callAction(() =>
-    updateFaithCommunityAction(id, toCreateFaithCommunityPayload(input))
+  const item = await callAction((contextId) =>
+    updateFaithCommunityAction(contextId, id, toCreateFaithCommunityPayload(input))
   );
   invalidateCatalogSearches('faithCommunities');
   return item;

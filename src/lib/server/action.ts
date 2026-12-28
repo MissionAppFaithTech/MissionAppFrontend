@@ -1,11 +1,10 @@
-import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import type { z } from 'zod';
 import { BackendApiError } from '@/lib/api/backend';
-import { SESSION_EXPIRED_MESSAGE, callWithSession } from '@/lib/api/bff';
 import { toBffError } from '@/lib/api/errors';
 import type { ActionFailure, ActionResult } from '@/lib/api/actionResult';
-import { expireAuthCookies, setAuthCookies } from '@/lib/auth/cookies';
+import { requireSession } from '@/lib/server/requestSession';
+import type { SealedSession } from '@/lib/session/sealedSession';
 
 export type { ActionFailure, ActionResult };
 
@@ -47,23 +46,20 @@ export function parseInput<S extends z.ZodType>(
 }
 
 /**
- * Runs `handler` with the session access token inside a Server Action. A
- * refresh rewrites the auth cookies through `cookies()`; when the session is
- * gone the cookies are cleared and the action answers 401.
+ * Runs `handler` with the session the page was opened with, inside a Server Action.
+ * An action never renews the session and is never repeated: the browser renews first
+ * (`callAction`).
+ *
+ * @param expectedContextId Sent by the page; another account's page answers 409.
  */
 export async function runWithSession<T>(
+  expectedContextId: string | null,
   tag: string,
   fallbackMessage: string,
-  handler: (accessToken: string) => Promise<T>
+  handler: (session: SealedSession) => Promise<T>
 ): Promise<ActionResult<T>> {
-  const store = await cookies();
   try {
-    const result = await callWithSession(tag, handler, (tokens) => setAuthCookies(store, tokens));
-    if (!result.ok) {
-      expireAuthCookies(store);
-      return { ok: false, status: 401, message: SESSION_EXPIRED_MESSAGE };
-    }
-    return { ok: true, data: result.value };
+    return { ok: true, data: await handler(await requireSession(expectedContextId)) };
   } catch (error) {
     unstable_rethrow(error);
     return actionFailure(error, fallbackMessage, tag);

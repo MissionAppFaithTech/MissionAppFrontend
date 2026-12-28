@@ -14,5 +14,7 @@ export async function getFollowState(userId: string): Promise<FollowState> {
 /** Follows (`true`) or unfollows (`false`); resolves to the new state. */
 export function setFollowing(userId: string, follow: boolean): Promise<FollowState> {
   const id = userIdSchema.parse(userId);
-  return callAction(() => (follow ? followUserAction(id) : unfollowUserAction(id)));
+  return callAction((contextId) =>
+    follow ? followUserAction(contextId, id) : unfollowUserAction(contextId, id)
+  );
 }

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRefreshCache } from '@/lib/api/bff';
 import {
-  ACCESS,
-  authCookiesCleared,
+  ON_SESSION,
   backendError,
   backendMock,
+  cookieWrites,
   mockBackend,
+  pageRequest,
   resetActionHarness,
-  setSession,
+  signOut,
 } from '@/test/actionHarness';
 import { proxySealedRead } from './sealedBff';
 
@@ -15,7 +15,6 @@ vi.mock('next/headers', async () => (await import('@/test/actionHarness')).heade
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
 beforeEach(() => {
-  clearRefreshCache();
   resetActionHarness();
 });
 
@@ -27,7 +26,7 @@ describe('proxySealedRead', () => {
   };
 
   it('rejects requests missing x-client-encryption-key with 422 and no-store headers', async () => {
-    const req = new Request('http://localhost/api/account/profile/sensitive');
+    const req = pageRequest('/api/account/profile/sensitive');
     const res = await proxySealedRead(req, options);
 
     expect(res.status).toBe(422);
@@ -42,7 +41,7 @@ describe('proxySealedRead', () => {
       }),
     });
 
-    const req = new Request('http://localhost/api/account/profile/sensitive', {
+    const req = pageRequest('/api/account/profile/sensitive', {
       headers: { 'x-client-encryption-key': 'base64url-ephemeral-spki' },
     });
     const res = await proxySealedRead(req, options);
@@ -52,7 +51,7 @@ describe('proxySealedRead', () => {
     expect(res.headers.get('cache-control')).toBe('no-store, private');
     expect(json).toEqual({ data: { encryptedPii: 'jwe.opaque.token.12345' } });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/account/profile', {
-      accessToken: ACCESS,
+      session: ON_SESSION,
       headers: { 'x-client-encryption-key': 'base64url-ephemeral-spki' },
     });
   });
@@ -67,7 +66,7 @@ describe('proxySealedRead', () => {
       }),
     });
 
-    const req = new Request('http://localhost/api/missionaries/donation-settings/sensitive', {
+    const req = pageRequest('/api/missionaries/donation-settings/sensitive', {
       headers: { 'x-client-encryption-key': 'spki-key' },
     });
     const res = await proxySealedRead<{
@@ -92,15 +91,15 @@ describe('proxySealedRead', () => {
     });
   });
 
-  it('clears cookies and returns 401 when session is missing or expired', async () => {
-    setSession();
-    const req = new Request('http://localhost/api/account/profile/sensitive', {
+  it('returns 401 without a session and leaves the cookies alone', async () => {
+    signOut();
+    const req = pageRequest('/api/account/profile/sensitive', {
       headers: { 'x-client-encryption-key': 'spki-key' },
     });
     const res = await proxySealedRead(req, options);
 
     expect(res.status).toBe(401);
-    expect(authCookiesCleared()).toBe(true);
+    expect(cookieWrites).toEqual([]);
     expect(res.headers.get('cache-control')).toBe('no-store, private');
   });
 
@@ -111,7 +110,7 @@ describe('proxySealedRead', () => {
       },
     });
 
-    const req = new Request('http://localhost/api/account/profile/sensitive', {
+    const req = pageRequest('/api/account/profile/sensitive', {
       headers: { 'x-client-encryption-key': 'spki-key' },
     });
     const forbiddenRes = await proxySealedRead(req, options);

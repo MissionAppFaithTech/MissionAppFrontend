@@ -53,6 +53,14 @@ Nunca escolhe entre duas sessões nem recorre ao pacote antigo quando o novo fal
 - Uma recusa que prova que o segredo não foi usado (503 `E_AUTH_UNAVAILABLE`, 429) pode ser tentada de novo depois da espera indicada.
 - Sem Web Locks não há renovação automática: o acesso vale até vencer.
 
+### 4. Cada página pertence a uma sessão
+
+- A página guarda o contexto da sessão com que o servidor a gerou e o envia em cada pedido privado (`x-missionapp-context` ou o primeiro argumento da action). Se outra conta entrou, a resposta é 409 `E_CONTEXT_CHANGED` e nada muda.
+- Antes de um pedido, `ensureSession()` renova um acesso que está para vencer. Depois o pedido sai **uma vez** e nunca é repetido.
+- `PrivateArea` guarda as áreas privadas no servidor. Com o acesso vencido, mostra uma tela neutra enquanto o navegador renova; com um conflito, só o botão que limpa a sessão local.
+- Toda rota que altera algo exige a origem exata do site.
+- Um erro nunca apaga cookies. Quem encerra uma sessão no navegador é a saída ou `POST /api/auth/clear-local`, pelo contexto.
+
 ## Justificativa
 
 - **A trava é do navegador**, onde está a disputa. Uma memória no servidor não enxerga outra instância.
@@ -86,7 +94,7 @@ Descartada: avisa, mas não garante que uma aba espere pela outra.
 - Uma resposta perdida numa rede ruim pede um novo login.
 - Os cookies ficam maiores: até 3 KB por pacote, com um teste que recusa acima disso.
 
-Este ADR substitui o [ADR-0007](./0007-identificacao-do-aparelho-e-gestao-de-sessoes.md) e a parte de renovação no proxy do [ADR-0006](./0006-mutacoes-em-server-actions-e-renovacao-de-sessao-no-proxy.md). A substituição vale a partir da entrega que liga este desenho às páginas; até lá, a sessão atual segue os ADRs anteriores.
+Este ADR substitui o [ADR-0007](./0007-identificacao-do-aparelho-e-gestao-de-sessoes.md) e a parte de renovação no proxy do [ADR-0006](./0006-mutacoes-em-server-actions-e-renovacao-de-sessao-no-proxy.md).
 
 ## Referências
 

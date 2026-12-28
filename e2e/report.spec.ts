@@ -1,18 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { fakeAccessToken } from './support/session';
+import { mockSession } from './support/session';
 
-async function signIn(page: Page, sub: string) {
-  const baseURL = process.env.BASE_URL || 'http://localhost:3000';
-  await page.context().addCookies([
-    {
-      name: 'ma_access_token',
-      value: fakeAccessToken('SUPPORTER', sub),
-      url: baseURL,
-      httpOnly: true,
-    },
-  ]);
-}
+const signIn = (page: Page, sub: string) => mockSession(page, 'SUPPORTER', sub);
 
 async function openReportModal(page: Page) {
   await page.goto('/user/Samuel_Missionary');

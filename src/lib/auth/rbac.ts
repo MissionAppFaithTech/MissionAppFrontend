@@ -84,6 +84,13 @@ export function canAccess(role: BackendRole | null | undefined, area: AccessArea
   return role === AREA_ROLE[area];
 }
 
+/** The admin UI can be previewed without logging in, only in local development. */
+export function isAdminPreview(): boolean {
+  return (
+    process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ADMIN_UI_PREVIEW === 'true'
+  );
+}
+
 /**
  * Decides whether a role may open a path. Visitors are sent to login (keeping
  * the path in `next`); a logged-in role outside its area goes to its own home.
@@ -95,11 +102,7 @@ export function accessDecision(
 ): AccessDecision {
   const area = accessAreaFor(pathname);
 
-  // The admin UI can be previewed without logging in, only in local development.
-  const adminPreviewEnabled =
-    process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ADMIN_UI_PREVIEW === 'true';
-
-  if (area === 'admin' && adminPreviewEnabled) {
+  if (area === 'admin' && isAdminPreview()) {
     return { allow: true };
   }
 

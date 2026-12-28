@@ -1,27 +1,47 @@
-import { cache } from 'react';
-import { cookies } from 'next/headers';
-import { AUTH_COOKIE } from '@/lib/auth/cookies';
-import { decodeAccessToken } from '@/lib/auth/jwt';
+import { BackendApiError } from '@/lib/api/backend';
 import { ANONYMOUS_SESSION, type SessionSnapshot } from '@/lib/auth/session';
-import type { BackendRole } from '@/types/backend';
-
-const ROLES = new Set<BackendRole>(['ADMIN', 'MISSIONARY', 'SUPPORTER']);
+import { accessExpired, readRequestSession } from '@/lib/server/requestSession';
+import type { SealedSession } from '@/lib/session/sealedSession';
 
 /**
- * Reads the session from the access cookie, already renewed by the proxy
- * (ADR-0006). Only to pick the screen: the claims are not verified here and the
- * backend authorizes every request.
+ * Who this browser belongs to, only to pick the screen: the API authorizes every
+ * request. A session whose access expired still counts, because it can be renewed; a
+ * conflict counts as a visitor.
  *
- * Not `use cache: private`: that entry would live in the browser router cache
- * and keep showing the previous session right after login or logout. `cache`
- * dedupes the read within one request.
+ * Not `use cache: private`: that entry would live in the browser router cache and keep
+ * showing the previous session right after login or logout.
  */
-export const getCurrentUser = cache(async (): Promise<SessionSnapshot> => {
-  const token = (await cookies()).get(AUTH_COOKIE.accessToken)?.value;
-  const claims = token ? decodeAccessToken(token) : null;
-  if (!claims?.sub) return ANONYMOUS_SESSION;
+export async function getCurrentUser(): Promise<SessionSnapshot> {
+  const reading = await readRequestSession();
+  if (reading.kind !== 'session') return ANONYMOUS_SESSION;
+  const { sub, role, contextId, accessExpiresAt } = reading.session;
+  return { status: 'authenticated', userId: sub, role, contextId, accessExpiresAt };
+}
 
-  const role =
-    claims.role && ROLES.has(claims.role as BackendRole) ? (claims.role as BackendRole) : null;
-  return { status: 'authenticated', userId: claims.sub, role };
-});
+/** Whether a private page can be rendered now, and why not. */
+export type PageAccess =
+  | { kind: 'open'; session: SealedSession }
+  | { kind: 'anonymous' }
+  /** The browser has to renew the access first: a render cannot write cookies. */
+  | { kind: 'renew'; contextId: string }
+  | { kind: 'conflict' }
+  | { kind: 'unavailable' };
+
+export async function readPageAccess(): Promise<PageAccess> {
+  const reading = await readRequestSession();
+  if (reading.kind === 'none') return { kind: 'anonymous' };
+  if (reading.kind !== 'session') return { kind: reading.kind };
+  const { session } = reading;
+  return accessExpired(session)
+    ? { kind: 'renew', contextId: session.contextId }
+    : { kind: 'open', session };
+}
+
+/**
+ * Whether an API refusal means that the session is over. An access that ended on the way
+ * is also a 401, but it only has to be renewed.
+ */
+export function sessionEnded(error: unknown): boolean {
+  if (!(error instanceof BackendApiError) || error.status !== 401) return false;
+  return (error.body as { code?: string } | undefined)?.code !== 'E_ACCESS_EXPIRED';
+}

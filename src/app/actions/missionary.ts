@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
+import type { SealedSession } from '@/lib/session/sealedSession';
 import { parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
 import { updateAboutInputSchema, updatePublicContactsInputSchema } from '@/schemas/actions.schema';
@@ -14,13 +15,14 @@ import type {
 /** Missionary profile mutations (ADR-0006). Inputs are untrusted: always validated here. */
 
 async function savePublicProfileData<T>(
+  contextId: string | null,
   tag: string,
   fallbackMessage: string,
-  save: (accessToken: string) => Promise<T>
+  save: (session: SealedSession) => Promise<T>
 ): Promise<ActionResult<T>> {
-  const result = await runWithSession(tag, fallbackMessage, async (accessToken) => ({
-    value: await save(accessToken),
-    username: await ownerUsername(accessToken),
+  const result = await runWithSession(contextId, tag, fallbackMessage, async (session) => ({
+    value: await save(session),
+    username: await ownerUsername(session),
   }));
   if (!result.ok) return result;
 
@@ -28,51 +30,59 @@ async function savePublicProfileData<T>(
   return { ok: true, data: result.data.value };
 }
 
-export async function updatePublicContactsAction(input: {
-  publicEmail?: string | null;
-  publicPhone?: string | null;
-  publicPhoneIsWhatsapp?: boolean;
-  donationMessage?: string | null;
-}): Promise<ActionResult<{ missionary: BackendMissionary }>> {
+export async function updatePublicContactsAction(
+  contextId: string | null,
+  input: {
+    publicEmail?: string | null;
+    publicPhone?: string | null;
+    publicPhoneIsWhatsapp?: boolean;
+    donationMessage?: string | null;
+  }
+): Promise<ActionResult<{ missionary: BackendMissionary }>> {
   const parsed = parseInput(updatePublicContactsInputSchema, input, 'Contatos públicos inválidos');
   if (!parsed.ok) return parsed;
 
   return savePublicProfileData(
+    contextId,
     'actions/public-contacts',
     'Não foi possível salvar os contatos públicos',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: { missionary: BackendMissionary } }>(
         '/missionaries/profile',
-        { method: 'PATCH', body: parsed.data, accessToken }
+        { method: 'PATCH', body: parsed.data, session }
       );
       return result.data;
     }
   );
 }
 
-export async function updateAboutAction(input: {
-  aboutMe?: string | null;
-  missionStorySummary?: string | null;
-  originLocation?: string | null;
-  prayerRequest?: string | null;
-  lifeVerse?: string | null;
-  faithCommunityId?: string | null;
-  missionaryAgencyId?: string;
-  workAddress?: { city: string; state: string; country: string };
-  encryptedEnvelope?: string;
-}): Promise<ActionResult<MissionaryProfilePayload>> {
+export async function updateAboutAction(
+  contextId: string | null,
+  input: {
+    aboutMe?: string | null;
+    missionStorySummary?: string | null;
+    originLocation?: string | null;
+    prayerRequest?: string | null;
+    lifeVerse?: string | null;
+    faithCommunityId?: string | null;
+    missionaryAgencyId?: string;
+    workAddress?: { city: string; state: string; country: string };
+    encryptedEnvelope?: string;
+  }
+): Promise<ActionResult<MissionaryProfilePayload>> {
   const parsed = parseInput(updateAboutInputSchema, input, 'Dados do Sobre inválidos');
   if (!parsed.ok) return parsed;
 
   return savePublicProfileData(
+    contextId,
     'actions/about',
     'Não foi possível salvar o Sobre',
-    async (accessToken) => {
+    async (session) => {
       // One request saves the texts, the catalog links and the work address.
       const result = await backendFetch<{ data: MissionaryProfilePayload }>('/missionaries/about', {
         method: 'PATCH',
         body: parsed.data,
-        accessToken,
+        session,
       });
       return result.data;
     }
@@ -90,12 +100,15 @@ const updateWorkAddressEnvelopeSchema = z.strictObject({
  * Atualiza endereço de atuação com `zip` e `district` selados no browser via
  * JWE (`encryptedEnvelope`), impedindo que o BFF veja a localização exata (ADR-0046).
  */
-export async function updateWorkAddressAction(input: {
-  city: string;
-  state: string;
-  country: string;
-  encryptedEnvelope: string;
-}): Promise<ActionResult<{ workAddress: BackendWorkAddress }>> {
+export async function updateWorkAddressAction(
+  contextId: string | null,
+  input: {
+    city: string;
+    state: string;
+    country: string;
+    encryptedEnvelope: string;
+  }
+): Promise<ActionResult<{ workAddress: BackendWorkAddress }>> {
   const parsed = parseInput(
     updateWorkAddressEnvelopeSchema,
     input,
@@ -104,12 +117,13 @@ export async function updateWorkAddressAction(input: {
   if (!parsed.ok) return parsed;
 
   return savePublicProfileData(
+    contextId,
     'actions/work-address',
     'Não foi possível salvar o local de atuação',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: { workAddress: BackendWorkAddress } }>(
         '/missionaries/work-address',
-        { method: 'PATCH', body: parsed.data, accessToken }
+        { method: 'PATCH', body: parsed.data, session }
       );
       return result.data;
     }

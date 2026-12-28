@@ -37,6 +37,7 @@ type UpdateFaithCommunityInput = CatalogInput & {
 };
 
 function createCatalogItem(
+  contextId: string | null,
   kind: CatalogKind,
   path: string,
   resourceKey: string,
@@ -48,8 +49,8 @@ function createCatalogItem(
   const parsed = parseInput(schema, input, invalidMessage);
   if (!parsed.ok) return parsed;
 
-  return runWithSession(`actions${path}`, fallbackMessage, async (accessToken) => {
-    const result = await backendFetch(path, { method: 'POST', body: parsed.data, accessToken });
+  return runWithSession(contextId, `actions${path}`, fallbackMessage, async (session) => {
+    const result = await backendFetch(path, { method: 'POST', body: parsed.data, session });
     const item = createdItemFrom(result, resourceKey);
     // NOTE: the next search must find it (cached search, backend ADR-0041)
     updateTag(catalogTag(kind));
@@ -58,9 +59,11 @@ function createCatalogItem(
 }
 
 export async function createMissionaryAgencyAction(
+  contextId: string | null,
   input: CatalogInput
 ): Promise<ActionResult<CatalogItem>> {
   return createCatalogItem(
+    contextId,
     'missionaryAgencies',
     '/missionary-agencies',
     'missionaryAgency',
@@ -72,9 +75,11 @@ export async function createMissionaryAgencyAction(
 }
 
 export async function createFaithCommunityAction(
+  contextId: string | null,
   input: FaithCommunityInput
 ): Promise<ActionResult<CatalogItem>> {
   return createCatalogItem(
+    contextId,
     'faithCommunities',
     '/faith-communities',
     'faithCommunity',
@@ -86,6 +91,7 @@ export async function createFaithCommunityAction(
 }
 
 export async function updateFaithCommunityAction(
+  contextId: string | null,
   id: string,
   input: UpdateFaithCommunityInput
 ): Promise<ActionResult<CatalogItem>> {
@@ -95,20 +101,21 @@ export async function updateFaithCommunityAction(
   if (!parsed.ok) return parsed;
 
   const result = await runWithSession(
+    contextId,
     'actions/update-faith-community',
     'Não foi possível atualizar a igreja',
-    async (accessToken) => {
+    async (session) => {
       const response = await backendFetch(
         `/faith-communities/${encodeURIComponent(parsedId.data)}`,
         {
           method: 'PATCH',
           body: parsed.data,
-          accessToken,
+          session,
         }
       );
       const item = createdItemFrom(response, 'faithCommunity');
       updateTag(catalogTag('faithCommunities'));
-      const username = await ownerUsername(accessToken);
+      const username = await ownerUsername(session);
       return { item, username };
     }
   );

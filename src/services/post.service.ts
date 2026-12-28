@@ -40,29 +40,33 @@ export async function getPost(id: string) {
   ).data.post;
 }
 export const createPost = (input: CreatePostInput) =>
-  callAction(() => createPostAction(createPostSchema.parse(input)));
+  callAction((contextId) => createPostAction(contextId, createPostSchema.parse(input)));
 export const updatePost = (id: string, input: UpdatePostInput) =>
-  callAction(() => updatePostAction(postIdSchema.parse(id), updatePostSchema.parse(input)));
+  callAction((contextId) =>
+    updatePostAction(contextId, postIdSchema.parse(id), updatePostSchema.parse(input))
+  );
 /** Likes (`true`) or unlikes a post; resolves to the new state. */
 export const setPostLike = (id: string, like: boolean) => {
   const postId = postIdSchema.parse(id);
-  return callAction(() => (like ? likePostAction(postId) : unlikePostAction(postId)));
+  return callAction((contextId) =>
+    like ? likePostAction(contextId, postId) : unlikePostAction(contextId, postId)
+  );
 };
 export const deletePost = (id: string) =>
-  callAction(() => deletePostAction(postIdSchema.parse(id)));
+  callAction((contextId) => deletePostAction(contextId, postIdSchema.parse(id)));
 
 /** Keep this progress on retry: a confirmed asset must never be uploaded again. */
 export type PostUploadProgress = { assetId?: string; uploaded?: boolean; confirmed?: boolean };
 export async function uploadPostImage(file: File, progress: PostUploadProgress) {
   const input = postUploadSchema.parse({ mimeType: file.type, fileSizeBytes: file.size });
   if (!progress.uploaded) {
-    const ticket = await callAction(() => requestPostImageUploadAction(input));
+    const ticket = await callAction((contextId) => requestPostImageUploadAction(contextId, input));
     await uploadMediaFile(file, ticket);
     progress.assetId = ticket.mediaAsset.id;
     progress.uploaded = true;
   }
   if (!progress.confirmed) {
-    await callAction(() => completeMediaUploadAction(progress.assetId!));
+    await callAction((contextId) => completeMediaUploadAction(contextId, progress.assetId!));
     progress.confirmed = true;
   }
   return progress.assetId!;

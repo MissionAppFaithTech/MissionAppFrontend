@@ -1,22 +1,22 @@
+import { ApiError } from '@/lib/api/apiError';
 import type { BffErrorBody } from '@/lib/api/errors';
+import { announceSessionEnd, ensureSession, type SessionEnd } from '@/lib/session/pageSession';
 
-/** Error thrown by browser → BFF calls, carrying field errors for forms. */
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    public fieldErrors: Record<string, string> = {},
-    /** Stable backend error code (`E_*`, backend ADR-0034), when known. */
-    public code?: string,
-    /** Seconds until it makes sense to try again, when the API sent them. */
-    public retryAfterSeconds?: number
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
+export { ApiError };
+
+/** Codes that end the page's session; other 401s (an access that just ended) do not. */
+const ENDED_CODES: Record<string, SessionEnd> = {
+  E_SESSION_ENDED: 'expired',
+  E_INVALID_TOKEN: 'expired',
+  E_UNAUTHORIZED_ACCESS: 'expired',
+  E_REFRESH_REUSED: 'security',
+};
+
+/** Announces the end of the session when that is what a refusal means. */
+export function reportSessionEnd(status: number, code: string | undefined) {
+  const reason = status === 401 && code ? ENDED_CODES[code] : undefined;
+  if (reason) announceSessionEnd(reason);
 }
-
-export const SESSION_EXPIRED_EVENT = 'missionapp:session-expired';
 
 type BffRequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -26,11 +26,12 @@ type BffRequestOptions = {
 
 /**
  * Calls a Next.js BFF route (`/api/...`) and returns the parsed JSON body.
- * A 401 means the session is gone: it dispatches {@link SESSION_EXPIRED_EVENT}
- * so the session store can log out, then throws.
+ * A private one first makes sure the access is valid ({@link ensureSession}) and carries
+ * the session the page was opened with.
  */
 export async function bffRequest<T>(path: string, options: BffRequestOptions): Promise<T> {
   const { method = 'GET', body, fallbackMessage } = options;
+  const contextId = await ensureSession();
 
   let response: Response;
   try {
@@ -39,6 +40,7 @@ export async function bffRequest<T>(path: string, options: BffRequestOptions): P
       headers: {
         Accept: 'application/json',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(contextId ? { 'x-missionapp-context': contextId } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
@@ -52,9 +54,7 @@ export async function bffRequest<T>(path: string, options: BffRequestOptions): P
 
   if (!response.ok) {
     const error = (payload ?? {}) as Partial<BffErrorBody>;
-    if (response.status === 401 && typeof window !== 'undefined') {
-      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
-    }
+    reportSessionEnd(response.status, error.code);
     throw new ApiError(
       typeof error.message === 'string' && error.message ? error.message : fallbackMessage,
       response.status,

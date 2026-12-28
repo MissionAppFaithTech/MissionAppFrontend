@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authenticatedSession, renderWithSession } from '@/test/session';
@@ -8,6 +9,15 @@ const replace = vi.fn();
 vi.mock('next/navigation', () => ({
   usePathname: () => '/profile/supporter/saved-posts',
   useRouter: () => ({ replace, push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+}));
+
+// The guard has its own tests; here it only has to protect the page for this role.
+vi.mock('@/components/auth/PrivateArea', () => ({
+  default: ({ role, children }: { role: string; children: ReactNode }) => (
+    <div data-testid="private-area" data-role={role}>
+      {children}
+    </div>
+  ),
 }));
 
 describe('supporter profile layout', () => {
@@ -24,6 +34,7 @@ describe('supporter profile layout', () => {
     );
 
     expect(screen.getAllByText(mockSupporterProfile.displayName).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('private-area')).toHaveAttribute('data-role', 'SUPPORTER');
     expect(screen.getByText('Postagens salvas')).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
   });

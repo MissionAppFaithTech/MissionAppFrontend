@@ -22,17 +22,18 @@ async function projectId(context: RouteContext): Promise<string | null> {
 
 const invalidId = () => NextResponse.json({ message: 'Projeto inválido' }, { status: 422 });
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   const id = await projectId(context);
   if (!id) return invalidId();
 
   return withSession(
+    request,
     'api/impact-projects/[id] GET',
     'Não foi possível carregar o projeto de impacto',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: { impactProject: BackendImpactProject } }>(
-        `/impact-projects/${id}`,
-        { accessToken }
+        `/viewer/impact-projects/${id}`,
+        { session }
       );
       return NextResponse.json({ data: result.data });
     }
@@ -51,29 +52,31 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (!body.ok) return body.response;
 
   return withSession(
+    request,
     'api/impact-projects/[id] PATCH',
     'Não foi possível salvar o projeto de impacto',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: { impactProject: BackendImpactProject } }>(
         `/impact-projects/${id}`,
-        { method: 'PATCH', body: body.data, accessToken }
+        { method: 'PATCH', body: body.data, session }
       );
-      await expirePublicProfile(accessToken);
+      await expirePublicProfile(session);
       return NextResponse.json({ data: result.data });
     }
   );
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   const id = await projectId(context);
   if (!id) return invalidId();
 
   return withSession(
+    request,
     'api/impact-projects/[id] DELETE',
     'Não foi possível excluir o projeto de impacto',
-    async (accessToken) => {
-      await backendFetch(`/impact-projects/${id}`, { method: 'DELETE', accessToken });
-      await expirePublicProfile(accessToken);
+    async (session) => {
+      await backendFetch(`/impact-projects/${id}`, { method: 'DELETE', session });
+      await expirePublicProfile(session);
       return NextResponse.json({ message: 'Projeto de impacto removido com sucesso' });
     }
   );

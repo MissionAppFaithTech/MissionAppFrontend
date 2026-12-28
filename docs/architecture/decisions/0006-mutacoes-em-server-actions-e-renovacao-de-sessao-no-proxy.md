@@ -2,7 +2,7 @@
 
 ## Dados
 
-- **Status:** 🟢 Aceito
+- **Status:** 🟢 Aceito; a renovação no proxy (Parte 1) foi substituída pelo [ADR-0010](./0010-sessao-cifrada-no-bff-e-renovacao-por-uma-aba.md)
 - **Data:** 2026-11-02
 - **Proponentes:** [@Amaro-peter](https://github.com/Amaro-peter)
 

@@ -11,5 +11,5 @@ export type ReportPayload = {
 
 /** Throws `ApiError` (401 anonymous, 409 already reported) on failure. */
 export async function submitReport(payload: ReportPayload): Promise<void> {
-  await callAction(() => reportAction(payload));
+  await callAction((contextId) => reportAction(contextId, payload));
 }

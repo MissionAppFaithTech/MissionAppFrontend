@@ -23,6 +23,7 @@ import { useRetryWait } from '@/hooks/useRetryWait';
 import { validateOnSubmit, withLiveEmailFormat } from '@/lib/formValidation';
 import { loginSchema, type LoginFormData } from '@/schemas/auth.schema';
 import { postLoginPath } from '@/lib/auth/redirect';
+import { SESSION_TEXT } from '@/lib/session/pageSession';
 import { login } from '@/services/auth.service';
 import { clearUserStores } from '@/stores/sessionStore';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
@@ -58,7 +59,7 @@ function parseLoginError(errorMessage: string): string {
 export default function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const sessionExpired = searchParams.get('reason') === 'expired';
+  const endReason = searchParams.get('reason');
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const wait = useRetryWait(() => setSubmitError(null));
@@ -123,9 +124,14 @@ export default function LoginForm() {
       noValidate
       sx={{ width: '100%' }}
     >
-      {sessionExpired && !submitError ? (
+      {endReason === 'expired' && !submitError ? (
         <Alert severity="info" role="status">
           Sua sessão expirou. Entre novamente para continuar de onde parou.
+        </Alert>
+      ) : null}
+      {endReason === 'security' && !submitError ? (
+        <Alert severity="warning" role="status">
+          {SESSION_TEXT.security}
         </Alert>
       ) : null}
       {submitError ? (

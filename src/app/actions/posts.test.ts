@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ACCESS,
+  CONTEXT,
+  ON_SESSION,
   backendError,
   backendMock,
   cacheMock,
   mockBackend,
   resetActionHarness,
-  setSession,
+  signOut,
 } from '@/test/actionHarness';
-import { clearRefreshCache } from '@/lib/api/bff';
 import { POST_ID, IMAGE_ID, postFixture } from '@/test/posts';
 import {
   createPostAction,
@@ -23,7 +23,6 @@ vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).
 vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
 beforeEach(() => {
   resetActionHarness();
-  clearRefreshCache();
   cacheMock.updateTag.mockClear();
 });
 const OWNER = { 'GET /account/profile': () => ({ data: { user: { username: 'samuel_m' } } }) };
@@ -38,17 +37,21 @@ describe('post Server Actions', () => {
       [`PATCH /posts/${POST_ID}`]: () => ({ data: { post: postFixture } }),
       [`DELETE /posts/${POST_ID}`]: () => ({ message: 'ok' }),
     });
-    expect((await createPostAction({ content: 'caption', imageAssetIds: [IMAGE_ID] })).ok).toBe(
-      true
-    );
-    await updatePostAction(POST_ID, { content: 'edited', imageAssetIds: [], highlightLink: null });
-    await deletePostAction(POST_ID);
+    expect(
+      (await createPostAction(CONTEXT, { content: 'caption', imageAssetIds: [IMAGE_ID] })).ok
+    ).toBe(true);
+    await updatePostAction(CONTEXT, POST_ID, {
+      content: 'edited',
+      imageAssetIds: [],
+      highlightLink: null,
+    });
+    await deletePostAction(CONTEXT, POST_ID);
     expect(postCalls()).toEqual([
       [
         '/posts',
         {
           method: 'POST',
-          accessToken: ACCESS,
+          session: ON_SESSION,
           body: { content: 'caption', imageAssetIds: [IMAGE_ID] },
         },
       ],
@@ -56,11 +59,11 @@ describe('post Server Actions', () => {
         `/posts/${POST_ID}`,
         {
           method: 'PATCH',
-          accessToken: ACCESS,
+          session: ON_SESSION,
           body: { content: 'edited', imageAssetIds: [], highlightLink: null },
         },
       ],
-      [`/posts/${POST_ID}`, { method: 'DELETE', accessToken: ACCESS }],
+      [`/posts/${POST_ID}`, { method: 'DELETE', session: ON_SESSION }],
     ]);
   });
   it("expires the owner's public profile after every change, so visitors see it", async () => {
@@ -70,9 +73,9 @@ describe('post Server Actions', () => {
       [`PATCH /posts/${POST_ID}`]: () => ({ data: { post: postFixture } }),
       [`DELETE /posts/${POST_ID}`]: () => ({ message: 'ok' }),
     });
-    await createPostAction({ content: 'caption' });
-    await updatePostAction(POST_ID, { content: 'edited' });
-    await deletePostAction(POST_ID);
+    await createPostAction(CONTEXT, { content: 'caption' });
+    await updatePostAction(CONTEXT, POST_ID, { content: 'edited' });
+    await deletePostAction(CONTEXT, POST_ID);
     expect(cacheMock.updateTag.mock.calls).toEqual([
       ['profile:samuel_m'],
       ['profile:samuel_m'],
@@ -86,24 +89,24 @@ describe('post Server Actions', () => {
         data: { like: { liked: false, likesCount: 4 } },
       }),
     });
-    expect(await likePostAction(POST_ID)).toEqual({
+    expect(await likePostAction(CONTEXT, POST_ID)).toEqual({
       ok: true,
       data: { liked: true, likesCount: 5 },
     });
-    expect(await unlikePostAction(POST_ID)).toEqual({
+    expect(await unlikePostAction(CONTEXT, POST_ID)).toEqual({
       ok: true,
       data: { liked: false, likesCount: 4 },
     });
     expect(postCalls()).toEqual([
-      [`/posts/${POST_ID}/like`, { method: 'POST', accessToken: ACCESS }],
-      [`/posts/${POST_ID}/like`, { method: 'DELETE', accessToken: ACCESS }],
+      [`/posts/${POST_ID}/like`, { method: 'POST', session: ON_SESSION }],
+      [`/posts/${POST_ID}/like`, { method: 'DELETE', session: ON_SESSION }],
     ]);
   });
   it('refuses to like without a session or with a bad id, without calling the backend', async () => {
-    expect(await likePostAction('nope')).toMatchObject({ ok: false, status: 422 });
-    setSession();
-    expect(await likePostAction(POST_ID)).toMatchObject({ ok: false, status: 401 });
-    expect(await unlikePostAction(POST_ID)).toMatchObject({ ok: false, status: 401 });
+    expect(await likePostAction(CONTEXT, 'nope')).toMatchObject({ ok: false, status: 422 });
+    signOut();
+    expect(await likePostAction(CONTEXT, POST_ID)).toMatchObject({ ok: false, status: 401 });
+    expect(await unlikePostAction(CONTEXT, POST_ID)).toMatchObject({ ok: false, status: 401 });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
   it.each([403, 409, 422])(
@@ -117,7 +120,7 @@ describe('post Server Actions', () => {
           });
         },
       });
-      expect(await createPostAction({ content: 'caption' })).toMatchObject({
+      expect(await createPostAction(CONTEXT, { content: 'caption' })).toMatchObject({
         ok: false,
         status,
         code: 'E_POST_IMAGE_LIMIT_REACHED',
@@ -133,24 +136,26 @@ describe('post Server Actions', () => {
       { content: 'ok', imageAssetIds: ['019a0000-0000-4000-8000-000000000003'] },
       { content: 'ok', missionaryId: IMAGE_ID },
     ])
-      expect(await createPostAction(input)).toMatchObject({ ok: false, status: 422 });
-    expect(await updatePostAction('invalid', { content: 'ok' })).toMatchObject({
+      expect(await createPostAction(CONTEXT, input)).toMatchObject({ ok: false, status: 422 });
+    expect(await updatePostAction(CONTEXT, 'invalid', { content: 'ok' })).toMatchObject({
       ok: false,
       status: 422,
     });
-    expect(await updatePostAction(POST_ID, { content: 'ok', unknown: true })).toMatchObject({
+    expect(
+      await updatePostAction(CONTEXT, POST_ID, { content: 'ok', unknown: true })
+    ).toMatchObject({
       ok: false,
       status: 422,
     });
-    expect(await deletePostAction('invalid')).toMatchObject({ ok: false, status: 422 });
+    expect(await deletePostAction(CONTEXT, 'invalid')).toMatchObject({ ok: false, status: 422 });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
   it('requires a session for all mutations', async () => {
-    setSession();
+    signOut();
     for (const result of [
-      await createPostAction({ content: 'ok' }),
-      await updatePostAction(POST_ID, { content: 'ok' }),
-      await deletePostAction(POST_ID),
+      await createPostAction(CONTEXT, { content: 'ok' }),
+      await updatePostAction(CONTEXT, POST_ID, { content: 'ok' }),
+      await deletePostAction(CONTEXT, POST_ID),
     ])
       expect(result).toMatchObject({ ok: false, status: 401 });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
@@ -165,7 +170,10 @@ describe('post Server Actions', () => {
       }),
     });
     expect(
-      await requestPostImageUploadAction({ mimeType: 'image/webp', fileSizeBytes: 10485760 })
+      await requestPostImageUploadAction(CONTEXT, {
+        mimeType: 'image/webp',
+        fileSizeBytes: 10485760,
+      })
     ).toMatchObject({ ok: true });
     expect(backendMock.backendFetch).toHaveBeenCalledWith(
       '/media-assets/uploads',
@@ -174,7 +182,10 @@ describe('post Server Actions', () => {
       })
     );
     expect(
-      await requestPostImageUploadAction({ mimeType: 'image/webp', fileSizeBytes: 10485761 })
+      await requestPostImageUploadAction(CONTEXT, {
+        mimeType: 'image/webp',
+        fileSizeBytes: 10485761,
+      })
     ).toMatchObject({ ok: false, status: 422 });
   });
 });

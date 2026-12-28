@@ -1,12 +1,8 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { fakeAccessToken } from './support/session';
+import { mockSession } from './support/session';
 
-test.beforeEach(async ({ context, baseURL }) => {
-  await context.addCookies([
-    { name: 'ma_access_token', value: fakeAccessToken('ADMIN'), url: baseURL!, httpOnly: true },
-  ]);
-});
+test.beforeEach(({ page }) => mockSession(page, 'ADMIN'));
 
 async function assertAccessible(page: import('@playwright/test').Page) {
   await page.addStyleTag({

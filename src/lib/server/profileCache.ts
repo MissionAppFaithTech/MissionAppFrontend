@@ -1,14 +1,14 @@
 import { refresh, revalidateTag, updateTag } from 'next/cache';
-import { backendFetch } from '@/lib/api/backend';
+import { backendFetch, type SessionCredentials } from '@/lib/api/backend';
 import { profileTag } from '@/lib/cache/tags';
 import type { BackendUser } from '@/types/backend';
 
 /** The logged-in user's username, to find their public profile cache entry. */
-export async function ownerUsername(accessToken: string): Promise<string | undefined> {
+export async function ownerUsername(session: SessionCredentials): Promise<string | undefined> {
   try {
     const result = await backendFetch<{ data: { user: Pick<BackendUser, 'username'> } }>(
       '/account/profile',
-      { accessToken }
+      { session }
     );
     return result.data.user.username;
   } catch (error) {
@@ -36,8 +36,8 @@ export function showSavedProfile(...usernames: Array<string | undefined>) {
  * next visitor reads it fresh. `updateTag` only works in Server Actions, hence
  * `revalidateTag` with `expire: 0`, which never serves the stale copy.
  */
-export async function expirePublicProfile(accessToken: string): Promise<void> {
-  const username = await ownerUsername(accessToken);
+export async function expirePublicProfile(session: SessionCredentials): Promise<void> {
+  const username = await ownerUsername(session);
   if (username) revalidateTag(profileTag(username), { expire: 0 });
 }
 
@@ -47,7 +47,7 @@ export async function expirePublicProfile(accessToken: string): Promise<void> {
  * reads it fresh. Unlike {@link showSavedProfile}, the current page is not
  * re-rendered: the caller's client cache already shows the change.
  */
-export async function expireOwnPublicProfile(accessToken: string): Promise<void> {
-  const username = await ownerUsername(accessToken);
+export async function expireOwnPublicProfile(session: SessionCredentials): Promise<void> {
+  const username = await ownerUsername(session);
   if (username) updateTag(profileTag(username));
 }
