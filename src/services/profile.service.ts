@@ -244,9 +244,10 @@ export type ChangeAccountEmailPayload = {
  * Updates the login email after verifying the current password (`PATCH /account/email`).
  * Sela `{ email, currentPassword }` em JWE (`RSA-OAEP-256` + `A256GCM`) no browser
  * para que o BFF Next.js nunca leia credenciais/e-mail em claro (backend ADR-0046).
+ * The backend ends every session afterwards; the caller must send the user to login.
  */
-export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<BackendUser> {
-  const { user } = await callAction(() =>
+export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<void> {
+  await callAction(() =>
     callSealedAction({
       purpose: 'account.email.update',
       confidential: {
@@ -256,7 +257,6 @@ export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Pr
       action: changeEmailAction,
     })
   );
-  return user;
 }
 
 export type ChangeAccountPasswordPayload = {

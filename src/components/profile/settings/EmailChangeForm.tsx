@@ -14,6 +14,7 @@ import { useRetryWait } from '@/hooks/useRetryWait';
 import { emailChangeSchema, firstErrors } from '@/schemas/accountSettings.schema';
 import { changeAccountEmail } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { clearUserStores } from '@/stores/sessionStore';
 import { errorsFromApi, focusFirstError, type FieldErrors } from './formErrors';
 import { SETTINGS_ACTIONS_SX } from './settingsStyles';
 
@@ -27,15 +28,14 @@ const FIELD_IDS = [
 type EmailChangeFormProps = {
   /** The saved login e-mail; `undefined` when the profile could not be loaded. */
   currentEmail: string | undefined;
-  /** Called with the saved e-mail, so other sections use the new one. */
-  onChanged?: (email: string) => void;
 };
 
 /**
  * RF 15.2.1: changes the login e-mail, confirmed with the current password.
- * The backend warns the previous address (RF 15.4).
+ * The backend warns the previous address (RF 15.4) and ends every session, so
+ * the user signs in again with the new address.
  */
-export default function EmailChangeForm({ currentEmail, onChanged }: EmailChangeFormProps) {
+export default function EmailChangeForm({ currentEmail }: EmailChangeFormProps) {
   const router = useRouter();
   const notify = useFeedbackStore((s) => s.notify);
   const [email, setEmail] = useState('');
@@ -68,15 +68,14 @@ export default function EmailChangeForm({ currentEmail, onChanged }: EmailChange
     setErrors({});
     setSaving(true);
     try {
-      const user = await changeAccountEmail(parsed.data);
-      const saved = user?.email || parsed.data.email;
+      await changeAccountEmail(parsed.data);
       reset();
-      onChanged?.(saved);
+      clearUserStores();
       notify(
-        `E-mail de login alterado para ${saved}. Enviamos um aviso de segurança para o endereço anterior.`,
+        `E-mail de login alterado para ${parsed.data.email}. Enviamos um aviso de segurança para o endereço anterior. Entre novamente com o novo e-mail.`,
         'success'
       );
-      router.refresh();
+      router.replace('/login');
     } catch (error) {
       const found = errorsFromApi<Field>(
         error,

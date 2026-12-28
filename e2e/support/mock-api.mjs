@@ -164,7 +164,7 @@ function defaultDonationSettings() {
 }
 function donationSettingsOf(sub) {
   if (!donationSettingsByUser.has(sub)) {
-    donationSettingsByUser.set(sub, structuredClone(defaultDonationSettings()));
+    donationSettingsByUser.set(sub, { ...structuredClone(defaultDonationSettings()), revision: 0 });
   }
   return donationSettingsByUser.get(sub);
 }
@@ -696,6 +696,12 @@ const routes = {
       });
     }
     const current = donationSettingsOf(sub);
+    if (body.revision !== current.revision) {
+      return send(response, 409, {
+        message: 'Os dados de doação mudaram desde que você abriu esta tela.',
+        code: 'E_DONATION_SETTINGS_STALE',
+      });
+    }
     const touchesMethods = body.pix !== undefined || body.bankTransfer !== undefined;
     if (touchesMethods && body.currentPassword !== LOGIN.password) {
       return send(response, 400, {
@@ -710,6 +716,7 @@ const routes = {
         ],
       });
     }
+    current.revision += 1;
     if (body.donationMessage !== undefined) {
       current.donationMessage = body.donationMessage;
     }

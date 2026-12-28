@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -186,9 +186,7 @@ export default function AccountSettingsView({ role }: AccountSettingsViewProps) 
   const sensitivePii = useOwnerSensitivePii(
     Boolean(owner.username && !owner.contact?.accountEmail)
   );
-  const serverEmail = owner.contact?.accountEmail || sensitivePii.data?.email || undefined;
-  const [savedEmail, setSavedEmail] = useState<{ from?: string; email?: string }>({});
-  const currentEmail = savedEmail.from === serverEmail ? savedEmail.email : serverEmail;
+  const currentEmail = owner.contact?.accountEmail || sensitivePii.data?.email || undefined;
 
   const handleSaveEcclesiastical = async (id: string): Promise<string> => {
     if (role === 'supporter') {
@@ -263,10 +261,7 @@ export default function AccountSettingsView({ role }: AccountSettingsViewProps) 
           <Divider />
           <CardContent sx={SECTION_CONTENT_SX}>
             <Stack spacing={4}>
-              <EmailChangeForm
-                currentEmail={currentEmail}
-                onChanged={(email) => setSavedEmail({ from: serverEmail, email })}
-              />
+              <EmailChangeForm currentEmail={currentEmail} />
               <Divider />
               <PasswordChangeForm currentEmail={currentEmail} />
             </Stack>

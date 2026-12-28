@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import Alert from '@mui/material/Alert';
 import Card from '@mui/material/Card';
@@ -19,7 +20,9 @@ import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
  * privados do titular (ADR-0046).
  */
 export default function FinancialSettingsSealedLoader() {
-  const { financial, loading, error, reload } = useDonationSettingsSensitive(true);
+  const { settings, loading, error, reload } = useDonationSettingsSensitive(true);
+  /** Set when another tab or device saved first: the form reloads for review. */
+  const [staleNotice, setStaleNotice] = useState<string | null>(null);
 
   if (loading) {
     return (
@@ -49,7 +52,7 @@ export default function FinancialSettingsSealedLoader() {
     );
   }
 
-  if (error || !financial) {
+  if (error || !settings) {
     return (
       <Card
         component="section"
@@ -100,5 +103,15 @@ export default function FinancialSettingsSealedLoader() {
     );
   }
 
-  return <FinancialSettingsForm initialData={financial} />;
+  return (
+    <FinancialSettingsForm
+      initialData={settings.financial}
+      revision={settings.revision}
+      notice={staleNotice}
+      onStale={(message) => {
+        setStaleNotice(message);
+        reload();
+      }}
+    />
+  );
 }

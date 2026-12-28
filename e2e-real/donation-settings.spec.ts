@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { createMissionary, login } from './support/accounts';
+import { E2E_DATABASE, psqlQuery } from './support/stack.mjs';
 
 /**
  * End-to-end donations flow against the real AdonisJS backend + Postgres
@@ -116,5 +117,78 @@ test.describe('Configurações Financeiras e Doação Pública (backend real)', 
     } finally {
       await guestContext.close();
     }
+  });
+
+  test('two open tabs: the second one saves nothing, reloads for review and then saves', async ({
+    page,
+    request,
+  }) => {
+    const account = await createMissionary(request);
+    await login(page, account.email, account.password);
+    const second = await page.context().newPage();
+    const pixKey = (tab: Page) => tab.getByRole('textbox', { name: 'Chave Pix' });
+    const savePix = async (tab: Page, key: string) => {
+      await pixKey(tab).fill(key);
+      await tab.getByRole('button', { name: /salvar configurações/i }).click();
+      const dialog = tab.getByRole('dialog', { name: /confirmar alteração financeira/i });
+      await dialog.getByLabel(/^Senha atual/).fill(account.password);
+      await dialog.getByRole('button', { name: /confirmar e salvar/i }).click();
+      await expect(dialog).toBeHidden();
+    };
+    for (const tab of [page, second]) {
+      await tab.goto('/profile/financial-settings');
+      await tab.getByRole('switch', { name: 'Doação via Pix Simples Desativado' }).click();
+    }
+
+    await savePix(page, 'primeira@missao.org');
+    await expect(page.getByText(/salvas com sucesso/i).filter({ visible: true })).toBeVisible();
+    await savePix(second, 'segunda@missao.org');
+
+    const notice = second.getByRole('alert').filter({ hasText: 'mudaram desde que você abriu' });
+    await expect(notice).toBeFocused();
+    await expect(pixKey(second)).toHaveValue('primeira@missao.org');
+    const count = (table: string, where: string) =>
+      Number(
+        psqlQuery(
+          `SELECT count(*) FROM ${table} WHERE ${where} = (SELECT id FROM users WHERE username = '${account.username}')`,
+          E2E_DATABASE
+        )
+      );
+    expect(
+      count('user_action_audits', "action_type = 'DONATION_SETTINGS_UPDATED' AND target_id")
+    ).toBe(1);
+    expect(
+      count('security_notifications', "event_type = 'DONATION_SETTINGS_UPDATED' AND user_id")
+    ).toBe(1);
+
+    await savePix(second, 'segunda@missao.org');
+    await expect(second.getByText(/salvas com sucesso/i).filter({ visible: true })).toBeVisible();
+    await page.reload();
+    await expect(pixKey(page)).toHaveValue('segunda@missao.org');
+  });
+
+  test('a wrong password empties its field and saves nothing; the right one then saves', async ({
+    page,
+    request,
+  }) => {
+    const account = await createMissionary(request);
+    await login(page, account.email, account.password);
+    await page.goto('/profile/financial-settings');
+    await page.getByRole('switch', { name: 'Doação via Pix Simples Desativado' }).click();
+    await page.getByRole('textbox', { name: 'Chave Pix' }).fill('ofertas@missao.org');
+    await page.getByRole('button', { name: /salvar configurações/i }).click();
+    const dialog = page.getByRole('dialog', { name: /confirmar alteração financeira/i });
+    const password = dialog.getByLabel(/^Senha atual/);
+
+    await password.fill('Errada@123');
+    await dialog.getByRole('button', { name: /confirmar e salvar/i }).click();
+    await expect(password).toHaveAttribute('aria-invalid', 'true');
+    await expect(password).toHaveValue('');
+    await expect(password).toBeFocused();
+
+    await password.fill(account.password);
+    await dialog.getByRole('button', { name: /confirmar e salvar/i }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/status: ativo/i).filter({ visible: true })).toBeVisible();
   });
 });

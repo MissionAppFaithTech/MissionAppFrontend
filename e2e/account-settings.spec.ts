@@ -50,7 +50,9 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
     await page.getByLabel('Senha Atual (para confirmar)').fill('Senha@123');
     await page.getByRole('button', { name: 'Atualizar E-mail' }).click();
 
-    await expect(page.getByText('samuel.novo@privado.test').first()).toBeVisible();
+    // The API ends every session, so the page leads to the login.
+    await expect(page.getByText(/E-mail de login alterado para samuel\.novo@/)).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test('displays API validation errors when changing email with wrong password or taken email', async ({

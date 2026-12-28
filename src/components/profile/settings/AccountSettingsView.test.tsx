@@ -6,19 +6,13 @@ import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import AccountSettingsView from './AccountSettingsView';
 import { OwnerProfileProvider } from '@/components/profile/OwnerProfileProvider';
 import { ApiError } from '@/lib/api/client';
-import { requestPasswordReset } from '@/services/auth.service';
 import {
   createFaithCommunity,
   createMissionaryAgency,
   getFaithCommunity,
   updateFaithCommunity,
 } from '@/services/catalog.service';
-import {
-  changeAccountEmail,
-  emptyProfile,
-  updateAbout,
-  updateHeader,
-} from '@/services/profile.service';
+import { emptyProfile, updateAbout, updateHeader } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { createAppTheme } from '@/theme/theme';
 import { resolvedStyle } from '@/test/resolvedStyle';
@@ -323,33 +317,6 @@ describe('AccountSettingsView Component', () => {
     await user.click(screen.getByRole('button', { name: /salvar dados eclesiásticos/i }));
 
     await waitFor(() => expect(updateHeader).toHaveBeenCalledWith({ faithCommunityId: null }));
-  });
-
-  it('uses the new e-mail for the reset link right after changing it', async () => {
-    vi.mocked(changeAccountEmail).mockResolvedValueOnce({ email: 'novo@missao.org' } as never);
-    const user = userEvent.setup();
-    renderWithQuery(
-      <OwnerProfileProvider
-        profile={{
-          ...emptyProfile,
-          contact: { publicEmail: '', publicPhone: '', accountEmail: 'a@missao.org' },
-        }}
-      >
-        <AccountSettingsView role="missionary" />
-      </OwnerProfileProvider>
-    );
-
-    await user.type(screen.getByLabelText(/novo e-mail/i), 'novo@missao.org');
-    await user.type(screen.getByLabelText(/senha atual \(para confirmar\)/i), 'Senha@123');
-    await user.click(screen.getByRole('button', { name: /atualizar e-mail/i }));
-
-    await waitFor(() => expect(screen.getAllByText('novo@missao.org')).toHaveLength(2));
-    await user.click(
-      screen.getByRole('button', { name: /enviar link de redefinição para meu e-mail/i })
-    );
-    await waitFor(() =>
-      expect(requestPasswordReset).toHaveBeenCalledWith({ login: 'novo@missao.org' })
-    );
   });
 
   it('links another faith community through the about endpoint', async () => {

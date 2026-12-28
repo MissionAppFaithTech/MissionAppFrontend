@@ -15,7 +15,7 @@ type ConfidentialDonationFields = {
 };
 
 type State =
-  | { nonce: number; status: 'ready'; financial: FinancialConfigData }
+  | { nonce: number; status: 'ready'; financial: FinancialConfigData; revision: number }
   | { nonce: number; status: 'error'; message: string };
 
 /**
@@ -47,6 +47,7 @@ export function useDonationSettingsSensitive(enabled = true) {
 
         const merged: BackendDonationSettings = {
           missionaryId: meta.missionaryId,
+          revision: meta.revision,
           donationMessage: meta.donationMessage,
           pix: {
             ...meta.pix,
@@ -65,6 +66,7 @@ export function useDonationSettingsSensitive(enabled = true) {
           nonce: reloadNonce,
           status: 'ready',
           financial: mapDonationSettings(merged),
+          revision: merged.revision,
         });
       })
       .catch((error: unknown) => {
@@ -82,7 +84,7 @@ export function useDonationSettingsSensitive(enabled = true) {
   const current = state?.nonce === reloadNonce ? state : null;
 
   return {
-    financial: current?.status === 'ready' ? current.financial : null,
+    settings: current?.status === 'ready' ? current : null,
     loading: enabled && current === null,
     error: current?.status === 'error' ? current.message : null,
     reload: () => setReloadNonce((n) => n + 1),

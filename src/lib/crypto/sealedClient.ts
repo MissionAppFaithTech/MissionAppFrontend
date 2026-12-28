@@ -6,12 +6,16 @@ import {
   unsealPiiEnvelope,
 } from '@/lib/crypto/piiEnvelope';
 
-const ROTATION_ERROR_CODE = 'E_INVALID_ENCRYPTED_ENVELOPE';
+const REFUSED_ENVELOPE = 'E_INVALID_ENCRYPTED_ENVELOPE';
+const SUBMIT_AGAIN = 'Por segurança, este envio expirou. Confira os dados e envie de novo.';
 
 /**
  * Executa uma Server Action BFF enviando `confidential` exclusivamente dentro
- * de `encryptedEnvelope` (JWE `RSA-OAEP-256` + `A256GCM`), com retry único
- * automático caso a chave pública do backend tenha rotacionado no cache local.
+ * de `encryptedEnvelope` (JWE `RSA-OAEP-256` + `A256GCM`).
+ *
+ * Um envelope recusado (chave trocada, vencido ou já usado) nunca é reenviado
+ * sozinho: a chave é descartada, e a pessoa confere os dados e envia de novo
+ * (backend ADR-0048).
  */
 export async function callSealedAction<TPublic extends Record<string, unknown>, TResult>(params: {
   purpose: string;
@@ -20,19 +24,12 @@ export async function callSealedAction<TPublic extends Record<string, unknown>, 
   action: (payload: TPublic & { encryptedEnvelope: string }) => Promise<ActionResult<TResult>>;
 }): Promise<ActionResult<TResult>> {
   const { purpose, confidential, publicFields, action } = params;
-  const base = (publicFields ?? {}) as TPublic;
+  const encryptedEnvelope = await sealConfidentialFields(purpose, confidential);
+  const result = await action({ ...((publicFields ?? {}) as TPublic), encryptedEnvelope });
+  if (result.ok || result.code !== REFUSED_ENVELOPE) return result;
 
-  const attempt = async (): Promise<ActionResult<TResult>> => {
-    const encryptedEnvelope = await sealConfidentialFields(purpose, confidential);
-    return action({ ...base, encryptedEnvelope });
-  };
-
-  const first = await attempt();
-  if (!first.ok && first.code === ROTATION_ERROR_CODE) {
-    clearEnvelopeKeyCache();
-    return attempt();
-  }
-  return first;
+  clearEnvelopeKeyCache();
+  return { ...result, message: SUBMIT_AGAIN };
 }
 
 export type SealedReadEnvelope<TOuter extends Record<string, unknown>, TConfidential> = {

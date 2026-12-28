@@ -262,26 +262,20 @@ describe('changeEmailAction', () => {
     encryptedEnvelope: SEALED_ENVELOPE,
   };
 
-  it('forwards the opaque envelope, expires the public profile and refreshes the page', async () => {
-    mockBackend({
-      'PATCH /account/email': () => ({
-        data: {
-          user: { id: 'usr-1', fullName: 'Ana', username: 'ana', email: null },
-        },
-      }),
-    });
+  it('forwards the opaque envelope and drops the session the API has just ended', async () => {
+    mockBackend({ 'PATCH /account/email': () => ({ data: { user: { id: 'usr-1' } } }) });
 
     await expect(changeEmailAction(input)).resolves.toEqual({
       ok: true,
-      data: { user: { id: 'usr-1', fullName: 'Ana', username: 'ana', email: null } },
+      data: { reauthenticationRequired: true },
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/account/email', {
       method: 'PATCH',
       body: input,
       accessToken: ACCESS,
     });
-    expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:ana');
-    expect(cacheMock.refresh).toHaveBeenCalledTimes(1);
+    expect(cookieValue(AUTH_COOKIE.accessToken)).toBeFalsy();
+    expect(cookieValue(AUTH_COOKIE.refreshToken)).toBeFalsy();
   });
 
   it('rejects plaintext email/currentPassword or malformed envelope on the server', async () => {
