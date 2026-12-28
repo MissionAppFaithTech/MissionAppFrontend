@@ -8,7 +8,13 @@ import type { BackendRole } from '@/types/backend';
 
 /** A logged-in session snapshot for tests. */
 export function authenticatedSession(role: BackendRole | null, userId = 'user-1'): SessionSnapshot {
-  return { status: 'authenticated', userId, role };
+  return {
+    status: 'authenticated',
+    userId,
+    role,
+    contextId: `context-of-${userId}`,
+    accessExpiresAt: Math.floor(Date.now() / 1000) + 5400,
+  };
 }
 
 /**

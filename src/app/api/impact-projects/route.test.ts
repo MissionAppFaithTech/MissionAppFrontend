@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from './route';
 import { DELETE, GET as GET_ONE, PATCH } from './[id]/route';
 import {
+  ON_SESSION,
   backendMock,
-  ACCESS,
   cacheMock,
   mockBackend,
+  pageRequest,
   resetActionHarness,
 } from '@/test/actionHarness';
-import { clearRefreshCache } from '@/lib/api/bff';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
@@ -19,14 +19,13 @@ const ID = '018f0000-0000-7000-8000-000000000001';
 const ASSET = '018f0000-0000-7000-8000-000000000002';
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (url: string, method: string, body?: unknown) =>
-  new Request(`http://localhost:3000${url}`, {
+  pageRequest(url, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
 beforeEach(() => {
   resetActionHarness();
-  clearRefreshCache();
 });
 
 describe('GET /api/impact-projects', () => {
@@ -39,9 +38,9 @@ describe('GET /api/impact-projects', () => {
     const res = await GET(req('/api/impact-projects?missionaryId=m1&limit=1&evil=1', 'GET'));
 
     expect(vi.mocked(backendFetch).mock.calls[0][0]).toBe(
-      '/impact-projects?missionaryId=m1&limit=1'
+      '/viewer/impact-projects?missionaryId=m1&limit=1'
     );
-    expect(vi.mocked(backendFetch).mock.calls[0][1]).toMatchObject({ accessToken: ACCESS });
+    expect(vi.mocked(backendFetch).mock.calls[0][1]).toMatchObject({ session: ON_SESSION });
     expect(await res.json()).toEqual({
       data: [{ id: ID }],
       meta: { nextCursor: null, hasMore: false },
@@ -58,7 +57,7 @@ describe('GET /api/impact-projects without filters', () => {
 
     await GET(req('/api/impact-projects?search=', 'GET'));
 
-    expect(vi.mocked(backendFetch).mock.calls[0][0]).toBe('/impact-projects');
+    expect(vi.mocked(backendFetch).mock.calls[0][0]).toBe('/viewer/impact-projects');
   });
 });
 
@@ -113,7 +112,7 @@ describe('/api/impact-projects/[id]', () => {
     expect(res.status).toBe(200);
     expect(vi.mocked(backendFetch).mock.calls[0]).toEqual([
       `/impact-projects/${ID}`,
-      { method: 'PATCH', body: { videoUrl: null }, accessToken: ACCESS },
+      { method: 'PATCH', body: { videoUrl: null }, session: ON_SESSION },
     ]);
   });
 
@@ -136,8 +135,8 @@ describe('/api/impact-projects/[id]', () => {
       data: { impactProject: { id: ID, title: 'Poço' } },
     });
     expect(vi.mocked(backendFetch).mock.calls[0]).toEqual([
-      `/impact-projects/${ID}`,
-      { accessToken: ACCESS },
+      `/viewer/impact-projects/${ID}`,
+      { session: ON_SESSION },
     ]);
   });
 

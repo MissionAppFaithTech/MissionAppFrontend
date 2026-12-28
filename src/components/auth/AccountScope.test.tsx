@@ -70,7 +70,7 @@ describe('AccountScope', () => {
 
   it('starts from scratch when a session without a user id logs out', async () => {
     const user = userEvent.setup();
-    const { rerender } = await renderTree({ status: 'authenticated', userId: null, role: null });
+    const { rerender } = await renderTree({ ...authenticatedSession(null), userId: null });
     await user.type(screen.getByLabelText('Rascunho'), 'texto');
 
     await switchTo(rerender, ANONYMOUS_SESSION);

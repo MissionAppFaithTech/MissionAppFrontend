@@ -24,13 +24,14 @@ export async function GET(request: Request) {
   const suffix = query.size > 0 ? `?${query}` : '';
 
   return withSession(
+    request,
     'api/impact-projects GET',
     'Não foi possível carregar os projetos de impacto',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{
         data: { impactProjects: BackendImpactProject[] };
         meta: BackendCursorMeta;
-      }>(`/impact-projects${suffix}`, { accessToken });
+      }>(`/viewer/impact-projects${suffix}`, { session });
       return NextResponse.json({ data: result.data.impactProjects, meta: result.meta });
     }
   );
@@ -45,14 +46,15 @@ export async function POST(request: Request) {
   if (!body.ok) return body.response;
 
   return withSession(
+    request,
     'api/impact-projects POST',
     'Não foi possível criar o projeto de impacto',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: { impactProject: BackendImpactProject } }>(
         '/impact-projects',
-        { method: 'POST', body: body.data, accessToken }
+        { method: 'POST', body: body.data, session }
       );
-      await expirePublicProfile(accessToken);
+      await expirePublicProfile(session);
       return NextResponse.json({ data: result.data }, { status: 201 });
     }
   );

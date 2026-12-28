@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, use, useContext, type ReactNode } from 'react';
+import { createContext, use, useContext, useLayoutEffect, type ReactNode } from 'react';
 import { ANONYMOUS_SESSION, type SessionSnapshot } from '@/lib/auth/session';
+import { bindPageSession } from '@/lib/session/pageSession';
 
 const SessionContext = createContext<Promise<SessionSnapshot> | null>(null);
 
@@ -17,6 +18,8 @@ export function SessionProvider({
   session: Promise<SessionSnapshot>;
   children: ReactNode;
 }) {
+  // Before any effect of the page, whose first request already needs the context.
+  useLayoutEffect(() => bindPageSession(session), [session]);
   return <SessionContext value={session}>{children}</SessionContext>;
 }
 

@@ -84,5 +84,9 @@ export function useSetPostLike(username: string, viewer: string) {
         }))
       );
     },
+    onSettled: () => {
+      // `onMutate` cancelled the member's first read: without it there is nothing to update.
+      if (!queryClient.getQueryData(key)) return queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 }

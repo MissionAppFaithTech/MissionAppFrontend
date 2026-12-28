@@ -34,8 +34,8 @@ describe('follow.service', () => {
     });
     expect(await setFollowing(USER_ID, true)).toEqual(STATE);
     expect(await setFollowing(USER_ID, false)).toEqual({ following: false, followersCount: 1 });
-    expect(followUserAction).toHaveBeenCalledWith(USER_ID);
-    expect(unfollowUserAction).toHaveBeenCalledWith(USER_ID);
+    expect(followUserAction).toHaveBeenCalledWith(null, USER_ID);
+    expect(unfollowUserAction).toHaveBeenCalledWith(null, USER_ID);
   });
 
   it('refuses an id that is not a uuid', () => {

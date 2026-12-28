@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { backendError, mockBackend, resetActionHarness, setSession } from '@/test/actionHarness';
+import {
+  backendError,
+  mockBackend,
+  resetActionHarness,
+  signInLapsed,
+  signOut,
+} from '@/test/actionHarness';
 import { loadMyDonationSettings } from './donation';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
@@ -11,13 +17,14 @@ beforeEach(() => {
 });
 
 describe('loadMyDonationSettings', () => {
-  it('returns anonymous when no access token cookie is present', async () => {
-    setSession(undefined);
+  it('is anonymous without a session, or when the access has just ended', async () => {
+    signOut();
+    await expect(loadMyDonationSettings()).resolves.toEqual({ kind: 'anonymous' });
+    signInLapsed();
     await expect(loadMyDonationSettings()).resolves.toEqual({ kind: 'anonymous' });
   });
 
   it('loads and maps donation settings when authenticated', async () => {
-    setSession('jwt-token');
     mockBackend({
       'GET /missionaries/donation-settings': () => ({
         data: {
@@ -52,8 +59,6 @@ describe('loadMyDonationSettings', () => {
   });
 
   it('maps 401, 403, other BackendApiError, and unexpected errors', async () => {
-    setSession('jwt-token');
-
     mockBackend({
       'GET /missionaries/donation-settings': () => {
         throw backendError(401, { message: 'Expired' });

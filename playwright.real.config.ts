@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 import { BACKEND_PORT, FRONTEND_PORT, backendEnvFile } from './e2e-real/support/stack.mjs';
 
 /**
@@ -11,6 +12,11 @@ import { BACKEND_PORT, FRONTEND_PORT, backendEnvFile } from './e2e-real/support/
 const chromeChannel = process.env.PW_BUNDLED_CHROMIUM ? {} : { channel: 'chrome' };
 const apiUrl = `http://127.0.0.1:${BACKEND_PORT}`;
 const webUrl = `http://localhost:${FRONTEND_PORT}`;
+
+// A key of this run only. In the environment, so that the tests' own processes get it too.
+process.env.E2E_COOKIE_KEY ??= randomBytes(32).toString('base64url');
+process.env.SESSION_COOKIE_KEYS_JSON = JSON.stringify({ e2e: process.env.E2E_COOKIE_KEY });
+process.env.SESSION_COOKIE_ACTIVE_KID = 'e2e';
 
 export default defineConfig({
   testDir: './e2e-real',
@@ -47,6 +53,8 @@ export default defineConfig({
         API_URL: apiUrl,
         // Same secret on both sides (ADR-0032), read from the backend `.env`.
         BFF_SHARED_SECRET: backendEnvFile().BFF_SHARED_SECRET ?? '',
+        SESSION_COOKIE_KEYS_JSON: process.env.SESSION_COOKIE_KEYS_JSON,
+        SESSION_COOKIE_ACTIVE_KID: process.env.SESSION_COOKIE_ACTIVE_KID,
       },
     },
   ],

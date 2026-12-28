@@ -198,11 +198,9 @@ const port = Number(process.env.E2E_MOCK_API_PORT || 3335);
 const REVOKED_USER = 'e2e-revoked';
 /**
  * The only account `POST /auth/login` accepts. `samuel+<tag>@privado.test` logs in
- * as a user of its own (`e2e-login-<tag>`), so a spec can count its sessions alone.
+ * as a user of its own (`e2e-login-<tag>`), so a spec has an account of its own.
  */
 const LOGIN = { email: /^samuel(?:\+([\w-]+))?@privado\.test$/, password: 'Senha@123' };
-const isLoginUser = (sub) => sub.startsWith('e2e-login');
-
 /** The "worker" cannot process the photos these users upload (`FAILED`). */
 const failsPhotoProcessing = (sub) => sub.startsWith('e2e-photo-fail');
 
@@ -394,6 +392,10 @@ function serveFile(response, id) {
 }
 
 function send(response, status, body) {
+  if (status === 204) {
+    response.writeHead(204);
+    return response.end();
+  }
   response.writeHead(status, { 'Content-Type': 'application/json' });
   response.end(body === undefined ? '' : JSON.stringify(body));
 }
@@ -420,7 +422,7 @@ async function signUp(request, response) {
   }
   if (body.email === TAKEN_EMAIL) return emailTaken(response);
   const sub = `e2e-signup-${body.username}`;
-  return send(response, 200, {
+  return send(response, 201, {
     data: {
       user: redactUserForWeb({
         ...profileOf(sub).user,
@@ -428,17 +430,32 @@ async function signUp(request, response) {
         email: body.email,
         username: body.username,
       }),
-      accessToken: accessTokenFor(sub),
-      refreshToken: `refresh-${sub}`,
+      ...newSession(sub),
     },
   });
 }
 
 const base64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-function accessTokenFor(sub, fid) {
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  return `${base64url({ alg: 'HS256' })}.${base64url({ sub, fid, role: 'MISSIONARY', exp })}.e2e`;
+/** A session as the API answers it (backend ADR-0049), with a readable access token. */
+function newSession(sub, role = 'MISSIONARY') {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    accessToken: `${base64url({ alg: 'HS256' })}.${base64url({ sub, role })}.e2e`,
+    refreshToken: randomBytes(32).toString('base64url'),
+    session: {
+      writerEpoch: 'e2e-1',
+      sub: randomUUID(),
+      fid: randomUUID(),
+      contextId: randomUUID(),
+      role,
+      generation: 0,
+      loginAt: now,
+      accessExpiresAt: now + 5_400,
+      idleExpiresAt: now + 604_800,
+      absoluteExpiresAt: now + 7_776_000,
+    },
+  };
 }
 
 function claimsOf(request) {
@@ -457,97 +474,6 @@ function userOf(request) {
   return sub && sub !== REVOKED_USER ? sub : null;
 }
 
-/**
- * Active sessions per user, one per device (backend ADR-0038). Users that never
- * logged in here (`mockMissionarySession`) start with this browser and a phone.
- */
-const sessions = new Map();
-const DEFAULT_CURRENT_SESSION = '019a0000-0000-7000-8000-000000000001';
-const HOUR = 60 * 60 * 1000;
-const iso = (ms) => new Date(ms).toISOString();
-
-function sessionsOf(sub) {
-  if (!sessions.has(sub)) {
-    const now = Date.now();
-    sessions.set(
-      sub,
-      isLoginUser(sub)
-        ? []
-        : [
-            {
-              id: DEFAULT_CURRENT_SESSION,
-              deviceType: 'web',
-              deviceKind: 'desktop',
-              deviceName: 'Chrome no Windows',
-              ipAddress: null,
-              lastUsedAt: iso(now),
-              createdAt: iso(now),
-              startedAt: iso(now - 72 * HOUR),
-              deviceId: null,
-            },
-            {
-              id: '019a0000-0000-7000-8000-000000000002',
-              deviceType: 'web',
-              deviceKind: 'mobile',
-              deviceName: 'Mobile Safari no iOS',
-              ipAddress: null,
-              lastUsedAt: iso(now - HOUR),
-              createdAt: iso(now - HOUR),
-              startedAt: iso(now - 240 * HOUR),
-              deviceId: null,
-            },
-          ]
-    );
-  }
-  return sessions.get(sub);
-}
-
-/** Login replaces the session of the same `x-device-id`, like the backend. */
-function startSession(sub, headers) {
-  const deviceId = headers['x-device-id'] ?? null;
-  const now = iso(Date.now());
-  const others = sessionsOf(sub).filter((session) => !deviceId || session.deviceId !== deviceId);
-  const session = {
-    id: crypto.randomUUID(),
-    deviceType: 'web',
-    deviceKind: headers['x-device-kind'] ?? 'unknown',
-    deviceName: headers['x-device-name'] ?? null,
-    ipAddress: null,
-    lastUsedAt: now,
-    createdAt: now,
-    startedAt: now,
-    deviceId,
-  };
-  sessions.set(sub, [session, ...others]);
-  return session;
-}
-
-function listSessions(request, response) {
-  const sub = userOf(request);
-  if (!sub) return unauthorized(response);
-  const fid = claimsOf(request)?.fid ?? DEFAULT_CURRENT_SESSION;
-  return send(response, 200, {
-    data: sessionsOf(sub).map(({ deviceId: _deviceId, ...session }) => ({
-      ...session,
-      current: session.id === fid,
-    })),
-  });
-}
-
-function endSession(request, response, sessionId) {
-  const sub = userOf(request);
-  if (!sub) return unauthorized(response);
-  const list = sessionsOf(sub);
-  if (!list.some((session) => session.id === sessionId)) {
-    return send(response, 404, { message: 'Sessão não encontrada', code: 'E_SESSION_NOT_FOUND' });
-  }
-  sessions.set(
-    sub,
-    list.filter((session) => session.id !== sessionId)
-  );
-  return send(response, 200, { message: 'Sessão encerrada' });
-}
-
 async function readBody(request) {
   let raw = '';
   for await (const chunk of request) raw += chunk;
@@ -555,7 +481,7 @@ async function readBody(request) {
 }
 
 const unauthorized = (response) =>
-  send(response, 401, { message: 'Unauthorized access', code: 'E_UNAUTHORIZED_ACCESS' });
+  send(response, 401, { message: 'Session ended', code: 'E_SESSION_ENDED' });
 
 /** Routes that need a session receive the user's profile copy. */
 const authenticated = (handler) => async (request, response) => {
@@ -584,12 +510,10 @@ const routes = {
       });
     }
     const sub = match[1] ? `e2e-login-${match[1]}` : 'e2e-login';
-    const session = startSession(sub, request.headers);
     return send(response, 200, {
       data: {
         user: redactUserForWeb({ ...profileOf(sub).user, id: sub }),
-        accessToken: accessTokenFor(sub, session.id),
-        refreshToken: `refresh-${sub}`,
+        ...newSession(sub),
       },
     });
   },
@@ -642,11 +566,9 @@ const routes = {
   'GET /api/v1/missionary-agencies': searchCatalog('missionaryAgencies'),
   'POST /api/v1/faith-communities': createCatalogItem('faithCommunities', 'faithCommunity'),
   'POST /api/v1/missionary-agencies': createCatalogItem('missionaryAgencies', 'missionaryAgency'),
-  'GET /api/v1/auth/sessions': listSessions,
   'DELETE /api/v1/auth/sessions': (request, response) => {
     const sub = userOf(request);
     if (!sub) return unauthorized(response);
-    sessions.set(sub, []);
     return send(response, 204);
   },
   'GET /api/v1/security/envelope-key': (_request, response) =>
@@ -1372,14 +1294,19 @@ function userFollow(request, response, id) {
   });
 }
 
-const SESSION = /^\/api\/v1\/auth\/sessions\/([^/]+)$/;
 const STORAGE = /^\/storage\/([^/]+)$/;
 const MEDIA_ASSET = /^\/api\/v1\/media-assets\/([^/]+)$/;
 const MEDIA_COMPLETION = /^\/api\/v1\/media-assets\/([^/]+)\/completion$/;
 const FAITH_COMMUNITY = /^\/api\/v1\/faith-communities\/([^/]+)$/;
 
 const server = createServer((request, response) => {
-  const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+  // Signed-in reads have their own routes (`/viewer/posts`), which refuse visitors.
+  const requested = new URL(request.url ?? '/', 'http://localhost').pathname;
+  const viewer = requested.startsWith('/api/v1/viewer/');
+  if (viewer && !userOf(request)) return unauthorized(response);
+  if (!viewer && /^\/api\/v1\/(posts|impact-projects)/.test(requested) && request.method === 'GET')
+    delete request.headers.authorization;
+  const path = requested.replace('/viewer/', '/');
   if (path.startsWith('/__test/posts/'))
     return postTestControl(
       request,
@@ -1484,9 +1411,6 @@ const server = createServer((request, response) => {
     }
     return send(response, 200, { data: { mediaAsset: assetJson(asset) } });
   }
-
-  const sessionMatch = request.method === 'DELETE' && SESSION.exec(path);
-  if (sessionMatch) return endSession(request, response, decodeURIComponent(sessionMatch[1]));
 
   const faithCommunityMatch = FAITH_COMMUNITY.exec(path);
   if (faithCommunityMatch) {

@@ -1,0 +1,194 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import CircularProgress from '@mui/material/CircularProgress';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import PillButton from '@/components/common/PillButton';
+import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import { useRetryWait } from '@/hooks/useRetryWait';
+import { ApiError } from '@/lib/api/apiError';
+import { SESSION_TEXT, announceSessionEnd, clearLocalSession } from '@/lib/session/pageSession';
+import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
+import { clearUserStores } from '@/stores/sessionStore';
+import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
+
+/** The only thing to press on these screens: a full touch target at every width. */
+const BUTTON_SX = { ...FORM_ACTION_BUTTON_SX, minHeight: 44 };
+
+/** Neutral screen: says nothing about whose session it is. */
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <Stack
+      spacing={2.5}
+      sx={{
+        minHeight: '60vh',
+        maxWidth: 480,
+        mx: 'auto',
+        px: 2,
+        py: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+      }}
+    >
+      {children}
+    </Stack>
+  );
+}
+
+/** What the person has to be told when renewing did not simply work. */
+type Problem =
+  { kind: 'unavailable'; retryAfterSeconds: number } | { kind: 'conflict' } | { kind: 'changed' };
+
+/**
+ * Shown by a private page whose access ended while the person was away (ADR-0010). A
+ * render cannot write cookies, so the browser renews and asks for the page again.
+ */
+export function SessionResume({ contextId }: { contextId: string }) {
+  const router = useRouter();
+  const [problem, setProblem] = useState<Problem | null>(null);
+
+  const conclude = useCallback(
+    (result: RenewalResult) => {
+      switch (result.kind) {
+        case 'fresh':
+          router.refresh();
+          return;
+        case 'ended':
+          announceSessionEnd(result.reason);
+          return;
+        case 'unsupported':
+          announceSessionEnd('expired');
+          return;
+        default:
+          setProblem(result);
+      }
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    let live = true;
+    void renewSession(contextId).then((result) => {
+      if (live) conclude(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [contextId, conclude]);
+
+  if (problem?.kind === 'conflict') return <SessionConflict />;
+  if (problem?.kind === 'changed') return <SessionChanged />;
+  if (problem) {
+    return (
+      <SessionUnavailable
+        retryAfterSeconds={problem.retryAfterSeconds}
+        onRetry={() => {
+          setProblem(null);
+          void renewSession(contextId).then(conclude);
+        }}
+      />
+    );
+  }
+  return (
+    <Screen>
+      <CircularProgress aria-hidden size={32} />
+      <Typography role="status">{SESSION_TEXT.resuming}</Typography>
+    </Screen>
+  );
+}
+
+/** Another account signed in while this page waited. */
+function SessionChanged() {
+  return (
+    <Screen>
+      <Typography role="alert">{SESSION_TEXT.changed}</Typography>
+    </Screen>
+  );
+}
+
+/** The session is kept: only the renewal, or this server's settings, is out. */
+export function SessionUnavailable({
+  retryAfterSeconds = 5,
+  onRetry,
+}: {
+  retryAfterSeconds?: number;
+  onRetry?: () => void;
+}) {
+  const router = useRouter();
+  const wait = useRetryWait();
+  const { start } = wait;
+
+  useEffect(() => {
+    start(new ApiError(SESSION_TEXT.unavailable, 503, {}, undefined, retryAfterSeconds));
+  }, [start, retryAfterSeconds]);
+
+  return (
+    <Screen>
+      <Typography role="alert">{SESSION_TEXT.unavailable}</Typography>
+      <PillButton
+        tone="cta"
+        disabled={wait.waiting}
+        onClick={onRetry ?? (() => router.refresh())}
+        sx={BUTTON_SX}
+      >
+        {wait.label ?? 'Tentar novamente'}
+      </PillButton>
+      <RetryWaitStatus wait={wait} />
+    </Screen>
+  );
+}
+
+/**
+ * The browser holds more than one session, or cookies that contradict each other
+ * (ADR-0010). Shows no account and offers the one way out.
+ */
+export function SessionConflict() {
+  const router = useRouter();
+  const [clearing, setClearing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const heading = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => heading.current?.focus(), []);
+
+  const clear = async () => {
+    setClearing(true);
+    setFailed(false);
+    if (await clearLocalSession()) {
+      clearUserStores();
+      router.replace('/login');
+      router.refresh();
+      return;
+    }
+    setFailed(true);
+    setClearing(false);
+  };
+
+  return (
+    <Screen>
+      <Typography ref={heading} tabIndex={-1} sx={{ outline: 'none' }}>
+        {SESSION_TEXT.conflict}
+      </Typography>
+      {failed ? (
+        <Typography role="alert" color="error">
+          Não foi possível conectar. Verifique sua internet e tente novamente.
+        </Typography>
+      ) : null}
+      <PillButton tone="cta" loading={clearing} onClick={clear} sx={BUTTON_SX}>
+        Limpar sessão e entrar novamente
+      </PillButton>
+    </Screen>
+  );
+}
+
+/** The API ended the session: leaves through `SessionWatcher`, which cleans the browser. */
+export function SessionEnded() {
+  useEffect(() => announceSessionEnd('expired'), []);
+  return (
+    <Screen>
+      <Typography role="status">{SESSION_TEXT.expired}</Typography>
+    </Screen>
+  );
+}

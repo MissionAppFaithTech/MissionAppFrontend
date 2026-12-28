@@ -23,18 +23,29 @@ export type BffErrorBody = {
   retryAfterSeconds?: number;
 };
 
+const SESSION_EXPIRED = 'Sua sessão expirou. Entre novamente para continuar.';
+const RESTORING_ACCESS = 'Estamos restabelecendo o acesso. Tente novamente em instantes.';
+
 /**
  * pt-BR copy for backend codes whose `message` is English or too generic. Domain
  * codes not listed here already arrive with a specific pt-BR message, so errors
  * are translated by `code` only, never by English text (backend ADR-0034).
  */
 const CODE_MESSAGES_PT: Record<string, string> = {
-  E_UNAUTHORIZED_ACCESS: 'Sua sessão expirou. Entre novamente para continuar.',
-  E_INVALID_REFRESH_TOKEN: 'Sua sessão expirou. Entre novamente para continuar.',
+  E_UNAUTHORIZED_ACCESS: SESSION_EXPIRED,
+  E_INVALID_TOKEN: SESSION_EXPIRED,
+  E_SESSION_ENDED: SESSION_EXPIRED,
+  E_REFRESH_REUSED: 'Encerramos suas sessões por segurança. Entre novamente para continuar.',
+  E_CONTEXT_CHANGED: 'A conta mudou em outra aba. Reabra a página.',
+  E_SESSION_CONFLICT:
+    'Encontramos sessões que não conseguimos identificar com segurança neste navegador. Para continuar, limpe a sessão local e entre novamente.',
+  E_ACCESS_EXPIRED: RESTORING_ACCESS,
+  E_AUTHORITY_UNAVAILABLE: RESTORING_ACCESS,
+  E_COOKIE_KEY_UNAVAILABLE: RESTORING_ACCESS,
+  E_REFRESH_UNCERTAIN: SESSION_EXPIRED,
+  E_REVOCATION_PENDING: RESTORING_ACCESS,
   E_INVALID_CREDENTIALS:
     'E-mail ou senha incorretos. Verifique suas credenciais e tente novamente.',
-  E_REFRESH_UNAVAILABLE: 'Não foi possível renovar sua sessão agora. Tente novamente em instantes.',
-  E_SESSION_NOT_FOUND: 'Esta sessão já foi encerrada.',
   E_ROUTE_NOT_FOUND: 'Não encontramos o que você procurava.',
   E_ROW_NOT_FOUND: 'Não encontramos o que você procurava.',
   E_NOT_FOUND: 'Não encontramos o que você procurava.',

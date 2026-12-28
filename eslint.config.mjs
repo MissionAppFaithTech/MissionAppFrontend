@@ -106,6 +106,7 @@ const eslintConfig = defineConfig([
     '.claude/**',
     'reports/**',
     'playwright-report/**',
+    'playwright-report-real/**',
     'test-results/**',
   ]),
 ]);

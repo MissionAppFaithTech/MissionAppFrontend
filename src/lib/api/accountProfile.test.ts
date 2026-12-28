@@ -16,7 +16,7 @@ vi.mock('@/lib/api/backend', () => ({
   },
 }));
 
-const ACCESS = 'access-token';
+const SESSION = { accessToken: 'access-token', proofDigest: 'digest', contextId: 'context' };
 
 type FetchOptions = { method?: string; accessToken?: string };
 type RouteHandler = (options: FetchOptions) => unknown;
@@ -83,19 +83,19 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: communityResponse,
     });
 
-    await expect(fetchAccountProfile(ACCESS)).resolves.toEqual({
+    await expect(fetchAccountProfile(SESSION)).resolves.toEqual({
       user,
       missionary,
       workAddress,
       missionaryAgency: { id: AGENCY_ID, name: 'JMN' },
       faithCommunity: { id: COMMUNITY_ID, name: 'Igreja Batista Central' },
     });
-    expect(backendFetch).toHaveBeenCalledWith('/account/profile', { accessToken: ACCESS });
+    expect(backendFetch).toHaveBeenCalledWith('/account/profile', { session: SESSION });
     expect(backendFetch).toHaveBeenCalledWith(`/missionary-agencies/${AGENCY_ID}`, {
-      accessToken: ACCESS,
+      session: SESSION,
     });
     expect(backendFetch).toHaveBeenCalledWith(`/faith-communities/${COMMUNITY_ID}`, {
-      accessToken: ACCESS,
+      session: SESSION,
     });
   });
 
@@ -112,7 +112,7 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: deferred('community', communityResponse()),
     });
 
-    const pending = fetchAccountProfile(ACCESS);
+    const pending = fetchAccountProfile(SESSION);
     await vi.waitFor(() => expect(started).toEqual(['agency', 'community']));
     releases.forEach((release) => release());
 
@@ -131,7 +131,7 @@ describe('fetchAccountProfile', () => {
       }),
     });
 
-    const data = await fetchAccountProfile(ACCESS);
+    const data = await fetchAccountProfile(SESSION);
 
     expect(data.missionaryAgency).toEqual({ id: odd, name: 'Agência' });
     expect(data.faithCommunity).toBeNull();
@@ -147,7 +147,7 @@ describe('fetchAccountProfile', () => {
         }),
     });
 
-    await expect(fetchAccountProfile(ACCESS)).resolves.toMatchObject({
+    await expect(fetchAccountProfile(SESSION)).resolves.toMatchObject({
       missionary: null,
       workAddress: null,
       missionaryAgency: null,
@@ -165,7 +165,7 @@ describe('fetchAccountProfile', () => {
         }),
     });
 
-    const data = await fetchAccountProfile(ACCESS);
+    const data = await fetchAccountProfile(SESSION);
 
     expect(data.missionaryAgency).toEqual({ id: AGENCY_ID, name: 'JMN' });
     expect(data.faithCommunity).toBeNull();
@@ -182,7 +182,7 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: communityResponse,
     });
 
-    const data = await fetchAccountProfile(ACCESS);
+    const data = await fetchAccountProfile(SESSION);
 
     expect(data.missionaryAgency).toBeNull();
     expect(data.faithCommunity).toEqual({ id: COMMUNITY_ID, name: 'Igreja Batista Central' });
@@ -197,7 +197,7 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: communityResponse,
     });
 
-    await expect(fetchAccountProfile(ACCESS)).resolves.toMatchObject({ missionaryAgency: null });
+    await expect(fetchAccountProfile(SESSION)).resolves.toMatchObject({ missionaryAgency: null });
   });
 
   it('keeps the profile and logs when a name lookup fails (the name is cosmetic)', async () => {
@@ -211,7 +211,7 @@ describe('fetchAccountProfile', () => {
       },
     });
 
-    const data = await fetchAccountProfile(ACCESS);
+    const data = await fetchAccountProfile(SESSION);
 
     expect(data.missionaryAgency).toEqual({ id: AGENCY_ID, name: 'JMN' });
     expect(data.faithCommunity).toBeNull();
@@ -233,7 +233,7 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: tooMany,
     });
 
-    const data = await fetchAccountProfile(ACCESS);
+    const data = await fetchAccountProfile(SESSION);
 
     expect(data.user.username).toBe(user.username);
     expect(data.missionaryAgency).toBeNull();
@@ -251,7 +251,7 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: communityResponse,
     });
 
-    await expect(fetchAccountProfile(ACCESS)).rejects.toBe(unauthorized);
+    await expect(fetchAccountProfile(SESSION)).rejects.toBe(unauthorized);
   });
 
   it('does not swallow errors on the profile itself', async () => {
@@ -262,7 +262,7 @@ describe('fetchAccountProfile', () => {
       },
     });
 
-    await expect(fetchAccountProfile(ACCESS)).rejects.toBe(notFound);
+    await expect(fetchAccountProfile(SESSION)).rejects.toBe(notFound);
   });
 
   it('lets Next.js handle an aborted prerender during a name lookup', async () => {
@@ -278,7 +278,7 @@ describe('fetchAccountProfile', () => {
       [COMMUNITY_PATH]: communityResponse,
     });
 
-    await expect(fetchAccountProfile(ACCESS)).rejects.toBe(aborted);
+    await expect(fetchAccountProfile(SESSION)).rejects.toBe(aborted);
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });

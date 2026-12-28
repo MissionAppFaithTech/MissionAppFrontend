@@ -11,6 +11,7 @@ import {
   publicSupporter,
 } from './support/accounts';
 import { settleAll } from '../src/lib/settleAll';
+import { isSessionCookie } from './support/browserSession';
 import { E2E_DATABASE, psqlQuery } from './support/stack.mjs';
 
 /**
@@ -69,7 +70,7 @@ async function expectAccessible(page: Page) {
 }
 
 const authCookies = async (page: Page) =>
-  (await page.context().cookies()).filter(({ name }) => /^ma_(access|refresh)_token$/.test(name));
+  (await page.context().cookies()).filter(({ name }) => isSessionCookie(name));
 
 const PENDING_MESSAGE =
   'Seu cadastro ainda está em análise. Avisaremos por e-mail quando o acesso for liberado.';

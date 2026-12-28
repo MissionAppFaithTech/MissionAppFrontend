@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
-import { clearRefreshCache } from '@/lib/api/bff';
-import { backendMock, mockBackend, resetActionHarness, setSession } from '@/test/actionHarness';
+import {
+  backendMock,
+  mockBackend,
+  pageRequest,
+  resetActionHarness,
+  signOut,
+} from '@/test/actionHarness';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
@@ -10,7 +15,6 @@ const COMMUNITY_ID = '019a0000-0000-7000-9000-00000000c001';
 
 beforeEach(() => {
   resetActionHarness();
-  clearRefreshCache();
 });
 
 describe('GET /api/faith-communities/[id]', () => {
@@ -35,7 +39,7 @@ describe('GET /api/faith-communities/[id]', () => {
       }),
     });
 
-    const response = await GET(new Request('http://localhost'), {
+    const response = await GET(pageRequest(), {
       params: Promise.resolve({ id: COMMUNITY_ID }),
     });
 
@@ -44,13 +48,13 @@ describe('GET /api/faith-communities/[id]', () => {
   });
 
   it('rejects an invalid UUID and unauthenticated requests', async () => {
-    const invalid = await GET(new Request('http://localhost'), {
+    const invalid = await GET(pageRequest(), {
       params: Promise.resolve({ id: 'invalid-id' }),
     });
     expect(invalid.status).toBe(422);
 
-    setSession();
-    const unauthorized = await GET(new Request('http://localhost'), {
+    signOut();
+    const unauthorized = await GET(pageRequest(), {
       params: Promise.resolve({ id: COMMUNITY_ID }),
     });
     expect(unauthorized.status).toBe(401);

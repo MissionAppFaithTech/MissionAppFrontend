@@ -1,10 +1,7 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { BackendApiError, backendFetch } from '@/lib/api/backend';
-import { SESSION_EXPIRED_MESSAGE, callWithSession } from '@/lib/api/bff';
-import { toBffError } from '@/lib/api/errors';
-import { expireAuthCookies, setAuthCookies } from '@/lib/auth/cookies';
+import { backendFetch } from '@/lib/api/backend';
+import { withSession } from '@/lib/api/bff';
 
 export const NO_STORE_PRIVATE_HEADERS = { 'Cache-Control': 'no-store, private' } as const;
 
@@ -37,42 +34,21 @@ export async function proxySealedRead<TBackendData extends { encryptedPii?: stri
     );
   }
 
-  const store = await cookies();
-  try {
-    const result = await callWithSession(
-      options.logTag,
-      (accessToken) =>
-        backendFetch<{ data: TBackendData }>(options.backendPath, {
-          accessToken,
-          headers: { 'x-client-encryption-key': clientEncryptionKey },
-        }),
-      (tokens) => setAuthCookies(store, tokens)
-    );
-
-    if (!result.ok) {
-      expireAuthCookies(store);
-      return NextResponse.json(
-        { message: SESSION_EXPIRED_MESSAGE },
-        { status: 401, headers: NO_STORE_PRIVATE_HEADERS }
-      );
-    }
-
-    const data = options.pickData
-      ? options.pickData(result.value.data)
-      : { encryptedPii: result.value.data.encryptedPii };
-
-    return NextResponse.json({ data }, { status: 200, headers: NO_STORE_PRIVATE_HEADERS });
-  } catch (error) {
-    if (error instanceof BackendApiError) {
-      return NextResponse.json(toBffError(error.status, error.body, options.fallbackMessage), {
-        status: error.status,
-        headers: NO_STORE_PRIVATE_HEADERS,
+  const response = await withSession(
+    request,
+    options.logTag,
+    options.fallbackMessage,
+    async (session) => {
+      const result = await backendFetch<{ data: TBackendData }>(options.backendPath, {
+        session,
+        headers: { 'x-client-encryption-key': clientEncryptionKey },
       });
+      const data = options.pickData
+        ? options.pickData(result.data)
+        : { encryptedPii: result.data.encryptedPii };
+      return NextResponse.json({ data });
     }
-    console.error(`[${options.logTag}] failed`, error);
-    return NextResponse.json(
-      { message: options.fallbackMessage },
-      { status: 502, headers: NO_STORE_PRIVATE_HEADERS }
-    );
-  }
+  );
+  response.headers.set('Cache-Control', NO_STORE_PRIVATE_HEADERS['Cache-Control']);
+  return response;
 }

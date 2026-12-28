@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { SESSION_COOKIE_ACTIVE_KID, SESSION_COOKIE_KEYS_JSON } from './e2e/support/session-keys';
 
 /** Google Chrome by default; `PW_BUNDLED_CHROMIUM=1` uses Playwright's Chromium where Chrome is not installed. */
 const chromeChannel = process.env.PW_BUNDLED_CHROMIUM ? {} : { channel: 'chrome' };
@@ -56,6 +57,8 @@ export default defineConfig({
       env: {
         PATH: `${process.env.HOME}/.nvm/versions/node/v24.19.0/bin:${process.env.PATH}`,
         API_URL: mockApiUrl,
+        SESSION_COOKIE_KEYS_JSON,
+        SESSION_COOKIE_ACTIVE_KID,
       },
     },
   ],

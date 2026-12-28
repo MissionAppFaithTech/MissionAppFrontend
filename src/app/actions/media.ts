@@ -12,10 +12,13 @@ import type { MediaAssetState, MediaUploadTicket } from '@/types/backend';
  */
 
 /** Reserves a `PROFILE_PICTURE` asset and returns where the browser sends the file. */
-export async function requestProfilePictureUploadAction(input: {
-  mimeType: string;
-  fileSizeBytes: number;
-}): Promise<ActionResult<MediaUploadTicket>> {
+export async function requestProfilePictureUploadAction(
+  contextId: string | null,
+  input: {
+    mimeType: string;
+    fileSizeBytes: number;
+  }
+): Promise<ActionResult<MediaUploadTicket>> {
   const parsed = parseInput(
     profilePictureUploadInputSchema,
     input,
@@ -24,13 +27,14 @@ export async function requestProfilePictureUploadAction(input: {
   if (!parsed.ok) return parsed;
 
   return runWithSession(
+    contextId,
     'actions/media-uploads',
     'Não foi possível preparar o envio da foto',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: MediaUploadTicket }>('/media-assets/uploads', {
         method: 'POST',
         body: { purpose: 'PROFILE_PICTURE', ...parsed.data },
-        accessToken,
+        session,
       });
       return result.data;
     }
@@ -39,19 +43,21 @@ export async function requestProfilePictureUploadAction(input: {
 
 /** Confirms the `PUT` finished; the backend then compresses the image (202). */
 export async function completeMediaUploadAction(
+  contextId: string | null,
   mediaAssetId: string
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = parseInput(mediaAssetIdSchema, mediaAssetId, 'Arquivo inválido');
   if (!parsed.ok) return parsed;
 
   return runWithSession(
+    contextId,
     'actions/media-upload-completion',
     'Não foi possível confirmar o envio da foto',
-    async (accessToken) => {
+    async (session) => {
       await backendFetch(`/media-assets/${encodeURIComponent(parsed.data)}/completion`, {
         method: 'POST',
         body: {},
-        accessToken,
+        session,
       });
       return { id: parsed.data };
     }
@@ -63,18 +69,20 @@ export async function completeMediaUploadAction(
  * worker finishes compressing the image (`status: 'READY'`).
  */
 export async function getMediaAssetAction(
+  contextId: string | null,
   mediaAssetId: string
 ): Promise<ActionResult<MediaAssetState>> {
   const parsed = parseInput(mediaAssetIdSchema, mediaAssetId, 'Arquivo inválido');
   if (!parsed.ok) return parsed;
 
   return runWithSession(
+    contextId,
     'actions/media-asset',
     'Não foi possível verificar o processamento da foto',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: { mediaAsset: MediaAssetState } }>(
         `/media-assets/${encodeURIComponent(parsed.data)}`,
-        { accessToken }
+        { session }
       );
       const { id, status, url } = result.data.mediaAsset;
       return { id, status, url: url ?? null };
@@ -84,6 +92,7 @@ export async function getMediaAssetAction(
 
 /** A post image is attachable immediately after completion, including PROCESSING. */
 export async function requestPostImageUploadAction(
+  contextId: string | null,
   input: unknown
 ): Promise<ActionResult<MediaUploadTicket>> {
   const parsed = parseInput(
@@ -93,13 +102,14 @@ export async function requestPostImageUploadAction(
   );
   if (!parsed.ok) return parsed;
   return runWithSession(
+    contextId,
     'actions/post-image-upload',
     'Não foi possível preparar o envio da imagem',
-    async (accessToken) => {
+    async (session) => {
       const result = await backendFetch<{ data: MediaUploadTicket }>('/media-assets/uploads', {
         method: 'POST',
         body: { purpose: 'POST_IMAGE', ...parsed.data },
-        accessToken,
+        session,
       });
       return result.data;
     }

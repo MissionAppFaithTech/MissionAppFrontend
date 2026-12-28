@@ -1,5 +1,5 @@
 import { unstable_rethrow } from 'next/navigation';
-import { BackendApiError, backendFetch } from '@/lib/api/backend';
+import { BackendApiError, backendFetch, type SessionCredentials } from '@/lib/api/backend';
 import type {
   AccountProfilePayload,
   BackendMissionary,
@@ -29,14 +29,13 @@ const CATALOG_PATHS: Record<CatalogKey, string> = {
 
 /**
  * Fallback for backends without #142: looks the name up in the public catalog.
- * A name is cosmetic, so any failure but an expired session (401, which
- * `withSession` turns into a refresh) leaves it empty instead of failing the profile.
+ * A name is cosmetic, so any failure but an expired session (401) leaves it empty instead of failing the profile.
  */
-async function lookupName(key: CatalogKey, id: string, accessToken: string) {
+async function lookupName(key: CatalogKey, id: string, session: SessionCredentials) {
   try {
     const result = await backendFetch<{ data: Partial<Record<CatalogKey, NamedRef>> }>(
       `${CATALOG_PATHS[key]}/${encodeURIComponent(id)}`,
-      { accessToken }
+      { session }
     );
     const entry = result.data[key];
     return entry ? { id: entry.id, name: entry.name } : null;
@@ -55,22 +54,24 @@ async function catalogName(
   key: CatalogKey,
   provided: NamedRef | null | undefined,
   id: string | null | undefined,
-  accessToken: string
+  session: SessionCredentials
 ): Promise<NamedRef | null> {
   if (provided !== undefined) return provided;
-  return id ? lookupName(key, id, accessToken) : null;
+  return id ? lookupName(key, id, session) : null;
 }
 
 /**
  * Loads the logged-in user's profile from the backend, resolving the agency and
  * faith community names. Shared by the BFF route and the server-rendered owner
- * pages (ADR-0005). A 401 is rethrown so callers can refresh or end the session.
+ * pages (ADR-0005). A 401 is rethrown so callers can end the session.
  *
- * @param accessToken Session access token.
+ * @param session Session of the owner.
  */
-export async function fetchAccountProfile(accessToken: string): Promise<AccountProfilePayload> {
+export async function fetchAccountProfile(
+  session: SessionCredentials
+): Promise<AccountProfilePayload> {
   const { data } = await backendFetch<BackendProfileResponse>('/account/profile', {
-    accessToken,
+    session,
   });
 
   const [missionaryAgency, faithCommunity] = await settleAll([
@@ -78,14 +79,9 @@ export async function fetchAccountProfile(accessToken: string): Promise<AccountP
       'missionaryAgency',
       data.missionaryAgency,
       data.missionary?.missionaryAgencyId,
-      accessToken
+      session
     ),
-    catalogName(
-      'faithCommunity',
-      data.faithCommunity,
-      data.missionary?.faithCommunityId,
-      accessToken
-    ),
+    catalogName('faithCommunity', data.faithCommunity, data.missionary?.faithCommunityId, session),
   ]);
 
   return {

@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ACCESS,
+  CONTEXT,
+  ON_SESSION,
   backendError,
   backendMock,
   mockBackend,
   resetActionHarness,
-  setSession,
+  signOut,
 } from '@/test/actionHarness';
-import { clearRefreshCache } from '@/lib/api/bff';
 import { updateDonationSettingsAction } from './donation';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
-vi.mock('next/cache', () => ({ updateTag: vi.fn(), revalidatePath: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
 const SEALED_ENVELOPE = 'jwe.sealed.donation.envelope.0123456789abcdef';
@@ -35,7 +35,6 @@ const savedDto = {
 
 beforeEach(() => {
   resetActionHarness();
-  clearRefreshCache();
 });
 
 describe('updateDonationSettingsAction', () => {
@@ -45,7 +44,7 @@ describe('updateDonationSettingsAction', () => {
       'GET /account/profile': () => ({ data: { user: { username: 'samuel_m' } } }),
     });
 
-    const result = await updateDonationSettingsAction({
+    const result = await updateDonationSettingsAction(CONTEXT, {
       revision: 3,
       donationMessage: 'Obrigado por apoiar!',
       encryptedEnvelope: SEALED_ENVELOPE,
@@ -59,7 +58,7 @@ describe('updateDonationSettingsAction', () => {
     }
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/missionaries/donation-settings', {
       method: 'PATCH',
-      accessToken: ACCESS,
+      session: ON_SESSION,
       body: {
         revision: 3,
         donationMessage: 'Obrigado por apoiar!',
@@ -69,11 +68,11 @@ describe('updateDonationSettingsAction', () => {
   });
 
   it('rejeita credenciais ou segredos bancários em texto plano no BFF (Zero-Trust)', async () => {
-    const leaky = await updateDonationSettingsAction({
+    const leaky = await updateDonationSettingsAction(CONTEXT, {
       revision: 3,
       currentPassword: 'SenhaForte123!',
       pix: { keyType: 'EMAIL', key: 'doe@missao.org' },
-    } as unknown as Parameters<typeof updateDonationSettingsAction>[0]);
+    } as unknown as Parameters<typeof updateDonationSettingsAction>[1]);
 
     expect(leaky).toMatchObject({
       ok: false,
@@ -97,7 +96,7 @@ describe('updateDonationSettingsAction', () => {
       },
     });
 
-    const result = await updateDonationSettingsAction({
+    const result = await updateDonationSettingsAction(CONTEXT, {
       revision: 3,
       encryptedEnvelope: SEALED_ENVELOPE,
     });
@@ -113,7 +112,7 @@ describe('updateDonationSettingsAction', () => {
   });
 
   it('rejeita payload inválido no servidor antes de chamar o backend e exige sessão', async () => {
-    const invalid = await updateDonationSettingsAction({
+    const invalid = await updateDonationSettingsAction(CONTEXT, {
       revision: 3,
       donationMessage: 'a'.repeat(501),
     });
@@ -124,8 +123,11 @@ describe('updateDonationSettingsAction', () => {
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
 
-    setSession();
-    const unauth = await updateDonationSettingsAction({ revision: 3, donationMessage: 'Oi' });
+    signOut();
+    const unauth = await updateDonationSettingsAction(CONTEXT, {
+      revision: 3,
+      donationMessage: 'Oi',
+    });
     expect(unauth).toMatchObject({ ok: false, status: 401 });
   });
 });

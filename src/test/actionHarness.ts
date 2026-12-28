@@ -1,5 +1,8 @@
-import { vi } from 'vitest';
-import { AUTH_COOKIE } from '@/lib/auth/cookies';
+import { expect, vi } from 'vitest';
+import { isSessionCookie } from '@/lib/session/names';
+import { sessionKeys, type SessionContents } from '@/lib/session/sealedSession';
+import { cookiesForSignIn } from '@/lib/session/sessionCookies';
+import { randomKey, testKeys, testSession } from '@/test/sealedSession';
 
 /**
  * Test doubles for Server Actions (ADR-0006). Wire them in a test file with:
@@ -28,12 +31,16 @@ export const backendMock = {
 };
 
 export const cacheMock = {
+  io: vi.fn(async () => undefined),
   updateTag: vi.fn(),
   revalidateTag: vi.fn(),
   refresh: vi.fn(),
 };
 
-type CookieWrite = { name: string; value: string; maxAge?: number };
+process.env.SESSION_COOKIE_KEYS_JSON ??= JSON.stringify({ test: randomKey() });
+process.env.SESSION_COOKIE_ACTIVE_KID ??= 'test';
+
+type CookieWrite = { name: string; value: string; expires?: Date };
 
 const jar = new Map<string, string>();
 /** Every `cookies().set` call, in order. */
@@ -41,57 +48,102 @@ export const cookieWrites: CookieWrite[] = [];
 
 const cookieStore = {
   get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) as string } : undefined),
-  set: (name: string, value: string, options?: { maxAge?: number }) => {
-    cookieWrites.push({ name, value, maxAge: options?.maxAge });
-    if (options?.maxAge === 0) jar.delete(name);
+  getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+  set: (name: string, value: string, options?: { expires?: Date; maxAge?: number }) => {
+    cookieWrites.push({ name, value, expires: options?.expires });
+    if (options?.maxAge === 0 || options?.expires?.getTime() === 0) jar.delete(name);
     else jar.set(name, value);
   },
 };
 
+const cookieHeader = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
+
 export const headersMock = {
   cookies: vi.fn(async () => cookieStore),
-  headers: vi.fn(async () => new Headers()),
+  headers: vi.fn(async () => new Headers(jar.size > 0 ? { cookie: cookieHeader() } : {})),
 };
 
-const b64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-
-/** Unsigned JWT; the BFF only reads `exp` to decide when to refresh. */
-export function jwt(claims: Record<string, unknown>) {
-  return `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url(claims)}.sig`;
-}
-
-export const ACCESS = jwt({
-  sub: 'usr-1',
-  role: 'MISSIONARY',
-  exp: Math.floor(Date.now() / 1000) + 900,
+const { contents, proof } = testSession({ role: 'MISSIONARY' });
+/** The signed-in session of the harness. */
+export const SESSION = contents;
+/** The session a page opened by this browser sends back. */
+export const CONTEXT = contents.contextId;
+/** Credentials the API must receive, whatever else the call carries. */
+export const ON_SESSION = expect.objectContaining({
+  accessToken: contents.accessToken,
+  proofDigest: contents.proofDigest,
+  contextId: contents.contextId,
 });
-export const NEW_TOKENS = { accessToken: 'new-access', refreshToken: 'new-refresh' };
 
-/** Resets the cookie jar to the given session and forgets earlier writes. */
-export function setSession(accessToken?: string, refreshToken?: string) {
+const signedIn = await cookiesForSignIn(contents, proof, sessionKeys());
+const lapsed = testSession({
+  role: 'MISSIONARY',
+  loginAt: Math.floor(Date.now() / 1000) - 10_000,
+});
+/** A session whose access ended, but which can still be renewed. */
+export const LAPSED = lapsed.contents;
+const lapsedCookies = await cookiesForSignIn(lapsed.contents, lapsed.proof, sessionKeys());
+
+const foreign = await cookiesForSignIn(contents, proof, testKeys('not-here'));
+
+function resetJar(cookies: { name: string; value: string }[]) {
   jar.clear();
   cookieWrites.length = 0;
-  if (accessToken) jar.set(AUTH_COOKIE.accessToken, accessToken);
-  if (refreshToken) jar.set(AUTH_COOKIE.refreshToken, refreshToken);
+  for (const { name, value } of cookies) jar.set(name, value);
 }
+
+/** The browser holds the harness's session. */
+export const signIn = () => resetJar(signedIn);
+/** The browser holds a session whose access ended. */
+export const signInLapsed = () => resetJar(lapsedCookies);
+/** The browser holds a session sealed with a key this server does not have. */
+export const signInWithUnknownKey = () => resetJar(foreign);
+/** The browser holds nothing. */
+export const signOut = () => resetJar([]);
+/** The browser holds two sessions at once. */
+export const signInTwice = () => resetJar([...signedIn, ...lapsedCookies]);
 
 /** Puts a cookie in the jar as if the browser had sent it (no write is recorded). */
 export function setCookie(name: string, value: string) {
   jar.set(name, value);
 }
 
-export function cookieValue(name: string) {
-  return jar.get(name);
+/** A BFF request as a page of this site sends it, with the session it was opened with. */
+export function pageRequest(
+  path = '/',
+  init: RequestInit = {},
+  contextId: string | null = CONTEXT
+) {
+  const headers = new Headers(init.headers);
+  headers.set('origin', 'http://localhost:3000');
+  headers.set('host', 'localhost:3000');
+  if (contextId) headers.set('x-missionapp-context', contextId);
+  return new Request(new URL(path, 'http://localhost:3000'), { ...init, headers });
 }
 
-/** True when the action expired both auth cookies (logout, password change...). */
-export function authCookiesCleared() {
-  return [AUTH_COOKIE.accessToken, AUTH_COOKIE.refreshToken].every((name) =>
-    cookieWrites.some((write) => write.name === name && write.maxAge === 0)
-  );
+export const sessionCookieNames = () => [...jar.keys()].filter(isSessionCookie);
+
+/** What the API answers to a sign-in, for the browser proof it received. */
+export function issuedSession(overrides: Partial<SessionContents> = {}) {
+  const {
+    exp,
+    proofDigest: _digest,
+    accessToken,
+    refreshToken,
+    ...session
+  } = {
+    ...testSession().contents,
+    ...overrides,
+  };
+  return { accessToken, refreshToken, session: { ...session, absoluteExpiresAt: exp } };
 }
 
-type FetchOptions = { method?: string; body?: unknown; accessToken?: string };
+type FetchOptions = {
+  method?: string;
+  body?: unknown;
+  session?: { accessToken: string };
+  headers?: Record<string, string>;
+};
 export type BackendRoute = (options: FetchOptions) => unknown;
 
 /** Routes mocked backend calls by `"<METHOD> <path>"`; unknown routes fail the test. */
@@ -107,19 +159,11 @@ export function backendError(status: number, body?: unknown) {
   return new BackendApiError(`Erro na API (${status})`, status, body);
 }
 
-/** Rejects the original token with the backend's 401, accepts the refreshed one. */
-export function onlyNewToken(result: unknown): BackendRoute {
-  return ({ accessToken }) => {
-    if (accessToken !== NEW_TOKENS.accessToken) throw backendError(401, 'Unauthorized access');
-    return result;
-  };
-}
-
 export function resetActionHarness() {
   backendMock.backendFetch.mockReset();
   headersMock.headers.mockClear();
   cacheMock.updateTag.mockReset();
   cacheMock.revalidateTag.mockReset();
   cacheMock.refresh.mockReset();
-  setSession(ACCESS, 'rt-1');
+  signIn();
 }

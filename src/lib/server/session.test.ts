@@ -1,61 +1,104 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTH_COOKIE } from '@/lib/auth/cookies';
 import { ANONYMOUS_SESSION } from '@/lib/auth/session';
+import {
+  LAPSED,
+  ON_SESSION,
+  SESSION,
+  backendError,
+  headersMock,
+  resetActionHarness,
+  signInLapsed,
+  signInTwice,
+  signInWithUnknownKey,
+  signOut,
+} from '@/test/actionHarness';
+import { getCurrentUser, readPageAccess, sessionEnded } from './session';
 
-let cookieValue: string | undefined;
-vi.mock('next/headers', () => ({
-  cookies: vi.fn(async () => ({
-    get: (name: string) =>
-      name === AUTH_COOKIE.accessToken && cookieValue !== undefined
-        ? { name, value: cookieValue }
-        : undefined,
-  })),
-}));
+vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
+vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
-const token = (claims: object) =>
-  `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+beforeEach(() => {
+  resetActionHarness();
+});
 
-async function readSession() {
-  // `cache` keeps one value per module instance, so each case loads a fresh one.
-  vi.resetModules();
-  const { getCurrentUser } = await import('./session');
-  return getCurrentUser();
-}
+const memberOf = ({ sub, role, contextId, accessExpiresAt }: typeof SESSION) => ({
+  status: 'authenticated',
+  userId: sub,
+  role,
+  contextId,
+  accessExpiresAt,
+});
 
 describe('getCurrentUser', () => {
-  beforeEach(() => {
-    cookieValue = undefined;
+  it('tells who is signed in, without any credential', async () => {
+    await expect(getCurrentUser()).resolves.toEqual(memberOf(SESSION));
   });
 
-  it('is anonymous without an access cookie', async () => {
-    await expect(readSession()).resolves.toEqual(ANONYMOUS_SESSION);
+  it('still knows the person after the access ended', async () => {
+    signInLapsed();
+    await expect(getCurrentUser()).resolves.toEqual(memberOf(LAPSED));
   });
 
-  it('is anonymous when the token cannot be read or has no subject', async () => {
-    cookieValue = 'not-a-jwt';
-    await expect(readSession()).resolves.toEqual(ANONYMOUS_SESSION);
+  it.each([
+    ['no cookies', signOut],
+    ['two sessions at once', signInTwice],
+    ['cookies this server cannot open', signInWithUnknownKey],
+  ])('shows a visitor with %s', async (_what, prepare) => {
+    prepare();
+    await expect(getCurrentUser()).resolves.toEqual(ANONYMOUS_SESSION);
+  });
+});
 
-    cookieValue = token({ role: 'MISSIONARY' });
-    await expect(readSession()).resolves.toEqual(ANONYMOUS_SESSION);
+describe('readPageAccess', () => {
+  it('opens the page only with one valid session', async () => {
+    await expect(readPageAccess()).resolves.toEqual({ kind: 'open', session: ON_SESSION });
   });
 
-  it('returns the user id and role from the token', async () => {
-    cookieValue = token({ sub: 'user-1', role: 'SUPPORTER' });
-
-    await expect(readSession()).resolves.toEqual({
-      status: 'authenticated',
-      userId: 'user-1',
-      role: 'SUPPORTER',
-    });
+  it('says what the page needs otherwise', async () => {
+    signOut();
+    await expect(readPageAccess()).resolves.toEqual({ kind: 'anonymous' });
+    signInLapsed();
+    await expect(readPageAccess()).resolves.toEqual({ kind: 'renew', contextId: LAPSED.contextId });
+    signInTwice();
+    await expect(readPageAccess()).resolves.toEqual({ kind: 'conflict' });
+    signInWithUnknownKey();
+    await expect(readPageAccess()).resolves.toEqual({ kind: 'unavailable' });
   });
+});
 
-  it('keeps the session but drops a role the app does not know', async () => {
-    cookieValue = token({ sub: 'user-1', role: 'ROOT' });
+describe('the clock', () => {
+  it('ends the access exactly in its last second', async () => {
+    vi.useFakeTimers({ now: SESSION.accessExpiresAt * 1000 - 1 });
+    await expect(readPageAccess()).resolves.toMatchObject({ kind: 'open' });
+    vi.setSystemTime(SESSION.accessExpiresAt * 1000);
+    await expect(readPageAccess()).resolves.toMatchObject({ kind: 'renew' });
+    vi.useRealTimers();
+  });
+});
 
-    await expect(readSession()).resolves.toEqual({
-      status: 'authenticated',
-      userId: 'user-1',
-      role: null,
-    });
+describe('a Server Action', () => {
+  it('sees the session it has just stored, which the request did not bring', async () => {
+    headersMock.headers.mockResolvedValueOnce(new Headers());
+    await expect(readPageAccess()).resolves.toMatchObject({ kind: 'open' });
+  });
+});
+
+describe('requests that repeat a cookie name', () => {
+  it('are a conflict, although the cookie jar shows a single value', async () => {
+    const sent = (await headersMock.headers()).get('cookie') ?? '';
+    headersMock.headers.mockResolvedValueOnce(new Headers({ cookie: `${sent}; ${sent}` }));
+    await expect(readPageAccess()).resolves.toEqual({ kind: 'conflict' });
+  });
+});
+
+describe('sessionEnded', () => {
+  it.each([
+    [backendError(401, { code: 'E_SESSION_ENDED' }), true],
+    [backendError(401, 'Unauthorized access'), true],
+    [backendError(401, { code: 'E_ACCESS_EXPIRED' }), false],
+    [backendError(403, { code: 'E_FORBIDDEN' }), false],
+    [new TypeError('fetch failed'), false],
+  ])('%o: %s', (error, ended) => {
+    expect(sessionEnded(error)).toBe(ended);
   });
 });

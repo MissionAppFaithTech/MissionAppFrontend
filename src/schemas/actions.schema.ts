@@ -31,9 +31,6 @@ export const sealedEnvelopeInputSchema = z.strictObject({
 
 export const loginInputSchema = sealedEnvelopeInputSchema;
 
-/** Session family id from `GET /auth/sessions` (UUID v7). */
-export const sessionIdSchema = z.uuid();
-
 export const forgotPasswordInputSchema = sealedEnvelopeInputSchema;
 
 export const resetPasswordInputSchema = sealedEnvelopeInputSchema;

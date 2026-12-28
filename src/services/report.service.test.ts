@@ -20,7 +20,7 @@ describe('submitReport', () => {
     vi.mocked(reportAction).mockResolvedValue({ ok: true, data: { reported: true } });
 
     await expect(submitReport(payload)).resolves.toBeUndefined();
-    expect(reportAction).toHaveBeenCalledWith(payload);
+    expect(reportAction).toHaveBeenCalledWith(null, payload);
   });
 
   it('passes on an already reported target as a 409', async () => {

@@ -84,8 +84,8 @@ Pastas **raiz** e **`src/`** (o que cada uma faz):
 | `src/`                    | Código da aplicação.                                                                        |
 | `src/app/`                | Rotas, layouts, metadata e SEO (`sitemap`, `robots`) — App Router do Next.js.               |
 | `src/app/actions/`        | Server Actions: todas as mutações (login, logout, cadastro, perfil, catálogos).             |
-| `src/app/api/`            | Route handlers de leitura para as ilhas do cliente (sessões, catálogos, username, CEP).     |
-| `src/proxy.ts`            | Renova a sessão antes de cada render e protege `/profile/**`.                               |
+| `src/app/api/`            | Route handlers de leitura para as ilhas do cliente (catálogos, username, CEP) e sessão.     |
+| `src/proxy.ts`            | Leva o visitante de uma página privada ao login. Não renova a sessão.                       |
 | `src/components/`         | UI reutilizável e blocos de página (landing, layout, profile, register…).                   |
 | `src/forms/`              | Formulários (login, senha, wizards de cadastro).                                            |
 | `src/hooks/`              | Hooks de cliente (disponibilidade de username, CEP, preferências).                          |
@@ -141,7 +141,7 @@ Pastas **raiz** e **`src/`** (o que cada uma faz):
 │   ├── test/               # Helpers de teste
 │   ├── theme/              # Design system / MUI
 │   ├── types/
-│   └── proxy.ts            # Renovação de sessão e guarda de rotas
+│   └── proxy.ts            # Guarda de navegação
 ├── e2e/                    # Playwright + API falsa
 ├── e2e-real/               # Playwright + backend e banco reais
 ├── docs/architecture/      # ADRs
@@ -164,9 +164,9 @@ O front é **server-first**: os dados chegam prontos no HTML, e o navegador só 
 | Peça                                     | Como funciona                                                                                                                                            | ADR        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | **Server Components + Cache Components** | Sessão e perfil do dono são lidos no servidor. Páginas públicas usam `'use cache'` com tag por entidade (ex.: `profile:<username>`, 5 min).              | 0005, 0004 |
-| **Sessão**                               | Cookies httpOnly. O `proxy.ts` renova o token antes de cada render; o navegador nunca vê o token.                                                        | 0006       |
+| **Sessão**                               | Tokens num cookie httpOnly cifrado. Uma aba renova por todas, e cada página só age pela sessão que a abriu.                                              | 0010       |
 | **Server Actions**                       | Todas as mutações. Validam a entrada com Zod, chamam a API e devolvem a página já atualizada (`updateTag` + `refresh`).                                  | 0006       |
-| **TanStack Query**                       | Só nas "ilhas": trechos interativos que buscam dados no navegador (username disponível, listas do cadastro, sessões ativas).                             | 0002       |
+| **TanStack Query**                       | Só nas "ilhas": trechos interativos que buscam dados no navegador (username disponível, listas do cadastro).                                             | 0002       |
 | **Zustand**                              | Só estado que existe no navegador (rascunho do cadastro, preferências de acessibilidade, avisos). Código de servidor não importa stores (regra de lint). | 0003       |
 | **Erros da API**                         | A API responde `{ message, code, errors? }`; o front traduz pelo `code` e pelas regras de validação, nunca pelo texto.                                   | —          |
 

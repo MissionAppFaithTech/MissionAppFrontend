@@ -89,7 +89,7 @@ describe('uploadPictureFile', () => {
 
     await expect(uploadPictureFile(file)).resolves.toBe(ASSET_ID);
 
-    expect(requestProfilePictureUploadAction).toHaveBeenCalledWith({
+    expect(requestProfilePictureUploadAction).toHaveBeenCalledWith(null, {
       mimeType: 'image/png',
       fileSizeBytes: 2048,
     });
@@ -100,7 +100,7 @@ describe('uploadPictureFile', () => {
       headers: { 'Content-Type': 'image/png' },
       body: file,
     });
-    expect(completeMediaUploadAction).toHaveBeenCalledWith(ASSET_ID);
+    expect(completeMediaUploadAction).toHaveBeenCalledWith(null, ASSET_ID);
     const order = [
       vi.mocked(requestProfilePictureUploadAction),
       fetchMock,

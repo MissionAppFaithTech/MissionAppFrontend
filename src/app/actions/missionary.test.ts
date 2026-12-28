@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRefreshCache } from '@/lib/api/bff';
 import {
-  ACCESS,
+  CONTEXT,
+  ON_SESSION,
   backendError,
   backendMock,
   cacheMock,
@@ -24,7 +24,6 @@ const missionary = { id: 'mis-1', aboutMe: 'Sirvo no sertão' };
 const owner = () => ({ data: { user: { username: 'ana' } } });
 
 beforeEach(() => {
-  clearRefreshCache();
   resetActionHarness();
 });
 
@@ -35,7 +34,7 @@ describe('public profile saves', () => {
       'GET /account/profile': owner,
     });
 
-    const result = await updatePublicContactsAction({
+    const result = await updatePublicContactsAction(CONTEXT, {
       publicEmail: 'contato@missao.org',
       publicPhone: null,
       publicPhoneIsWhatsapp: false,
@@ -45,7 +44,7 @@ describe('public profile saves', () => {
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/missionaries/profile', {
       method: 'PATCH',
       body: { publicEmail: 'contato@missao.org', publicPhone: null, publicPhoneIsWhatsapp: false },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
     expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:ana');
     expect(cacheMock.refresh).toHaveBeenCalledTimes(1);
@@ -53,7 +52,7 @@ describe('public profile saves', () => {
 
   it('rejects a public phone outside E.164', async () => {
     await expect(
-      updatePublicContactsAction({ publicPhone: '21 9999-9999' })
+      updatePublicContactsAction(CONTEXT, { publicPhone: '21 9999-9999' })
     ).resolves.toMatchObject({ ok: false, status: 422, message: 'Contatos públicos inválidos' });
   });
 
@@ -63,18 +62,18 @@ describe('public profile saves', () => {
       'GET /account/profile': owner,
     });
 
-    await updateAboutAction({ aboutMe: '  Sirvo no sertão ', lifeVerse: null });
+    await updateAboutAction(CONTEXT, { aboutMe: '  Sirvo no sertão ', lifeVerse: null });
 
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/missionaries/about', {
       method: 'PATCH',
       body: { aboutMe: 'Sirvo no sertão', lifeVerse: null },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
     expect(cacheMock.refresh).toHaveBeenCalled();
   });
 
   it('rejects an empty origin (short fields need a value or null)', async () => {
-    await expect(updateAboutAction({ originLocation: '   ' })).resolves.toMatchObject({
+    await expect(updateAboutAction(CONTEXT, { originLocation: '   ' })).resolves.toMatchObject({
       ok: false,
       status: 422,
       fieldErrors: { originLocation: expect.any(String) },
@@ -99,7 +98,7 @@ describe('public profile saves', () => {
     });
 
     await expect(
-      updateAboutAction({
+      updateAboutAction(CONTEXT, {
         missionaryAgencyId: AGENCY_ID,
         faithCommunityId: null,
         workAddress: publicWorkAddress,
@@ -114,7 +113,7 @@ describe('public profile saves', () => {
         workAddress: publicWorkAddress,
         encryptedEnvelope: SEALED_ENVELOPE,
       },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalledWith(
       '/missionaries/work-address',
@@ -125,7 +124,7 @@ describe('public profile saves', () => {
 
   it('rejects plaintext workAddress.zip/district, workAddress without envelope, and invalid agency id', async () => {
     await expect(
-      updateAboutAction({
+      updateAboutAction(CONTEXT, {
         workAddress: {
           zip: '48900-000',
           district: 'Centro',
@@ -134,14 +133,14 @@ describe('public profile saves', () => {
           country: 'BR',
         },
         encryptedEnvelope: SEALED_ENVELOPE,
-      } as unknown as Parameters<typeof updateAboutAction>[0])
+      } as unknown as Parameters<typeof updateAboutAction>[1])
     ).resolves.toMatchObject({
       ok: false,
       status: 422,
     });
 
     await expect(
-      updateAboutAction({
+      updateAboutAction(CONTEXT, {
         workAddress: { city: 'Juazeiro', state: 'BA', country: 'BR' },
       })
     ).resolves.toMatchObject({
@@ -150,7 +149,9 @@ describe('public profile saves', () => {
       fieldErrors: { encryptedEnvelope: expect.any(String) },
     });
 
-    await expect(updateAboutAction({ missionaryAgencyId: 'outra' })).resolves.toMatchObject({
+    await expect(
+      updateAboutAction(CONTEXT, { missionaryAgencyId: 'outra' })
+    ).resolves.toMatchObject({
       ok: false,
       status: 422,
       fieldErrors: { missionaryAgencyId: expect.any(String) },
@@ -173,7 +174,7 @@ describe('public profile saves', () => {
     });
 
     await expect(
-      updateWorkAddressAction({
+      updateWorkAddressAction(CONTEXT, {
         city: 'Juazeiro',
         state: 'BA',
         country: 'Brasil',
@@ -182,13 +183,13 @@ describe('public profile saves', () => {
     ).resolves.toEqual({ ok: true, data: { workAddress } });
 
     await expect(
-      updateWorkAddressAction({
+      updateWorkAddressAction(CONTEXT, {
         city: 'Juazeiro',
         state: 'BA',
         country: 'Brasil',
         zip: '48900-000',
         encryptedEnvelope: SEALED_ENVELOPE,
-      } as unknown as Parameters<typeof updateWorkAddressAction>[0])
+      } as unknown as Parameters<typeof updateWorkAddressAction>[1])
     ).resolves.toMatchObject({ ok: false, status: 422 });
   });
 
@@ -201,7 +202,7 @@ describe('public profile saves', () => {
       },
     });
 
-    await expect(updateAboutAction({ lifeVerse: 'Fp 4:13' })).resolves.toMatchObject({
+    await expect(updateAboutAction(CONTEXT, { lifeVerse: 'Fp 4:13' })).resolves.toMatchObject({
       ok: true,
     });
     expect(cacheMock.updateTag).not.toHaveBeenCalled();
@@ -216,7 +217,7 @@ describe('public profile saves', () => {
       },
     });
 
-    await expect(updateAboutAction({ lifeVerse: 'Fp 4:13' })).resolves.toMatchObject({
+    await expect(updateAboutAction(CONTEXT, { lifeVerse: 'Fp 4:13' })).resolves.toMatchObject({
       ok: false,
       status: 422,
     });

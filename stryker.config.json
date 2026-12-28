@@ -18,7 +18,19 @@
     "src/lib/session/sealedSession.ts",
     "src/lib/session/readSession.ts",
     "src/lib/session/sessionCookies.ts",
-    "src/lib/session/renewSession.ts"
+    "src/lib/session/renewSession.ts",
+    "src/lib/session/pageSession.ts",
+    "src/lib/server/requestSession.ts",
+    "src/lib/server/sessionTokens.ts",
+    "src/lib/server/session.ts",
+    "src/lib/api/callAction.ts",
+    "src/app/api/auth/local-state/route.ts",
+    "src/app/api/auth/refresh/route.ts",
+    "src/app/api/auth/clear-local/route.ts",
+    "src/components/auth/PrivateArea.tsx",
+    "src/components/auth/SessionRecovery.tsx",
+    "src/components/auth/SessionWatcher.tsx",
+    "src/proxy.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {

@@ -101,6 +101,24 @@ describe('PublicMissionaryPosts', () => {
     );
   });
 
+  it("shows a like given while the member's own posts were still loading", async () => {
+    // The click cancels the first read, whose answer would not have the like yet.
+    vi.mocked(listPosts)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue(page([{ ...firstPost, isLiked: true, likesCount: 4 }]));
+    vi.mocked(setPostLike).mockResolvedValue({ liked: true, likesCount: 4 });
+    await renderPosts(page([firstPost]), authenticatedSession('SUPPORTER'));
+
+    await userEvent.click(likeButton(screen.getByRole('article')));
+
+    await waitFor(() =>
+      expect(likeButton(screen.getByRole('article'))).toHaveAccessibleName(
+        'Curtir postagem · 4 curtidas'
+      )
+    );
+    expect(likeButton(screen.getByRole('article'))).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('likes at once for a member and keeps the count the backend confirms', async () => {
     vi.mocked(listPosts).mockResolvedValue(page([firstPost]));
     let confirm!: (value: { liked: boolean; likesCount: number }) => void;

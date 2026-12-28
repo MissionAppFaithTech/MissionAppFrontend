@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as complete } from './[id]/completion/route';
 import { POST as reserve } from './uploads/route';
-import { backendMock, resetActionHarness } from '@/test/actionHarness';
-import { clearRefreshCache } from '@/lib/api/bff';
+import { backendMock, pageRequest, resetActionHarness } from '@/test/actionHarness';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
@@ -11,19 +10,18 @@ const backendFetch = backendMock.backendFetch;
 const ID = '018f0000-0000-7000-8000-000000000002';
 const post = (body: unknown) =>
   reserve(
-    new Request('http://localhost:3000/api/media-assets/uploads', {
+    pageRequest('/api/media-assets/uploads', {
       method: 'POST',
       body: JSON.stringify(body),
     })
   );
 const completion = (id: string) =>
-  complete(new Request('http://localhost:3000/x', { method: 'POST' }), {
+  complete(pageRequest('/x', { method: 'POST' }), {
     params: Promise.resolve({ id }),
   });
 
 beforeEach(() => {
   resetActionHarness();
-  clearRefreshCache();
 });
 
 describe('POST /api/media-assets/uploads', () => {

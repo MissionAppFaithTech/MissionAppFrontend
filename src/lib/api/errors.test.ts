@@ -400,8 +400,8 @@ describe('toBffError with the backend envelope (ADR-0034)', () => {
       toBffError(500, { message: 'Erro interno', code: 'E_INTERNAL_SERVER_ERROR' }, 'x').message
     ).toBe('Ocorreu um erro inesperado. Tente novamente mais tarde.');
     expect(
-      toBffError(503, { message: 'x', code: 'E_REFRESH_UNAVAILABLE' }, 'fallback').message
-    ).toBe('Não foi possível renovar sua sessão agora. Tente novamente em instantes.');
+      toBffError(503, { message: 'x', code: 'E_AUTHORITY_UNAVAILABLE' }, 'fallback').message
+    ).toBe('Estamos restabelecendo o acesso. Tente novamente em instantes.');
   });
 
   it('keeps specific pt-BR domain messages for codes it does not map', () => {

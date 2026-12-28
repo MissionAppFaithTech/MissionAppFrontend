@@ -16,7 +16,12 @@ const READ_TIMEOUT_MS = 5_000;
 const RENEWAL_TIMEOUT_MS = 15_000;
 
 /** Answers that prove the refresh token was not used. */
-const NOT_SENT = new Set(['E_AUTH_UNAVAILABLE', 'E_TOO_MANY_REQUESTS', 'E_REVOCATION_PENDING']);
+const NOT_SENT = new Set([
+  'E_AUTH_UNAVAILABLE',
+  'E_COOKIE_KEY_UNAVAILABLE',
+  'E_REVOCATION_PENDING',
+  'E_TOO_MANY_REQUESTS',
+]);
 
 /** What `GET /api/auth/local-state` tells about this browser's cookies. */
 export type LocalState =
@@ -24,10 +29,12 @@ export type LocalState =
   | { state: 'active'; contextId: string; generation: number; accessExpiresAt: number };
 
 export type RenewalResult =
-  | { kind: 'fresh' }
+  | { kind: 'fresh'; accessExpiresAt: number }
   /** Sign in again. `security`: a used token came back and every session was ended. */
   | { kind: 'ended'; reason: 'expired' | 'security' }
   | { kind: 'conflict' }
+  /** Another account signed in: the page belongs to a session that is not here. */
+  | { kind: 'changed' }
   /** Nothing was lost: wait and try again. */
   | { kind: 'unavailable'; retryAfterSeconds: number }
   /** This browser cannot coordinate tabs, so the access just runs until it expires. */
@@ -81,7 +88,7 @@ async function readLocalState(): Promise<LocalState> {
 
 async function sendRenewal(
   contextId: string
-): Promise<{ ok: true } | { ok: false; status?: number; body: ErrorBody }> {
+): Promise<{ ok: boolean; status?: number; body: ErrorBody }> {
   try {
     const response = await fetch('/api/auth/refresh', {
       method: 'POST',
@@ -90,9 +97,8 @@ async function sendRenewal(
       cache: 'no-store',
       signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
     });
-    if (response.ok) return { ok: true };
     const body = (await response.json().catch(() => ({}))) as ErrorBody;
-    return { ok: false, status: response.status, body };
+    return { ok: response.ok, status: response.status, body };
   } catch {
     return { ok: false, body: {} };
   }
@@ -109,7 +115,7 @@ function refusalOf(status: number | undefined, body: ErrorBody): RenewalResult |
   if (status === 401) {
     return { kind: 'ended', reason: body.code === 'E_REFRESH_REUSED' ? 'security' : 'expired' };
   }
-  if (status === 409) return { kind: 'conflict' };
+  if (status === 409) return { kind: body.code === 'E_CONTEXT_CHANGED' ? 'changed' : 'conflict' };
   if (body.code && NOT_SENT.has(body.code)) {
     const retryAfterSeconds = body.retryAfterSeconds ?? DEFAULT_RETRY_SECONDS;
     return { kind: 'unavailable', retryAfterSeconds };
@@ -117,45 +123,51 @@ function refusalOf(status: number | undefined, body: ErrorBody): RenewalResult |
   return null;
 }
 
-async function renewUnderLock(): Promise<RenewalResult> {
+async function renewUnderLock(contextId: string): Promise<RenewalResult> {
   const before = await readLocalState();
   if (before.state !== 'active') return withoutSession(before.state);
+  if (before.contextId !== contextId) return { kind: 'changed' };
 
   const attempt = `${before.contextId}:${before.generation}`;
   const remaining = before.accessExpiresAt - Date.now() / 1000;
   // Another tab may have renewed while this one waited for the lock.
-  if (remaining > earlySecondsFor(attempt)) return { kind: 'fresh' };
+  if (remaining > earlySecondsFor(attempt)) {
+    return { kind: 'fresh', accessExpiresAt: before.accessExpiresAt };
+  }
   if (lastAttempt() === attempt) return { kind: 'ended', reason: 'expired' };
 
   rememberAttempt(attempt);
-  const answer = await sendRenewal(before.contextId);
-  const certain: RenewalResult | null = answer.ok
-    ? { kind: 'fresh' }
-    : refusalOf(answer.status, answer.body);
-  if (certain) {
+  const answer = await sendRenewal(contextId);
+  const refusal = answer.ok ? null : refusalOf(answer.status, answer.body);
+  if (refusal) {
     rememberAttempt(null);
-    return certain;
+    return refusal;
   }
 
-  // The answer was lost. The cookies tell whether the new package arrived; if not, the
-  // same token is never sent again.
+  // Accepted, or the answer was lost. Only the cookies tell whether the new package
+  // arrived; if it did not, the same token is never sent again.
   const after = await readLocalState();
   const arrived = after.state === 'active' && `${after.contextId}:${after.generation}` !== attempt;
   if (!arrived) return { kind: 'ended', reason: 'expired' };
   rememberAttempt(null);
-  return { kind: 'fresh' };
+  return { kind: 'fresh', accessExpiresAt: after.accessExpiresAt };
 }
 
-/** Runs `task` while no other tab changes the session, or `null` without Web Locks. */
-export async function withAuthLock<T>(task: () => Promise<T>): Promise<T | null> {
-  if (typeof navigator === 'undefined' || !navigator.locks) return null;
+/** Whether this browser can keep two tabs from changing the session at the same time. */
+export const supportsAuthLock = () => typeof navigator !== 'undefined' && Boolean(navigator.locks);
+
+/** Runs `task` while no other tab changes the session. Needs {@link supportsAuthLock}. */
+export async function withAuthLock<T>(task: () => Promise<T>): Promise<T> {
   return navigator.locks.request(AUTH_LOCK, { mode: 'exclusive' }, task);
 }
 
-/** Makes sure the session can be used now, renewing it only when needed. */
-export function renewSession(): Promise<RenewalResult> {
-  running ??= withAuthLock(renewUnderLock)
-    .then((result): RenewalResult => result ?? { kind: 'unsupported' })
-    .finally(() => (running = undefined));
+/**
+ * Makes sure the page's session can be used now, renewing it only when needed.
+ *
+ * @param contextId Session the page was opened with.
+ */
+export function renewSession(contextId: string): Promise<RenewalResult> {
+  if (!supportsAuthLock()) return Promise.resolve({ kind: 'unsupported' });
+  running ??= withAuthLock(() => renewUnderLock(contextId)).finally(() => (running = undefined));
   return running;
 }

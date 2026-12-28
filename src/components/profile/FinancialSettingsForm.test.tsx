@@ -206,7 +206,7 @@ describe('FinancialSettingsForm Component', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(updateDonationSettingsAction).toHaveBeenCalledWith({
+      expect(updateDonationSettingsAction).toHaveBeenCalledWith(null, {
         revision: 5,
         donationMessage: 'Nova mensagem de gratidão.',
       });
@@ -223,7 +223,7 @@ describe('FinancialSettingsForm Component', () => {
     await user.type(messageInput, ' Amém.');
     await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
     await waitFor(() =>
-      expect(updateDonationSettingsAction).toHaveBeenLastCalledWith({
+      expect(updateDonationSettingsAction).toHaveBeenLastCalledWith(null, {
         revision: 6,
         donationMessage: 'Nova mensagem de gratidão. Amém.',
       })
@@ -264,7 +264,7 @@ describe('FinancialSettingsForm Component', () => {
       expect(updateDonationSettingsAction).toHaveBeenCalledTimes(1);
     });
 
-    const sent = vi.mocked(updateDonationSettingsAction).mock.calls[0][0] as Record<
+    const sent = vi.mocked(updateDonationSettingsAction).mock.calls[0][1] as Record<
       string,
       unknown
     >;

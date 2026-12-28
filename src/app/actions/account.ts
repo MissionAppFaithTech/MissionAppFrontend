@@ -1,16 +1,15 @@
 'use server';
 
 import { updateTag } from 'next/cache';
-import { cookies, headers } from 'next/headers';
-import type { AuthTokensResponse, AuthUser } from '@/lib/api/auth-response';
+import { cookies } from 'next/headers';
+import type { AuthUser } from '@/lib/api/auth-response';
 import { backendFetch } from '@/lib/api/backend';
 import { catalogTag } from '@/lib/cache/tags';
 import { browserHeaders } from '@/lib/auth/browserId';
-import { expireAuthCookies, setAuthCookies } from '@/lib/auth/cookies';
-import { deviceHeaders, deviceIdFor, rememberDeviceId } from '@/lib/auth/device';
 import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
 import { opaqueEnvelopeSchema } from '@/lib/server/sealedBff';
+import { forgetSession, openSessionWith } from '@/lib/server/sessionTokens';
 import {
   closeAccountEnvelopeInputSchema,
   missionarySignupInputSchema,
@@ -73,8 +72,8 @@ export type SealedMissionarySignupInput = SealedSignupInput & {
 const SIGNUP_FALLBACK = 'Não foi possível conectar ao servidor de cadastro';
 
 /**
- * Creates a supporter, who is signed in right away: the session the API returns
- * is stored in httpOnly cookies, with the device headers it is keyed on.
+ * Creates a supporter, who is signed in right away: the account and its first session
+ * are created together.
  */
 export async function registerAccountAction(
   input: SealedSignupInput
@@ -83,16 +82,12 @@ export async function registerAccountAction(
   if (!parsed.ok) return parsed;
 
   try {
-    const store = await cookies();
-    const deviceId = deviceIdFor(store);
-    const { data } = await backendFetch<AuthTokensResponse>('/accounts', {
-      method: 'POST',
-      body: parsed.data,
-      headers: { ...deviceHeaders(await headers(), deviceId), ...browserHeaders(store) },
-    });
-    setAuthCookies(store, { accessToken: data.accessToken, refreshToken: data.refreshToken });
-    rememberDeviceId(store, deviceId);
-    return { ok: true, data: { user: data.user } };
+    const { user } = await openSessionWith<{ user: AuthUser }>(
+      '/accounts',
+      parsed.data,
+      browserHeaders(await cookies())
+    );
+    return { ok: true, data: { user } };
   } catch (error) {
     return actionFailure(error, SIGNUP_FALLBACK, 'actions/accounts');
   }
@@ -133,19 +128,22 @@ export async function registerMissionaryAction(
  * Aceita exclusivamente `{ encryptedEnvelope }` selado no browser (ADR-0046).
  * The API ends every session, this one included, so the cookies go too.
  */
-export async function changeEmailAction(input: {
-  encryptedEnvelope: string;
-}): Promise<ActionResult<{ reauthenticationRequired: true }>> {
+export async function changeEmailAction(
+  contextId: string | null,
+  input: {
+    encryptedEnvelope: string;
+  }
+): Promise<ActionResult<{ reauthenticationRequired: true }>> {
   const parsed = parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido');
   if (!parsed.ok) return parsed;
 
-  const store = await cookies();
   return runWithSession(
+    contextId,
     'actions/change-email',
     'Não foi possível alterar o e-mail',
-    async (accessToken) => {
-      await backendFetch('/account/email', { method: 'PATCH', body: parsed.data, accessToken });
-      expireAuthCookies(store);
+    async (session) => {
+      await backendFetch('/account/email', { method: 'PATCH', body: parsed.data, session });
+      await forgetSession(session.contextId);
       return { reauthenticationRequired: true as const };
     }
   );
@@ -170,23 +168,26 @@ function withWrongCurrentPassword<T>(result: ActionResult<T>): ActionResult<T> {
  * Changes the password (`PATCH /account/password`, RF 15.2.2).
  * Credenciais trafegam exclusivamente dentro de `encryptedEnvelope` (ADR-0046).
  */
-export async function changePasswordAction(input: {
-  encryptedEnvelope: string;
-}): Promise<ActionResult<{ reauthenticationRequired: true }>> {
+export async function changePasswordAction(
+  contextId: string | null,
+  input: {
+    encryptedEnvelope: string;
+  }
+): Promise<ActionResult<{ reauthenticationRequired: true }>> {
   const parsed = parseInput(opaqueEnvelopeSchema, input, 'Dados de senha inválidos');
   if (!parsed.ok) return parsed;
 
-  const store = await cookies();
   const result = await runWithSession(
+    contextId,
     'actions/change-password',
     'Não foi possível alterar a senha',
-    async (accessToken) => {
+    async (session) => {
       await backendFetch('/account/password', {
         method: 'PATCH',
         body: parsed.data,
-        accessToken,
+        session,
       });
-      expireAuthCookies(store);
+      await forgetSession(session.contextId);
       return { reauthenticationRequired: true as const };
     }
   );
@@ -199,11 +200,14 @@ export type AccountClosure = 'DEACTIVATED' | 'DELETED';
  * Closes the account (`DELETE /account`, RF 15.5): `currentPassword` trafega
  * exclusivamente dentro de `encryptedEnvelope` (ADR-0046).
  */
-export async function closeAccountAction(input: {
-  role: 'missionary' | 'supporter';
-  confirmation?: string;
-  encryptedEnvelope: string;
-}): Promise<ActionResult<{ closure: AccountClosure }>> {
+export async function closeAccountAction(
+  contextId: string | null,
+  input: {
+    role: 'missionary' | 'supporter';
+    confirmation?: string;
+    encryptedEnvelope: string;
+  }
+): Promise<ActionResult<{ closure: AccountClosure }>> {
   const parsed = parseInput(
     closeAccountEnvelopeInputSchema,
     input,
@@ -211,19 +215,19 @@ export async function closeAccountAction(input: {
   );
   if (!parsed.ok) return parsed;
 
-  const store = await cookies();
   const result = await runWithSession(
+    contextId,
     'actions/close-account',
     'Não foi possível encerrar a conta',
-    async (accessToken) => {
+    async (session) => {
       // Read before closing: afterwards the account no longer answers.
-      const username = await ownerUsername(accessToken);
+      const username = await ownerUsername(session);
       const closed = await backendFetch<{ data: { closure: AccountClosure } }>('/account', {
         method: 'DELETE',
         body: { encryptedEnvelope: parsed.data.encryptedEnvelope },
-        accessToken,
+        session,
       });
-      expireAuthCookies(store);
+      await forgetSession(session.contextId);
       return { closure: closed.data.closure, username };
     }
   );
@@ -237,26 +241,30 @@ export async function closeAccountAction(input: {
  * Saves the header fields. Expires the public profile cache under the old and
  * the new username (ADR-0004) and re-renders the page with the saved data.
  */
-export async function updateAccountProfileAction(input: {
-  fullName?: string;
-  username?: string;
-  biography?: string | null;
-  profilePictureId?: string | null;
-  faithCommunityId?: string | null;
-}): Promise<ActionResult<{ user: BackendUser }>> {
+export async function updateAccountProfileAction(
+  contextId: string | null,
+  input: {
+    fullName?: string;
+    username?: string;
+    biography?: string | null;
+    profilePictureId?: string | null;
+    faithCommunityId?: string | null;
+  }
+): Promise<ActionResult<{ user: BackendUser }>> {
   const parsed = parseInput(updateAccountProfileInputSchema, input, 'Dados de perfil inválidos');
   if (!parsed.ok) return parsed;
 
   const result = await runWithSession(
+    contextId,
     'actions/account-profile',
     'Não foi possível salvar o perfil',
-    async (accessToken) => {
+    async (session) => {
       // A new username moves the public page: the old one must stop being served.
-      const previous = parsed.data.username ? await ownerUsername(accessToken) : undefined;
+      const previous = parsed.data.username ? await ownerUsername(session) : undefined;
       const saved = await backendFetch<{ data: { user: BackendUser } }>('/account/profile', {
         method: 'PATCH',
         body: parsed.data,
-        accessToken,
+        session,
       });
       return { user: saved.data.user, previous };
     }

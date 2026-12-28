@@ -29,6 +29,7 @@ export type UpdateDonationSettingsInput = z.input<typeof updateDonationSettingsI
  * `E_DONATION_SETTINGS_STALE`, sem salvar nada.
  */
 export async function updateDonationSettingsAction(
+  contextId: string | null,
   input: UpdateDonationSettingsInput
 ): Promise<ActionResult<{ financial: FinancialConfigData; revision: number }>> {
   const parsed = parseInput(
@@ -45,14 +46,15 @@ export async function updateDonationSettingsAction(
   }
 
   const result = await runWithSession(
+    contextId,
     'actions/donation-settings',
     'Não foi possível salvar suas configurações de doação.',
-    async (accessToken) => {
+    async (session) => {
       const saved = await backendFetch<{ data: { donationSettings: BackendDonationSettings } }>(
         '/missionaries/donation-settings',
-        { method: 'PATCH', body: parsed.data, accessToken }
+        { method: 'PATCH', body: parsed.data, session }
       );
-      const username = await ownerUsername(accessToken);
+      const username = await ownerUsername(session);
       return {
         financial: mapDonationSettings(saved.data.donationSettings),
         revision: saved.data.donationSettings.revision,

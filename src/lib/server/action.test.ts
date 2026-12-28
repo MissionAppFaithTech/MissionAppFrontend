@@ -1,27 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { clearRefreshCache } from '@/lib/api/bff';
-import { AUTH_COOKIE } from '@/lib/auth/cookies';
 import {
-  NEW_TOKENS,
-  authCookiesCleared,
+  CONTEXT,
+  LAPSED,
+  ON_SESSION,
+  SESSION,
   backendError,
   backendMock,
-  cookieValue,
-  mockBackend,
-  onlyNewToken,
+  cookieWrites,
   resetActionHarness,
-  setSession,
+  signIn,
+  signInLapsed,
+  signInTwice,
+  signInWithUnknownKey,
+  signOut,
 } from '@/test/actionHarness';
 import { actionFailure, parseInput, runWithSession } from './action';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
-const SESSION_EXPIRED = 'Sua sessão expirou. Entre novamente para continuar.';
-
 beforeEach(() => {
-  clearRefreshCache();
   resetActionHarness();
 });
 
@@ -83,70 +82,61 @@ describe('actionFailure', () => {
 });
 
 describe('runWithSession', () => {
-  it('runs the handler with the access token and leaves the cookies alone', async () => {
-    const handler = vi.fn(async (token: string) => `ok:${token.length > 0}`);
+  const run = (contextId: string | null) => {
+    const handler = vi.fn(async (session: { accessToken: string }) => session.accessToken);
+    return { handler, result: runWithSession(contextId, 't', 'Falhou', handler) };
+  };
 
-    await expect(runWithSession('t', 'Falhou', handler)).resolves.toEqual({
-      ok: true,
-      data: 'ok:true',
-    });
-    expect(handler).toHaveBeenCalledWith(cookieValue(AUTH_COOKIE.accessToken));
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  it("runs the handler once with the page's session and writes no cookie", async () => {
+    const { handler, result } = run(CONTEXT);
+
+    await expect(result).resolves.toEqual({ ok: true, data: SESSION.accessToken });
+    expect(handler).toHaveBeenCalledExactlyOnceWith(ON_SESSION);
+    expect(cookieWrites).toEqual([]);
   });
 
-  it('refreshes after a backend 401, retries and stores the new tokens', async () => {
-    mockBackend({
-      'POST /auth/refresh': () => ({ data: NEW_TOKENS }),
-      'GET /thing': onlyNewToken({ value: 1 }),
-    });
+  it.each([
+    ['nobody is signed in', signOut, CONTEXT, 401, 'E_SESSION_ENDED'],
+    ['another account signed in', signIn, LAPSED.contextId, 409, 'E_CONTEXT_CHANGED'],
+    ['the page was opened by a visitor', signIn, null, 409, 'E_CONTEXT_CHANGED'],
+    ['the access ended', signInLapsed, LAPSED.contextId, 401, 'E_ACCESS_EXPIRED'],
+    ['the browser holds two sessions', signInTwice, CONTEXT, 409, 'E_SESSION_CONFLICT'],
+  ])('refuses before calling the API when %s', async (_when, prepare, contextId, status, code) => {
+    prepare();
+    const { handler, result } = run(contextId);
 
-    const result = await runWithSession('t', 'Falhou', (accessToken) =>
-      backendMock.backendFetch('/thing', { accessToken })
-    );
-
-    expect(result).toEqual({ ok: true, data: { value: 1 } });
-    expect(cookieValue(AUTH_COOKIE.accessToken)).toBe(NEW_TOKENS.accessToken);
-    expect(cookieValue(AUTH_COOKIE.refreshToken)).toBe(NEW_TOKENS.refreshToken);
-  });
-
-  it('answers 401 and clears the cookies when the refresh fails', async () => {
-    mockBackend({
-      'POST /auth/refresh': () => {
-        throw backendError(401, { message: 'Invalid refresh token' });
-      },
-      'GET /thing': onlyNewToken({}),
-    });
-
-    const result = await runWithSession('t', 'Falhou', (accessToken) =>
-      backendMock.backendFetch('/thing', { accessToken })
-    );
-
-    expect(result).toEqual({ ok: false, status: 401, message: SESSION_EXPIRED });
-    expect(authCookiesCleared()).toBe(true);
-  });
-
-  it('answers 401 without calling the backend when there is no session', async () => {
-    setSession();
-    const handler = vi.fn();
-
-    await expect(runWithSession('t', 'Falhou', handler)).resolves.toMatchObject({
-      ok: false,
-      status: 401,
-    });
+    await expect(result).resolves.toMatchObject({ ok: false, status, code });
     expect(handler).not.toHaveBeenCalled();
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+    expect(cookieWrites).toEqual([]);
   });
 
-  it('maps other failures and keeps the session', async () => {
-    const result = await runWithSession('t', 'Não foi possível salvar', async () => {
-      throw backendError(422, {
-        message: 'Validation failure',
-        code: 'E_VALIDATION_ERROR',
+  it('keeps the session when this server cannot open the cookies', async () => {
+    signInWithUnknownKey();
+    const { handler, result } = run(CONTEXT);
+
+    await expect(result).resolves.toMatchObject({ status: 503, code: 'E_COOKIE_KEY_UNAVAILABLE' });
+    expect(handler).not.toHaveBeenCalled();
+    expect(cookieWrites).toEqual([]);
+  });
+
+  it.each([
+    [401, 'E_SESSION_ENDED'],
+    [422, 'E_VALIDATION_ERROR'],
+  ])('passes on a %i of the API without repeating it or touching cookies', async (status, code) => {
+    const handler = vi.fn(async () => {
+      throw backendError(status, {
+        message: 'Refused',
+        code,
         errors: [{ field: 'name', rule: 'required', message: 'The name field must be defined' }],
       });
     });
 
-    expect(result).toMatchObject({ ok: false, status: 422 });
+    const result = await runWithSession(CONTEXT, 't', 'Não foi possível salvar', handler);
+
+    expect(result).toMatchObject({ ok: false, status, code });
     expect(result.ok === false && result.fieldErrors).toHaveProperty('name');
-    expect(cookieValue(AUTH_COOKIE.accessToken)).toBeDefined();
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(cookieWrites).toEqual([]);
   });
 });

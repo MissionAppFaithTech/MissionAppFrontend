@@ -168,7 +168,7 @@ export type UpdateHeaderPayload = {
 };
 
 export async function updateHeader(payload: UpdateHeaderPayload): Promise<Partial<BackendUser>> {
-  const { user } = await callAction(() => updateAccountProfileAction(payload));
+  const { user } = await callAction((contextId) => updateAccountProfileAction(contextId, payload));
   return user;
 }
 
@@ -183,7 +183,9 @@ export type UpdatePublicContactsPayload = {
 export async function updatePublicContacts(
   payload: UpdatePublicContactsPayload
 ): Promise<Partial<BackendMissionary>> {
-  const { missionary } = await callAction(() => updatePublicContactsAction(payload));
+  const { missionary } = await callAction((contextId) =>
+    updatePublicContactsAction(contextId, payload)
+  );
   return missionary;
 }
 
@@ -209,11 +211,11 @@ export type UpdateAboutPayload = {
  */
 export async function updateAbout(payload: UpdateAboutPayload): Promise<MissionaryProfilePayload> {
   if (!payload.workAddress) {
-    return callAction(() => updateAboutAction(payload));
+    return callAction((contextId) => updateAboutAction(contextId, payload));
   }
 
   const { workAddress, ...rest } = payload;
-  return callAction(() =>
+  return callAction((contextId) =>
     callSealedAction({
       purpose: 'missionary.about.update',
       publicFields: {
@@ -230,7 +232,7 @@ export async function updateAbout(payload: UpdateAboutPayload): Promise<Missiona
           district: workAddress.district,
         },
       },
-      action: updateAboutAction,
+      action: (input) => updateAboutAction(contextId, input),
     })
   );
 }
@@ -247,14 +249,14 @@ export type ChangeAccountEmailPayload = {
  * The backend ends every session afterwards; the caller must send the user to login.
  */
 export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<void> {
-  await callAction(() =>
+  await callAction((contextId) =>
     callSealedAction({
       purpose: 'account.email.update',
       confidential: {
         email: payload.email,
         currentPassword: payload.currentPassword,
       },
-      action: changeEmailAction,
+      action: (input) => changeEmailAction(contextId, input),
     })
   );
 }
@@ -267,7 +269,7 @@ export type ChangeAccountPasswordPayload = {
 
 /** The backend ends every session afterwards; the caller must send the user to login. */
 export async function changeAccountPassword(payload: ChangeAccountPasswordPayload): Promise<void> {
-  await callAction(() =>
+  await callAction((contextId) =>
     callSealedAction({
       purpose: 'account.password.update',
       confidential: {
@@ -275,7 +277,7 @@ export async function changeAccountPassword(payload: ChangeAccountPasswordPayloa
         newPassword: payload.newPassword,
         newPasswordConfirmation: payload.newPasswordConfirmation,
       },
-      action: changePasswordAction,
+      action: (input) => changePasswordAction(contextId, input),
     })
   );
 }
@@ -292,7 +294,7 @@ export type CloseAccountPayload = {
  * deleted. The session ends either way; the caller sends the user away.
  */
 export async function closeAccount(payload: CloseAccountPayload): Promise<AccountClosure> {
-  const { closure } = await callAction(() =>
+  const { closure } = await callAction((contextId) =>
     callSealedAction({
       purpose: 'account.close',
       publicFields: {
@@ -302,7 +304,7 @@ export async function closeAccount(payload: CloseAccountPayload): Promise<Accoun
       confidential: {
         currentPassword: payload.currentPassword,
       },
-      action: closeAccountAction,
+      action: (input) => closeAccountAction(contextId, input),
     })
   );
   return closure;

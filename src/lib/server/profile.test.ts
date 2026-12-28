@@ -1,17 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAccountProfile } from '@/lib/api/accountProfile';
 import { BackendApiError } from '@/lib/api/backend';
-import { AUTH_COOKIE } from '@/lib/auth/cookies';
+import { ON_SESSION, resetActionHarness, signOut } from '@/test/actionHarness';
 import { loadMyProfile } from './profile';
 
-let accessToken: string | undefined;
-vi.mock('next/headers', () => ({
-  cookies: vi.fn(async () => ({
-    get: (name: string) =>
-      name === AUTH_COOKIE.accessToken && accessToken ? { name, value: accessToken } : undefined,
-  })),
-}));
-
+vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/accountProfile', () => ({ fetchAccountProfile: vi.fn() }));
 
 const payload = {
@@ -28,23 +21,23 @@ const payload = {
 
 describe('loadMyProfile', () => {
   beforeEach(() => {
-    accessToken = 'access-token';
+    resetActionHarness();
     vi.mocked(fetchAccountProfile).mockReset();
   });
 
   it('reports a logged-out visitor without calling the API', async () => {
-    accessToken = undefined;
+    signOut();
 
     await expect(loadMyProfile()).resolves.toEqual({ kind: 'anonymous' });
     expect(fetchAccountProfile).not.toHaveBeenCalled();
   });
 
-  it('maps the account payload into the profile with the access token', async () => {
+  it('maps the account payload into the profile with the session', async () => {
     vi.mocked(fetchAccountProfile).mockResolvedValue(payload as never);
 
     const result = await loadMyProfile();
 
-    expect(fetchAccountProfile).toHaveBeenCalledWith('access-token');
+    expect(fetchAccountProfile).toHaveBeenCalledWith(ON_SESSION);
     expect(result.kind).toBe('ok');
     expect(result.kind === 'ok' && result.profile).toMatchObject({
       username: 'ana',

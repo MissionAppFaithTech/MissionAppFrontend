@@ -1,5 +1,6 @@
 import { forwardedClientHeaders } from '@/lib/api/clientIp';
 import { getBackendApiBase } from '@/lib/api/config';
+import type { SealedSession } from '@/lib/session/sealedSession';
 
 export class BackendApiError extends Error {
   constructor(
@@ -12,10 +13,22 @@ export class BackendApiError extends Error {
   }
 }
 
+/** What the API asks for on a private route (backend ADR-0049). */
+export type SessionCredentials = Pick<SealedSession, 'accessToken' | 'proofDigest' | 'contextId'>;
+
+function sessionHeaders(session: SessionCredentials): Record<string, string> {
+  return {
+    Authorization: `Bearer ${session.accessToken}`,
+    'x-missionapp-browser-binding': session.proofDigest,
+    'x-missionapp-context': session.contextId,
+  };
+}
+
 type BackendFetchOptions = {
   method?: string;
   body?: unknown;
-  accessToken?: string;
+  /** Session making the request: its access token, browser proof and context. */
+  session?: SessionCredentials;
   headers?: HeadersInit;
 };
 
@@ -23,7 +36,7 @@ type BackendFetchOptions = {
  * Chamada server-to-server para a API Adonis (BFF → backend).
  */
 export async function backendFetch<T>(path: string, options: BackendFetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, accessToken, headers } = options;
+  const { method = 'GET', body, session, headers } = options;
   const url = `${getBackendApiBase()}${path.startsWith('/') ? path : `/${path}`}`;
 
   const response = await fetch(url, {
@@ -33,7 +46,7 @@ export async function backendFetch<T>(path: string, options: BackendFetchOptions
       'Content-Type': 'application/json',
       'x-client-type': 'web',
       ...(await forwardedClientHeaders()),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(session ? sessionHeaders(session) : {}),
       ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),

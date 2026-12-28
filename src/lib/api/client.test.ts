@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { ApiError, SESSION_EXPIRED_EVENT, bffRequest } from './client';
+import { SESSION_EXPIRED_EVENT, bindPageSession } from '@/lib/session/pageSession';
+import { ANONYMOUS_SESSION } from '@/lib/auth/session';
+import { authenticatedSession } from '@/test/session';
+import { ApiError, bffRequest } from './client';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -122,35 +125,57 @@ describe('bffRequest', () => {
     ).rejects.toMatchObject({ status: 409, message: 'Conflito', code: 'E_CONFLICT' });
   });
 
-  it('dispatches the session-expired event on 401 and still throws', async () => {
+  it('carries the session of the page', async () => {
+    bindPageSession(Promise.resolve(authenticatedSession('MISSIONARY', 'ana')));
+    fetchSpy.mockImplementation(async () => jsonResponse({}));
+
+    await bffRequest('/api/thing', { fallbackMessage: 'fallback' });
+
+    expect(fetchSpy.mock.calls[0][1]?.headers).toHaveProperty(
+      'x-missionapp-context',
+      'context-of-ana'
+    );
+    bindPageSession(Promise.resolve(ANONYMOUS_SESSION));
+  });
+
+  it.each([
+    ['E_SESSION_ENDED', 'expired'],
+    ['E_INVALID_TOKEN', 'expired'],
+    ['E_UNAUTHORIZED_ACCESS', 'expired'],
+    ['E_REFRESH_REUSED', 'security'],
+  ])('announces that the session is over on %s and still throws', async (code, reason) => {
     const listener = vi.fn();
     window.addEventListener(SESSION_EXPIRED_EVENT, listener);
-    fetchSpy.mockResolvedValue(jsonResponse({ message: 'Sessão expirada' }, 401));
+    fetchSpy.mockResolvedValue(jsonResponse({ message: 'Sessão expirada', code }, 401));
 
     try {
       await expect(bffRequest('/api/thing', { fallbackMessage: 'fallback' })).rejects.toMatchObject(
         { status: 401, message: 'Sessão expirada' }
       );
       expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener.mock.calls[0][0]).toHaveProperty('detail', reason);
     } finally {
       window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
     }
   });
 
-  it.each([403, 404, 500])('does not dispatch the session-expired event on %i', async (status) => {
-    const listener = vi.fn();
-    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
-    fetchSpy.mockResolvedValue(jsonResponse({ message: 'erro' }, status));
+  it.each([401, 403, 404, 500])(
+    'does not dispatch the session-expired event on %i',
+    async (status) => {
+      const listener = vi.fn();
+      window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+      fetchSpy.mockResolvedValue(jsonResponse({ message: 'erro' }, status));
 
-    try {
-      await expect(bffRequest('/api/thing', { fallbackMessage: 'fallback' })).rejects.toMatchObject(
-        { status }
-      );
-      expect(listener).not.toHaveBeenCalled();
-    } finally {
-      window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+      try {
+        await expect(
+          bffRequest('/api/thing', { fallbackMessage: 'fallback' })
+        ).rejects.toMatchObject({ status });
+        expect(listener).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+      }
     }
-  });
+  );
 
   it('maps a network failure to ApiError with status 0 and a connectivity message', async () => {
     const listener = vi.fn();

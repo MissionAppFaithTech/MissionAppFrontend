@@ -47,7 +47,7 @@ describe('post image upload', () => {
       body: file,
       credentials: 'omit',
     });
-    expect(completeMediaUploadAction).toHaveBeenCalledWith(IMAGE_ID);
+    expect(completeMediaUploadAction).toHaveBeenCalledWith(null, IMAGE_ID);
     await uploadPostImage(file, progress);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(completeMediaUploadAction).toHaveBeenCalledTimes(1);
@@ -118,12 +118,12 @@ describe('post mutations', () => {
   it('creates a post with the trimmed caption', async () => {
     vi.mocked(createPostAction).mockResolvedValue({ ok: true, data: postFixture });
     await expect(createPost({ content: '  Notícias do campo  ' })).resolves.toEqual(postFixture);
-    expect(createPostAction).toHaveBeenCalledWith({ content: 'Notícias do campo' });
+    expect(createPostAction).toHaveBeenCalledWith(null, { content: 'Notícias do campo' });
   });
   it('updates a post and may clear its highlight link', async () => {
     vi.mocked(updatePostAction).mockResolvedValue({ ok: true, data: postFixture });
     await updatePost(POST_ID, { highlightLink: null });
-    expect(updatePostAction).toHaveBeenCalledWith(POST_ID, { highlightLink: null });
+    expect(updatePostAction).toHaveBeenCalledWith(null, POST_ID, { highlightLink: null });
   });
   it('deletes a post by id and passes on a failure message', async () => {
     vi.mocked(deletePostAction).mockResolvedValue({
@@ -135,6 +135,6 @@ describe('post mutations', () => {
       status: 403,
       message: 'Você não pode excluir esta postagem.',
     });
-    expect(deletePostAction).toHaveBeenCalledWith(POST_ID);
+    expect(deletePostAction).toHaveBeenCalledWith(null, POST_ID);
   });
 });

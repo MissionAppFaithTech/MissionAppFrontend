@@ -223,6 +223,7 @@ describe('catalog.service', () => {
       createMissionaryAgency({ ...EMPTY_MISSIONARY_AGENCY, name: 'Nova Agência' })
     ).resolves.toEqual({ id: 'agency-2', name: 'Nova Agência' });
     expect(createMissionaryAgencyAction).toHaveBeenCalledWith(
+      null,
       expect.objectContaining({ name: 'Nova Agência' })
     );
     // The next search of the catalog must include the new agency.
@@ -310,6 +311,7 @@ describe('catalog.service', () => {
       })
     ).resolves.toEqual({ id: 'fc-1', name: 'Igreja Batista Renovada' });
     expect(updateFaithCommunityAction).toHaveBeenCalledWith(
+      null,
       'fc-1',
       expect.objectContaining({ name: 'Igreja Batista Renovada', city: 'Niterói' })
     );

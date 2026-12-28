@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { emptyProfile } from '@/services/profile.service';
+import { SESSION_EXPIRED_EVENT } from '@/lib/session/pageSession';
 import { loadMyProfile } from '@/lib/server/profile';
 import type { ProfileData } from '@/types/profile';
 import ProfileLayout from './layout';
@@ -10,10 +11,20 @@ const mockRedirect = vi.fn((url: string) => {
   throw new Error(`NEXT_REDIRECT ${url}`);
 });
 vi.mock('next/navigation', () => ({
+  useRouter: vi.fn(),
   redirect: (url: string) => mockRedirect(url),
 }));
 
 vi.mock('@/lib/server/profile', () => ({ loadMyProfile: vi.fn() }));
+
+// The guard has its own tests; here it only has to protect the page for this role.
+vi.mock('@/components/auth/PrivateArea', () => ({
+  default: ({ role, children }: { role: string; children: ReactNode }) => (
+    <div data-testid="private-area" data-role={role}>
+      {children}
+    </div>
+  ),
+}));
 
 // The client layout has its own tests; here only what the server hands it matters.
 vi.mock('@/components/profile/MissionaryProfileLayout', () => ({
@@ -35,15 +46,17 @@ vi.mock('@/components/profile/MissionaryProfileLayout', () => ({
   ),
 }));
 
+type Owner = { type: (p: unknown) => Promise<ReactNode>; props: unknown };
+
 /**
- * React DOM cannot render an async Server Component, so this awaits the layout's
- * Suspense child (the server part) as Next.js would and renders what it returns.
+ * React DOM cannot render an async Server Component, so this awaits the
+ * layout's server part as Next.js would and renders what it returns.
  */
 async function renderLayout() {
   const tree = ProfileLayout({ children: <p>Conteúdo da aba</p> });
-  const owner = (
-    tree.props as { children: { type: (p: unknown) => Promise<ReactNode>; props: unknown } }
-  ).children;
+  const guard = (tree.props as { children: { props: { role: string; children: Owner } } }).children;
+  expect(guard.props.role).toBe('MISSIONARY');
+  const owner = guard.props.children;
   return render(await owner.type(owner.props));
 }
 
@@ -92,10 +105,15 @@ describe('missionary profile layout', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/login');
   });
 
-  it('asks to log in again when the session expired, returning to the profile', async () => {
+  it('ends the session in the browser when the API says it is over', async () => {
     vi.mocked(loadMyProfile).mockResolvedValue({ kind: 'expired' });
+    const onEnd = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onEnd);
 
-    await expect(renderLayout()).rejects.toThrow('NEXT_REDIRECT');
-    expect(mockRedirect).toHaveBeenCalledWith('/login?reason=expired&next=/profile');
+    await renderLayout();
+
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Conteúdo da aba')).not.toBeInTheDocument();
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onEnd);
   });
 });

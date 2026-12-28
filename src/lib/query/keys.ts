@@ -13,7 +13,6 @@ export const queryKeys = {
   catalogSearches: (kind: CatalogKind) => ['catalog-search', kind] as const,
   /** One page of a catalog search, by normalized term. */
   catalogSearch: (kind: CatalogKind, term: string) => ['catalog-search', kind, term] as const,
-  activeSessions: () => ['active-sessions'] as const,
   /** A missionary's public posts, per viewer (a member also gets `isLiked`). */
   publicPosts: (username: string, viewer: string) => ['public-posts', username, viewer] as const,
   /** Whether the viewer follows one user (per account: cleared on logout). */

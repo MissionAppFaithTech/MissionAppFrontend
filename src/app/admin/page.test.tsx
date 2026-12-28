@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { authenticatedSession, renderWithSession } from '@/test/session';
@@ -9,6 +10,15 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
 
+// The guard has its own tests; here it only has to protect the page for this role.
+vi.mock('@/components/auth/PrivateArea', () => ({
+  default: ({ role, children }: { role: string; children: ReactNode }) => (
+    <div data-testid="private-area" data-role={role}>
+      {children}
+    </div>
+  ),
+}));
+
 describe('admin home route (/admin)', () => {
   it('lists the registrations inside the admin shell for an administrator', async () => {
     await renderWithSession(
@@ -18,6 +28,7 @@ describe('admin home route (/admin)', () => {
       authenticatedSession('ADMIN')
     );
 
+    expect(screen.getByTestId('private-area')).toHaveAttribute('data-role', 'ADMIN');
     const main = screen.getByRole('main');
     expect(
       within(main).getByRole('heading', { level: 1, name: 'Missionários cadastrados' })

@@ -1,19 +1,17 @@
 'use server';
 
-import { cookies, headers } from 'next/headers';
-import type { AuthTokensResponse, AuthUser } from '@/lib/api/auth-response';
+import { cookies } from 'next/headers';
+import type { AuthUser } from '@/lib/api/auth-response';
 import { BackendApiError, backendFetch } from '@/lib/api/backend';
 import { toBffError } from '@/lib/api/errors';
 import { browserHeaders } from '@/lib/auth/browserId';
-import { expireAuthCookies, setAuthCookies, AUTH_COOKIE } from '@/lib/auth/cookies';
-import { deviceHeaders, deviceIdFor, rememberDeviceId } from '@/lib/auth/device';
-import { isAccessTokenExpiring } from '@/lib/auth/jwt';
 import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
+import { readRequestSession } from '@/lib/server/requestSession';
+import { endRemotely, forgetSession, openSessionWith } from '@/lib/server/sessionTokens';
 import {
   forgotPasswordInputSchema,
   loginInputSchema,
   resetPasswordInputSchema,
-  sessionIdSchema,
 } from '@/schemas/actions.schema';
 
 /** Authentication mutations (ADR-0006 & Zero-Trust BFF ADR-0046). */
@@ -28,20 +26,12 @@ export async function loginAction(input: {
   if (!parsed.ok) return parsed;
 
   try {
-    const store = await cookies();
-    // NOTE: same device id as earlier logins → the API replaces that session (ADR-0007).
-    const deviceId = deviceIdFor(store);
-    const result = await backendFetch<AuthTokensResponse>('/auth/login', {
-      method: 'POST',
-      body: parsed.data,
-      headers: { ...deviceHeaders(await headers(), deviceId), ...browserHeaders(store) },
-    });
-    setAuthCookies(store, {
-      accessToken: result.data.accessToken,
-      refreshToken: result.data.refreshToken,
-    });
-    rememberDeviceId(store, deviceId);
-    return { ok: true, data: { user: result.data.user } };
+    const { user } = await openSessionWith<{ user: AuthUser }>(
+      '/auth/login',
+      parsed.data,
+      browserHeaders(await cookies())
+    );
+    return { ok: true, data: { user } };
   } catch (error) {
     return actionFailure(
       error,
@@ -52,29 +42,22 @@ export async function loginAction(input: {
 }
 
 /**
- * Revokes the session family on the backend and always clears the auth cookies,
- * even when the backend is unreachable, so the browser is logged out locally.
+ * Ends the page's session. This browser is always logged out, even when the API does not
+ * confirm; another session, started in another tab, is left as it is.
  */
-export async function logoutAction(): Promise<ActionResult<{ message: string }>> {
-  const store = await cookies();
-  const accessToken = store.get(AUTH_COOKIE.accessToken)?.value;
-  const refreshToken = store.get(AUTH_COOKIE.refreshToken)?.value;
-
-  if (refreshToken) {
-    try {
-      await backendFetch('/auth/logout', {
-        method: 'DELETE',
-        body: { refreshToken },
-        // The refresh token alone revokes the session; an expired bearer would only fail.
-        accessToken:
-          accessToken && !isAccessTokenExpiring(accessToken, 0) ? accessToken : undefined,
-      });
-    } catch (error) {
-      console.error('[actions/logout]', error);
+export async function logoutAction(
+  contextId: string | null
+): Promise<ActionResult<{ message: string }>> {
+  const reading = await readRequestSession();
+  if (reading.kind === 'session') {
+    const { session } = reading;
+    if (session.contextId !== contextId) {
+      const changed = new BackendApiError('Context changed', 409, { code: 'E_CONTEXT_CHANGED' });
+      return actionFailure(changed, 'Não foi possível sair', 'actions/logout');
     }
+    await endRemotely(session);
   }
-
-  expireAuthCookies(store);
+  if (contextId) await forgetSession(contextId);
   return { ok: true, data: { message: 'Você saiu da sua conta.' } };
 }
 
@@ -139,38 +122,17 @@ export async function resetPasswordAction(input: {
   }
 }
 
-/**
- * Ends another device's session. The list only offers it for other sessions:
- * this one ends through logout (ADR-0007).
- */
-export async function endSessionAction(
-  sessionId: string
-): Promise<ActionResult<{ message: string }>> {
-  const parsed = parseInput(sessionIdSchema, sessionId, 'Sessão inválida');
-  if (!parsed.ok) return parsed;
-
-  return runWithSession(
-    'actions/end-session',
-    'Não foi possível encerrar a sessão',
-    async (accessToken) => {
-      await backendFetch(`/auth/sessions/${encodeURIComponent(parsed.data)}`, {
-        method: 'DELETE',
-        accessToken,
-      });
-      return { message: 'Sessão encerrada.' };
-    }
-  );
-}
-
 /** Ends every session, including this one, so the auth cookies are cleared too. */
-export async function endAllSessionsAction(): Promise<ActionResult<{ message: string }>> {
-  const store = await cookies();
+export async function endAllSessionsAction(
+  contextId: string | null
+): Promise<ActionResult<{ message: string }>> {
   return runWithSession(
+    contextId,
     'actions/end-all-sessions',
     'Não foi possível encerrar as sessões',
-    async (accessToken) => {
-      await backendFetch('/auth/sessions', { method: 'DELETE', accessToken });
-      expireAuthCookies(store);
+    async (session) => {
+      await backendFetch('/auth/sessions', { method: 'DELETE', session });
+      await forgetSession(session.contextId);
       return { message: 'Todas as sessões foram encerradas.' };
     }
   );

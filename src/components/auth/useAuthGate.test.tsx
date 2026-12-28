@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '@/components/auth/SessionProvider';
 import { useAuthGate, useViewerSession } from '@/components/auth/useAuthGate';
-import type { SessionSnapshot } from '@/lib/auth/session';
+import { ANONYMOUS_SESSION, type SessionSnapshot } from '@/lib/auth/session';
+import { authenticatedSession } from '@/test/session';
 
-const MEMBER: SessionSnapshot = { status: 'authenticated', userId: 'u1', role: 'SUPPORTER' };
-const VISITOR: SessionSnapshot = { status: 'anonymous', userId: null, role: null };
+const MEMBER = authenticatedSession('SUPPORTER');
+const VISITOR = ANONYMOUS_SESSION;
 
 function Follow({ onFollow }: { onFollow: () => void }) {
   const { guard, authDialog } = useAuthGate();

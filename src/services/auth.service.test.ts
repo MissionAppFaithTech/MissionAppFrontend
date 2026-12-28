@@ -1,15 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import {
-  listActiveSessions,
-  login,
-  requestPasswordReset,
-  resetPassword,
-  terminateAllSessions,
-  endSession,
-} from './auth.service';
+import { login, requestPasswordReset, resetPassword, terminateAllSessions } from './auth.service';
 import {
   endAllSessionsAction,
-  endSessionAction,
   loginAction,
   requestPasswordResetAction,
   resetPasswordAction,
@@ -19,7 +11,6 @@ import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 
 vi.mock('@/app/actions/auth', () => ({
   endAllSessionsAction: vi.fn(),
-  endSessionAction: vi.fn(),
   loginAction: vi.fn(),
   logoutAction: vi.fn(),
   requestPasswordResetAction: vi.fn(),
@@ -131,67 +122,6 @@ describe('auth.service', () => {
         token: 'server-token',
         newPassword: 'Password1!',
         newPasswordConfirmation: 'Password1!',
-      });
-    });
-  });
-
-  describe('listActiveSessions', () => {
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    it('GETs /api/auth/sessions and unwraps the list', async () => {
-      const sessions = [
-        {
-          id: 's-1',
-          deviceType: 'web',
-          deviceName: 'Chrome',
-          ipAddress: '127.0.0.1',
-          lastUsedAt: null,
-          createdAt: '2026-01-01T00:00:00Z',
-          current: true,
-        },
-      ];
-      const fetchSpy = vi
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue(new Response(JSON.stringify({ data: sessions }), { status: 200 }));
-
-      await expect(listActiveSessions()).resolves.toEqual(sessions);
-      expect(fetchSpy.mock.calls[0][0]).toBe('/api/auth/sessions');
-      expect(fetchSpy.mock.calls[0][1]?.method).toBe('GET');
-    });
-
-    it('rejects with the fallback message on failure', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
-
-      await expect(listActiveSessions()).rejects.toMatchObject({
-        status: 500,
-        message: 'Não foi possível carregar as sessões',
-      });
-    });
-  });
-
-  describe('endSession', () => {
-    it('ends the chosen session through the Server Action', async () => {
-      vi.mocked(endSessionAction).mockResolvedValue({
-        ok: true,
-        data: { message: 'Sessão encerrada.' },
-      });
-
-      await expect(endSession('s-2')).resolves.toEqual({ message: 'Sessão encerrada.' });
-      expect(endSessionAction).toHaveBeenCalledWith('s-2');
-    });
-
-    it('rejects with the action error', async () => {
-      vi.mocked(endSessionAction).mockResolvedValue({
-        ok: false,
-        status: 404,
-        message: 'Esta sessão já foi encerrada.',
-      });
-
-      await expect(endSession('s-2')).rejects.toMatchObject({
-        status: 404,
-        message: 'Esta sessão já foi encerrada.',
       });
     });
   });

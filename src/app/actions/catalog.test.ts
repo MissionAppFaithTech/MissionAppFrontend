@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRefreshCache } from '@/lib/api/bff';
 import {
-  ACCESS,
+  CONTEXT,
+  ON_SESSION,
   backendMock,
   cacheMock,
   mockBackend,
   resetActionHarness,
-  setSession,
+  signOut,
 } from '@/test/actionHarness';
 import {
   createFaithCommunityAction,
@@ -19,7 +19,6 @@ vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMo
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
 
 beforeEach(() => {
-  clearRefreshCache();
   resetActionHarness();
 });
 
@@ -31,14 +30,16 @@ describe('catalog actions', () => {
       }),
     });
 
-    await expect(createMissionaryAgencyAction({ name: ' JMN ', city: 'Rio' })).resolves.toEqual({
+    await expect(
+      createMissionaryAgencyAction(CONTEXT, { name: ' JMN ', city: 'Rio' })
+    ).resolves.toEqual({
       ok: true,
       data: { id: 'ag-1', name: 'JMN' },
     });
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/missionary-agencies', {
       method: 'POST',
       body: { name: 'JMN', city: 'Rio' },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
     // The cached BFF searches must list the new agency at once (ADR-0041).
     expect(cacheMock.updateTag.mock.calls).toEqual([['catalog:missionaryAgencies']]);
@@ -51,7 +52,9 @@ describe('catalog actions', () => {
       }),
     });
 
-    await expect(createFaithCommunityAction({ name: 'Igreja Batista Central' })).resolves.toEqual({
+    await expect(
+      createFaithCommunityAction(CONTEXT, { name: 'Igreja Batista Central' })
+    ).resolves.toEqual({
       ok: true,
       data: { id: 'fc-1', name: 'Igreja Batista Central' },
     });
@@ -65,7 +68,7 @@ describe('catalog actions', () => {
       }),
     });
 
-    await createFaithCommunityAction({
+    await createFaithCommunityAction(CONTEXT, {
       name: 'Igreja',
       pastorName: ' Pr. Ana ',
       pastorPhone: '+5521912345678',
@@ -74,31 +77,35 @@ describe('catalog actions', () => {
     expect(backendMock.backendFetch).toHaveBeenCalledWith('/faith-communities', {
       method: 'POST',
       body: { name: 'Igreja', pastorName: 'Pr. Ana', pastorPhone: '+5521912345678' },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
   });
 
   it('rejects a pastor phone without the name or outside E.164', async () => {
     await expect(
-      createFaithCommunityAction({ name: 'Igreja', pastorPhone: '+5521912345678' })
+      createFaithCommunityAction(CONTEXT, { name: 'Igreja', pastorPhone: '+5521912345678' })
     ).resolves.toMatchObject({
       ok: false,
       status: 422,
       fieldErrors: { pastorName: 'Informe o nome do pastor junto com o telefone' },
     });
     await expect(
-      createFaithCommunityAction({ name: 'Igreja', pastorName: 'Pr. Ana', pastorPhone: '21 9123' })
+      createFaithCommunityAction(CONTEXT, {
+        name: 'Igreja',
+        pastorName: 'Pr. Ana',
+        pastorPhone: '21 9123',
+      })
     ).resolves.toMatchObject({ ok: false, fieldErrors: { pastorPhone: expect.any(String) } });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
   it('rejects a nameless entry', async () => {
-    await expect(createFaithCommunityAction({ name: '  ' })).resolves.toMatchObject({
+    await expect(createFaithCommunityAction(CONTEXT, { name: '  ' })).resolves.toMatchObject({
       ok: false,
       status: 422,
       message: 'Dados da igreja inválidos',
     });
-    await expect(createMissionaryAgencyAction({ name: '' })).resolves.toMatchObject({
+    await expect(createMissionaryAgencyAction(CONTEXT, { name: '' })).resolves.toMatchObject({
       message: 'Dados da agência inválidos',
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
@@ -108,7 +115,7 @@ describe('catalog actions', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockBackend({ 'POST /faith-communities': () => ({ data: {} }) });
 
-    await expect(createFaithCommunityAction({ name: 'Igreja' })).resolves.toEqual({
+    await expect(createFaithCommunityAction(CONTEXT, { name: 'Igreja' })).resolves.toEqual({
       ok: false,
       status: 502,
       message: 'Não foi possível cadastrar a igreja',
@@ -118,9 +125,9 @@ describe('catalog actions', () => {
   });
 
   it('needs a session', async () => {
-    setSession();
+    signOut();
 
-    await expect(createMissionaryAgencyAction({ name: 'JMN' })).resolves.toMatchObject({
+    await expect(createMissionaryAgencyAction(CONTEXT, { name: 'JMN' })).resolves.toMatchObject({
       ok: false,
       status: 401,
     });
@@ -136,7 +143,7 @@ describe('catalog actions', () => {
     });
 
     await expect(
-      updateFaithCommunityAction(id, {
+      updateFaithCommunityAction(CONTEXT, id, {
         name: ' Igreja Batista Renovada ',
         city: 'Niterói',
         pastorName: 'Pr. João',
@@ -155,27 +162,27 @@ describe('catalog actions', () => {
         pastorName: 'Pr. João',
         pastorPhone: '+5521988887777',
       },
-      accessToken: ACCESS,
+      session: ON_SESSION,
     });
     expect(cacheMock.updateTag).toHaveBeenCalledWith('catalog:faithCommunities');
     expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:samuel_m');
   });
 
   it('rejects updating a faith community with an invalid UUID', async () => {
-    await expect(updateFaithCommunityAction('nao-uuid', { name: 'Igreja' })).resolves.toMatchObject(
-      {
-        ok: false,
-        status: 422,
-        message: 'Comunidade de fé inválida',
-      }
-    );
+    await expect(
+      updateFaithCommunityAction(CONTEXT, 'nao-uuid', { name: 'Igreja' })
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      message: 'Comunidade de fé inválida',
+    });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
   it('rejects invalid faith community data before calling the backend', async () => {
     const id = '019a0000-0000-7000-9000-00000000c001';
 
-    await expect(updateFaithCommunityAction(id, { name: '' })).resolves.toMatchObject({
+    await expect(updateFaithCommunityAction(CONTEXT, id, { name: '' })).resolves.toMatchObject({
       ok: false,
       status: 422,
       message: 'Dados da igreja inválidos',
@@ -184,10 +191,12 @@ describe('catalog actions', () => {
   });
 
   it('needs a session to update a faith community', async () => {
-    setSession();
+    signOut();
 
     await expect(
-      updateFaithCommunityAction('019a0000-0000-7000-9000-00000000c001', { name: 'Igreja' })
+      updateFaithCommunityAction(CONTEXT, '019a0000-0000-7000-9000-00000000c001', {
+        name: 'Igreja',
+      })
     ).resolves.toMatchObject({ ok: false, status: 401 });
     expect(cacheMock.updateTag).not.toHaveBeenCalled();
   });
