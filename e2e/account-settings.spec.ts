@@ -166,6 +166,10 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
     const password = dialog.getByLabel(/^Senha atual/);
     await expect(password).toBeFocused();
 
+    // Audit the settled dialog: mid fade-in, axe measures blended colors.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== 'running')
+    );
     const axe = await new AxeBuilder({ page })
       .include('[role="dialog"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

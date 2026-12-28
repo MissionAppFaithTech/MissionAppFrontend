@@ -8,6 +8,7 @@ import {
 import { ApiError } from '@/lib/api/client';
 import * as accountService from '@/services/account.service';
 import { useMissionaryRegisterStore } from './missionaryRegisterStore';
+import { settleAll } from '@/lib/settleAll';
 
 vi.mock('@/services/account.service', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/account.service')>();
@@ -447,7 +448,7 @@ describe('missionaryRegisterStore', () => {
       const second = submit();
       expect(useMissionaryRegisterStore.getState().submission).toEqual({ pending: true });
       finish();
-      await Promise.all([first, second]);
+      await settleAll([first, second]);
 
       expect(registerMissionary).toHaveBeenCalledTimes(1);
       expect(useMissionaryRegisterStore.getState()).toMatchObject({ step: 4, submission: {} });

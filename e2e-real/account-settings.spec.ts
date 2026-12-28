@@ -64,10 +64,8 @@ test.describe('Configurações de Conta (backend real)', () => {
   });
 
   test('refuses an e-mail already in use by another account', async ({ page, request }) => {
-    const [account, other] = await Promise.all([
-      createSupporter(request),
-      createSupporter(request),
-    ]);
+    const account = await createSupporter(request);
+    const other = await createSupporter(request);
     await login(page, account.email, account.password);
     await openSettings(page, 'supporter');
 

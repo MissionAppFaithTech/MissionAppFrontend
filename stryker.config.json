@@ -11,7 +11,8 @@
     "src/lib/auth/browserId.ts",
     "src/lib/auth/prepareBrowser.ts",
     "src/lib/server/sameOrigin.ts",
-    "src/hooks/useRetryWait.ts"
+    "src/hooks/useRetryWait.ts",
+    "src/lib/settleAll.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {

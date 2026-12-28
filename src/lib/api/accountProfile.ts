@@ -7,6 +7,7 @@ import type {
   BackendWorkAddress,
   NamedRef,
 } from '@/types/backend';
+import { settleAll } from '@/lib/settleAll';
 
 type BackendProfileResponse = {
   data: {
@@ -72,7 +73,7 @@ export async function fetchAccountProfile(accessToken: string): Promise<AccountP
     accessToken,
   });
 
-  const [missionaryAgency, faithCommunity] = await Promise.all([
+  const [missionaryAgency, faithCommunity] = await settleAll([
     catalogName(
       'missionaryAgency',
       data.missionaryAgency,
