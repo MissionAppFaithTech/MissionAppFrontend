@@ -97,7 +97,8 @@ test.describe('Cadastro — validação por etapa e acessibilidade', () => {
     await expect(progress).toContainText('Etapa 1 de 3');
 
     const button = visible(page.getByRole('button', { name: 'Continuar' }));
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The step grows into place: measure it at rest.
+    await expect.poll(async () => (await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth

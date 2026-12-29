@@ -139,7 +139,7 @@ export default function ImageDropzone({
               fill
               unoptimized
               sizes="(max-width: 600px) 100vw, 800px"
-              style={{ objectFit: 'cover' }}
+              className="object-cover"
             />
             {/* Always visible: touch screens have no hover. */}
             <Box

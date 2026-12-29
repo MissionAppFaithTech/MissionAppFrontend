@@ -265,9 +265,9 @@ ${docLabel}: ${bankData.documento}`;
 
           {isLoading ? (
             <Stack spacing={1.5} aria-busy="true" aria-label="Carregando dados de doação">
-              <Skeleton variant="rounded" height={72} />
-              <Skeleton variant="rounded" height={44} />
-              <Skeleton variant="rounded" height={64} />
+              <Skeleton variant="rounded" sx={{ height: 72 }} />
+              <Skeleton variant="rounded" sx={{ height: 44 }} />
+              <Skeleton variant="rounded" sx={{ height: 64 }} />
             </Stack>
           ) : loadError ? (
             <Stack spacing={1.5}>

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 import { createMissionary, login } from './support/accounts';
 
 /** Forms used before our scripts arrive, against the real backend and on every browser. */

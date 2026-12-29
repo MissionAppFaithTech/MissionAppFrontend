@@ -10,7 +10,7 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
-import { useViewerSession } from '@/components/auth/useAuthGate';
+import { useSession } from '@/components/auth/SessionProvider';
 import MissionaryCampaignSection from '@/components/campaign/MissionaryCampaignSection';
 import ExampleDataBadge from '@/components/common/ExampleDataBadge';
 import GuestCtaBanner from '@/components/common/GuestCtaBanner';
@@ -50,8 +50,7 @@ type PublicMissionaryProfileViewProps = {
 /**
  * A missionary's public profile, the same page for everyone (RF 1.4, RF 10):
  * visitors read it all and are asked to log in only to interact (RF 1.4.1);
- * members follow, like and report from it. Renders without waiting for the
- * session, so the page stays prerendered (ADR-0005).
+ * members follow, like and report from it.
  */
 export default function PublicMissionaryProfileView({
   profile,
@@ -60,7 +59,6 @@ export default function PublicMissionaryProfileView({
   campaign,
 }: PublicMissionaryProfileViewProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('sobre');
-  const viewer = useViewerSession();
   const missionaryCampaign =
     campaign === undefined ? getMockCampaignForMissionary(profile.username) : campaign;
 
@@ -68,15 +66,7 @@ export default function PublicMissionaryProfileView({
     <Stack spacing={{ xs: 2, sm: 2.5 }}>
       <ProfileSummaryCard profile={profile} isOwnProfile={false} />
 
-      {/* Only a visitor is invited to sign up (RF 1.4.1); a member already has an account. */}
-      {viewer?.status === 'anonymous' ? (
-        <GuestCtaBanner
-          title="Crie sua conta para acompanhar"
-          description="Com uma conta você segue missionários, recebe atualizações do campo e apoia campanhas diretamente pelo app."
-          buttonText="Criar conta"
-          buttonHref="/select-role"
-        />
-      ) : null}
+      <VisitorInvitation />
 
       <Paper
         elevation={0}
@@ -164,5 +154,21 @@ export default function PublicMissionaryProfileView({
         </>
       )}
     </Stack>
+  );
+}
+
+/**
+ * Only a visitor is invited to sign up (RF 1.4.1); a member already has an account. It
+ * comes with the page, since appearing later would push the tabs away from under a finger.
+ */
+function VisitorInvitation() {
+  if (useSession().status !== 'anonymous') return null;
+  return (
+    <GuestCtaBanner
+      title="Crie sua conta para acompanhar"
+      description="Com uma conta você segue missionários, recebe atualizações do campo e apoia campanhas diretamente pelo app."
+      buttonText="Criar conta"
+      buttonHref="/select-role"
+    />
   );
 }

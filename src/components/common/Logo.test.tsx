@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import Logo from './Logo';
 import { SessionProvider as SessionProviderForTest } from '@/components/auth/SessionProvider';
+import { UNKNOWN_SESSION } from '@/lib/auth/session';
 import { authenticatedSession, renderWithSession } from '@/test/session';
 
 const link = () => screen.getByRole('link', { name: 'Mission App' });
@@ -35,6 +36,11 @@ describe('Logo', () => {
       </SessionProviderForTest>
     );
     expect(screen.getByRole('link', { name: 'Mission App' })).toHaveAttribute('href', '/');
+  });
+
+  it('asks the server on a page built in advance, which cannot know who opened it', async () => {
+    await renderWithSession(<Logo />, UNKNOWN_SESSION);
+    await expectHref('/api/auth/home');
   });
 
   it('works without a session provider (visitor)', async () => {

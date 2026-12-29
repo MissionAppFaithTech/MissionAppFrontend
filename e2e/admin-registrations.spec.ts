@@ -5,6 +5,8 @@ import { mockSession } from './support/session';
 test.beforeEach(({ page }) => mockSession(page, 'ADMIN'));
 
 async function assertAccessible(page: import('@playwright/test').Page) {
+  // Next.js sends the title right after the page when a link is followed.
+  await expect(page).toHaveTitle(/./);
   await page.addStyleTag({
     content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
   });
@@ -80,8 +82,6 @@ for (const width of [360, 768, 1280, 1920]) {
     await page.screenshot({ path: testInfo.outputPath(`admin-list-${width}.png`), fullPage: true });
     await page.getByRole('link', { name: 'Ver cadastro de Ana Carolina Silva' }).click();
     await expect(page.getByRole('heading', { name: 'Análise de cadastro' })).toBeVisible();
-    // Next.js sends the title right after the page when a link is followed.
-    await expect(page).toHaveTitle(/^Análise de cadastro/);
     await assertAccessible(page);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.screenshot({

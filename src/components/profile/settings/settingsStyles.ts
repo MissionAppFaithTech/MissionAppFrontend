@@ -38,7 +38,9 @@ export function sectionHeaderSlots(titleId: string) {
  */
 export const SETTINGS_FIELDS_SX: SxProps<Theme> = {
   '& .MuiOutlinedInput-root': {
-    bgcolor: (t) => (t.palette.mode === 'dark' ? 'action2.fieldBg' : 'background.paper'),
+    bgcolor: 'background.paper',
+    // CSS picks the theme, so the color is right before the page starts.
+    '.dark &': { bgcolor: 'action2.fieldBg' },
     '& input:-webkit-autofill, & input:-webkit-autofill:hover, & input:-webkit-autofill:focus, & input:-webkit-autofill:active':
       {
         WebkitBoxShadow: '0 0 0 1000px var(--mui-palette-background-paper) inset !important',

@@ -344,11 +344,7 @@ function LandingHero() {
           fill
           preload
           sizes="100vw"
-          style={{
-            objectFit: 'cover',
-            objectPosition: 'center',
-            opacity: isDark ? 0.6 : 0.3,
-          }}
+          className={isDark ? 'object-cover opacity-60' : 'object-cover opacity-30'}
         />
         {isDark && (
           <Box
@@ -375,12 +371,7 @@ function LandingHero() {
           fill
           preload
           sizes="100vw"
-          style={{
-            objectFit: 'cover',
-            objectPosition: 'center',
-            opacity: isDark ? 0.85 : 1,
-            filter: isDark ? 'contrast(1.05) brightness(0.95)' : 'none',
-          }}
+          className={isDark ? 'object-cover opacity-85 brightness-95 contrast-105' : 'object-cover'}
         />
         {isDark && (
           <Box
@@ -470,7 +461,7 @@ function FeaturedCampaignCard() {
           alt=""
           fill
           sizes="(min-width: 900px) 45vw, 100vw"
-          style={{ objectFit: 'cover' }}
+          className="object-cover"
         />
       </Box>
       <Stack spacing={2} sx={{ p: { xs: 3, md: 5 }, minWidth: 0, justifyContent: 'center' }}>

@@ -277,15 +277,17 @@ describe('AccountSettingsView Component', () => {
       ['dark', 'var(--mui-palette-background-paper)'],
     ] as const)('uses the %s scheme surface behind the links', (mode, background) => {
       renderWithQuery(
-        <ThemeProvider
-          theme={createAppTheme()}
-          defaultMode={mode}
-          storageManager={null}
-          colorSchemeNode={null}
-          forceThemeRerender
-        >
-          <AccountSettingsView role="missionary" />
-        </ThemeProvider>
+        <div className={mode}>
+          <ThemeProvider
+            theme={createAppTheme()}
+            defaultMode={mode}
+            storageManager={null}
+            colorSchemeNode={null}
+            forceThemeRerender
+          >
+            <AccountSettingsView role="missionary" />
+          </ThemeProvider>
+        </div>
       );
 
       const quickNav = screen.getByRole('navigation', { name: 'Navegação rápida' });

@@ -69,7 +69,7 @@ export default function PostCard({
                   fill
                   unoptimized
                   sizes="(max-width: 600px) 100vw, 700px"
-                  style={{ objectFit: 'contain' }}
+                  className="object-contain"
                 />
               </Box>
             ) : (

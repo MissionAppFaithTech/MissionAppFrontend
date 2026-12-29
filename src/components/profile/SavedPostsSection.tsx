@@ -207,7 +207,7 @@ export default function SavedPostsSection({ posts }: SavedPostsSectionProps) {
                       fill
                       preload
                       sizes="(max-width: 600px) 100vw, 640px"
-                      style={{ objectFit: 'cover' }}
+                      className="object-cover"
                     />
                   </Box>
                 ) : null}

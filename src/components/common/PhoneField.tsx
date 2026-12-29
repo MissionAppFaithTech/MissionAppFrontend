@@ -6,8 +6,19 @@ import FormHelperText from '@mui/material/FormHelperText';
 import InputAdornment from '@mui/material/InputAdornment';
 import InputLabel from '@mui/material/InputLabel';
 import OutlinedInput from '@mui/material/OutlinedInput';
-import { CountrySelector, usePhoneInput } from 'react-international-phone';
+import {
+  CountrySelector,
+  defaultCountries,
+  parseCountry,
+  usePhoneInput,
+} from 'react-international-phone';
 import 'react-international-phone/style.css';
+
+/** Our own copy of the flags: the library asks another company's server for them. */
+const FLAGS = defaultCountries.map((data) => {
+  const { iso2 } = parseCountry(data);
+  return { iso2, src: `/flags/${iso2}.svg` };
+});
 
 type PhoneFieldProps = {
   id?: string;
@@ -164,6 +175,7 @@ function PhoneFieldInput({
         startAdornment={
           <InputAdornment position="start" sx={{ mr: 0.5 }}>
             <CountrySelector
+              flags={FLAGS}
               selectedCountry={country.iso2}
               onSelect={(selected) => setCountry(selected.iso2)}
               renderButtonWrapper={({ children, rootProps }) => (
@@ -171,18 +183,7 @@ function PhoneFieldInput({
                   type="button"
                   {...rootProps}
                   aria-label={`País do telefone: ${country.name}`}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minWidth: 44,
-                    minHeight: 44,
-                    margin: 0,
-                    padding: 0,
-                    border: 0,
-                    background: 'transparent',
-                    cursor: 'pointer',
-                  }}
+                  className="m-0 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
                 >
                   {children}
                 </button>
