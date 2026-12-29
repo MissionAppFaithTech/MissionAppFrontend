@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import PillButton from '@/components/common/PillButton';
+import SiteForm from '@/components/common/SiteForm';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 
 type CatalogCreateDialogProps = {
@@ -117,7 +118,7 @@ export default function CatalogCreateDialog({
         }}
       >
         <Stack
-          component="form"
+          component={SiteForm}
           id={`${titleId}-form`}
           spacing={2.5}
           onSubmit={(event) => {

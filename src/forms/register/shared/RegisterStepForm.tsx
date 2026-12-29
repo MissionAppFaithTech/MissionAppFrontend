@@ -9,6 +9,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import SiteForm from '@/components/common/SiteForm';
 import { REGISTER_FIELD_LABELS } from '@/forms/register/shared/fieldErrors';
 import { visuallyHiddenSx } from '@/lib/a11y';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
@@ -100,7 +101,7 @@ export default function RegisterStepForm({
   return (
     <Stack
       ref={formRef}
-      component="form"
+      component={SiteForm}
       spacing={2}
       onSubmit={onSubmit}
       sx={{ width: '100%' }}

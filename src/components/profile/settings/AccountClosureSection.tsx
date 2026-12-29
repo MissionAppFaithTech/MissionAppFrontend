@@ -21,6 +21,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import SiteForm from '@/components/common/SiteForm';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import {
   ACCOUNT_DELETION_CONFIRMATION_WORD,
@@ -192,7 +193,12 @@ export default function AccountClosureSection({ role }: { role: Role }) {
         aria-describedby="account-closure-description"
         slotProps={{ paper: { sx: { borderRadius: 3, p: 1, maxWidth: 500, mx: 2 } } }}
       >
-        <Box component="form" onSubmit={handleSubmit} noValidate aria-busy={closing || undefined}>
+        <Box
+          component={SiteForm}
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={closing || undefined}
+        >
           <DialogTitle id="account-closure-title" sx={{ fontWeight: 700 }}>
             {copy.dialogTitle}
           </DialogTitle>

@@ -17,6 +17,8 @@ test('post CRUD through the BFF, real signed uploads and media processing', asyn
   const headers = await pageHeaders(page.context());
   await page.goto('/profile/posts');
   await page.getByRole('button', { name: 'Postar', exact: true }).click();
+  // The form puts the cursor in the caption one frame after it opens.
+  await expect(page.getByRole('textbox', { name: /legenda/i })).toBeFocused();
   await page.getByRole('textbox', { name: /legenda/i }).fill(caption);
   await page.getByRole('textbox', { name: 'Link opcional' }).fill('https://example.org/mission');
   await page

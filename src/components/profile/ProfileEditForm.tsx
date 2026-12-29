@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
 import StyledTextArea from '@/components/common/StyledTextArea';
+import SiteForm from '@/components/common/SiteForm';
 import EditBackButton from '@/components/profile/EditBackButton';
 import ProfilePictureField from '@/components/profile/ProfilePictureField';
 import PublicContactFields from '@/components/profile/PublicContactFields';
@@ -204,7 +205,7 @@ export default function ProfileEditForm({ profile }: ProfileEditFormProps) {
           }}
         >
           <Box
-            component="form"
+            component={SiteForm}
             onSubmit={handleSubmit(onSubmit)}
             noValidate
             aria-busy={isSubmitting || undefined}

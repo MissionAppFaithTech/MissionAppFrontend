@@ -17,6 +17,7 @@ import ProfilePictureField from '@/components/profile/ProfilePictureField';
 import PublicContactFields from '@/components/profile/PublicContactFields';
 import UsernameAvailabilityField from '@/components/profile/UsernameAvailabilityField';
 import StyledTextArea from '@/components/common/StyledTextArea';
+import SiteForm from '@/components/common/SiteForm';
 import { useProfilePictureChange } from '@/hooks/useProfilePictureChange';
 import type { UsernameAvailabilityStatus } from '@/hooks/useUsernameAvailability';
 import { profileLocations } from '@/lib/profileOptions';
@@ -133,7 +134,7 @@ export default function SupporterEditForm({ profile }: SupporterEditFormProps) {
           }}
         >
           <Box
-            component="form"
+            component={SiteForm}
             onSubmit={handleSubmit(onSubmit)}
             noValidate
             aria-busy={isSubmitting || undefined}

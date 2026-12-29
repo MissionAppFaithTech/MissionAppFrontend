@@ -12,6 +12,8 @@
     "src/lib/auth/prepareBrowser.ts",
     "src/lib/server/sameOrigin.ts",
     "src/hooks/useRetryWait.ts",
+    "src/lib/earlyInput.ts",
+    "src/components/common/SiteForm.tsx",
     "src/lib/settleAll.ts",
     "src/lib/session/names.ts",
     "src/lib/session/proof.ts",

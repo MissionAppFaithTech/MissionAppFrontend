@@ -42,6 +42,7 @@ import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import StyledTextArea from '@/components/common/StyledTextArea';
+import SiteForm from '@/components/common/SiteForm';
 import DonationModal from '@/components/profile/DonationModal';
 import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
@@ -397,7 +398,7 @@ export default function FinancialSettingsForm({
           }}
         >
           <Box
-            component="form"
+            component={SiteForm}
             onSubmit={handleSubmit(onSubmit)}
             noValidate
             aria-busy={saving || undefined}
@@ -1023,7 +1024,7 @@ export default function FinancialSettingsForm({
         </DialogTitle>
 
         <DialogContent sx={{ pt: 1 }}>
-          <Box component="form" onSubmit={handleConfirmPasswordSubmit} noValidate>
+          <Box component={SiteForm} onSubmit={handleConfirmPasswordSubmit} noValidate>
             <Stack spacing={2.5}>
               <Typography id="confirm-financial-save-desc" variant="body2" color="text.secondary">
                 Por segurança, alterações na chave Pix ou nos dados bancários exigem a confirmação

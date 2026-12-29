@@ -1,6 +1,13 @@
 'use client';
 
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+} from 'react';
 import { Controller, useForm, type FieldErrors, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Alert from '@mui/material/Alert';
@@ -15,6 +22,7 @@ import { useOwnerSensitivePii } from '@/hooks/useOwnerSensitivePii';
 import EditBackButton from '@/components/profile/EditBackButton';
 import LimitedTextField from '@/components/common/LimitedTextField';
 import StyledTextArea from '@/components/common/StyledTextArea';
+import SiteForm from '@/components/common/SiteForm';
 import CatalogAutocomplete from '@/forms/register/shared/CatalogAutocomplete';
 import CreateFaithCommunityModal from '@/forms/register/shared/CreateFaithCommunityModal';
 import CreateMissionaryAgencyModal from '@/forms/register/shared/CreateMissionaryAgencyModal';
@@ -322,6 +330,20 @@ export default function ProfileAboutEditSection({
     }
   };
 
+  const submit = handleSubmit(onSubmit, (formErrors) => {
+    requestFocus(firstInvalidFieldId(formErrors));
+  });
+
+  // The confidential part of the address arrives after the page. Until then the address looks
+  // incomplete, so a save waits for it instead of asking the person to fill it in.
+  const formRef = useRef<HTMLFormElement>(null);
+  const [saveRequested, setSaveRequested] = useState(false);
+  const waiting = saveRequested && sensitivePii.loading;
+  useEffect(() => {
+    if (!saveRequested || sensitivePii.loading) return;
+    formRef.current?.requestSubmit();
+  }, [saveRequested, sensitivePii.loading]);
+
   const textArea = (
     name: TextFieldName,
     label: string,
@@ -367,12 +389,15 @@ export default function ProfileAboutEditSection({
           }}
         >
           <Box
-            component="form"
-            onSubmit={handleSubmit(onSubmit, (formErrors) => {
-              requestFocus(firstInvalidFieldId(formErrors));
-            })}
+            component={SiteForm}
+            ref={formRef}
+            onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              setSaveRequested(sensitivePii.loading);
+              if (!sensitivePii.loading) void submit(event);
+            }}
             noValidate
-            aria-busy={isSubmitting || undefined}
+            aria-busy={isSubmitting || waiting || undefined}
           >
             <Stack spacing={{ xs: 3, sm: 4 }}>
               <Stack spacing={1}>
@@ -558,7 +583,7 @@ export default function ProfileAboutEditSection({
                   type="submit"
                   tone="primaryFilled"
                   size="medium"
-                  loading={saving}
+                  loading={saving || waiting}
                   onMouseDown={(event) => {
                     // NOTE: sem isto o mousedown foca Salvar e o Chrome devolve o
                     // foco para o botão depois da validação.

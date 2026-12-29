@@ -10,6 +10,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import InputAdornment from '@mui/material/InputAdornment';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import SiteForm from '@/components/common/SiteForm';
 import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import { normalizeEmail } from '@/lib/masks';
@@ -132,7 +133,7 @@ export default function ForgotPasswordForm() {
 
   return (
     <Stack
-      component="form"
+      component={SiteForm}
       spacing={2.5}
       onSubmit={handleSubmit(onSubmit)}
       sx={{ width: '100%' }}
