@@ -1,8 +1,6 @@
 import type { ActionResult } from '@/lib/api/actionResult';
-import { ApiError, reportSessionEnd } from '@/lib/api/client';
+import { ApiError, CONNECTION_ERROR, reportSessionEnd } from '@/lib/api/client';
 import { ensureSession } from '@/lib/session/pageSession';
-
-const CONNECTION_ERROR = 'Não foi possível conectar. Verifique sua internet e tente novamente.';
 
 /**
  * Calls a Server Action that needs no session (sign-in, sign-up, password reset) and
@@ -38,7 +36,7 @@ export async function callPublicAction<T>(run: () => Promise<ActionResult<T>>): 
 export async function callAction<T>(
   run: (contextId: string | null) => Promise<ActionResult<T>>
 ): Promise<T> {
-  const contextId = await ensureSession();
+  const contextId = await ensureSession({ byPerson: true });
   return callPublicAction(() => run(contextId));
 }
 

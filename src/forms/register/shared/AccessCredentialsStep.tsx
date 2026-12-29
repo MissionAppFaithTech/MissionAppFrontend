@@ -40,6 +40,8 @@ type AccessCredentialsStepProps = {
   submitLabel?: string;
   /** Position of this step in its wizard, announced with the heading. */
   progress?: { step: number; total: number };
+  /** Finishing this step also signs in, which needs a key of this browser (ADR-0012). */
+  signsIn?: boolean;
 };
 
 const CREDENTIAL_FIELDS = ['username', 'password', 'confirmPassword'] as const;
@@ -53,6 +55,7 @@ export default function AccessCredentialsStep({
   onBack,
   submitLabel = 'Continuar',
   progress,
+  signsIn = false,
 }: AccessCredentialsStepProps) {
   const {
     register,
@@ -81,7 +84,8 @@ export default function AccessCredentialsStep({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const wait = useRetryWait(() => setSubmitError(null));
-  useBrowserPreparation('signup');
+  const keyProblem = useBrowserPreparation('signup', { signs: signsIn });
+  const problem = keyProblem ?? submitError;
   const [serverErrorCount, setServerErrorCount] = useState(0);
   const { status: usernameStatus, suggestions } = useUsernameAvailability({
     username,
@@ -107,6 +111,7 @@ export default function AccessCredentialsStep({
       });
       return;
     }
+    if (keyProblem) return;
     setSubmitError(null);
     await yieldToMain();
     try {
@@ -143,7 +148,7 @@ export default function AccessCredentialsStep({
       isSubmitting={isSubmitting}
       wait={wait}
     >
-      {submitError ? (
+      {problem ? (
         <Box
           role="alert"
           aria-live="assertive"
@@ -156,7 +161,7 @@ export default function AccessCredentialsStep({
             fontWeight: 500,
           }}
         >
-          {submitError}
+          {problem}
         </Box>
       ) : null}
 

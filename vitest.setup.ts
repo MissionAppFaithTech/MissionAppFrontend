@@ -1,43 +1,49 @@
 import '@testing-library/jest-dom/vitest';
+// jsdom has no IndexedDB, where the browser keeps its key (ADR-0012).
+import 'fake-indexeddb/auto';
 import { vi } from 'vitest';
 
 // Resets every zustand store after each test (__mocks__/zustand.ts).
 vi.mock('zustand');
 
-// Mock window.matchMedia for MUI Responsive & jsdom
-Object.defineProperty(window, 'matchMedia', {
-  writable: true,
-  value: vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(), // deprecated
-    removeListener: vi.fn(), // deprecated
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })),
-});
+// Server code runs in the real Node environment (`@vitest-environment node`), without a page.
+if (typeof window !== 'undefined') {
+  // Mock window.matchMedia for MUI Responsive & jsdom
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(), // deprecated
+      removeListener: vi.fn(), // deprecated
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
 
-// jsdom has no canvas (e.g. the campaign QR code PNG copy): no 2D context, no noise
-HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
+  // jsdom has no canvas (e.g. the campaign QR code PNG copy): no 2D context, no noise
+  HTMLCanvasElement.prototype.getContext = (() =>
+    null) as unknown as HTMLCanvasElement['getContext'];
 
-// Mock IntersectionObserver for JSDOM
-class MockIntersectionObserver {
-  observe = vi.fn();
-  unobserve = vi.fn();
-  disconnect = vi.fn();
+  // Mock IntersectionObserver for JSDOM
+  class MockIntersectionObserver {
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+  Object.defineProperty(window, 'IntersectionObserver', {
+    writable: true,
+    configurable: true,
+    value: MockIntersectionObserver,
+  });
+  Object.defineProperty(globalThis, 'IntersectionObserver', {
+    writable: true,
+    configurable: true,
+    value: MockIntersectionObserver,
+  });
 }
-Object.defineProperty(window, 'IntersectionObserver', {
-  writable: true,
-  configurable: true,
-  value: MockIntersectionObserver,
-});
-Object.defineProperty(globalThis, 'IntersectionObserver', {
-  writable: true,
-  configurable: true,
-  value: MockIntersectionObserver,
-});
 
 // Mock Next.js navigation hooks
 vi.mock('next/navigation', async () => {

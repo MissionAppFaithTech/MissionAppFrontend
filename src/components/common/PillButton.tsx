@@ -2,7 +2,7 @@
 
 import Button, { type ButtonProps } from '@mui/material/Button';
 import type { SxProps, Theme } from '@mui/material/styles';
-import Link from 'next/link';
+import Link, { type LinkProps } from 'next/link';
 import { BUTTON_BORDER_RADIUS, FORM_ACTION_BUTTON_SX, v } from '@/theme/theme';
 
 /**
@@ -35,6 +35,8 @@ type PillButtonProps = ButtonProps & {
   tone?: PillButtonTone;
   target?: string;
   rel?: string;
+  /** With `href`: runs instead of a click handler when the page changes in this tab. */
+  onNavigate?: LinkProps['onNavigate'];
 };
 
 type ToneEntry = (theme: Theme) => Record<string, unknown>;

@@ -29,7 +29,21 @@ export const sealedEnvelopeInputSchema = z.strictObject({
   encryptedEnvelope,
 });
 
-export const loginInputSchema = sealedEnvelopeInputSchema;
+/** Sign-out of the session this browser had, signed by its key and sent with the new entry. */
+const farewell = z.strictObject({
+  body: z.string().max(1024),
+  headers: z.record(z.string(), z.string().max(1024)),
+});
+export type Farewell = z.output<typeof farewell>;
+
+/** What every request that opens a session carries (ADR-0012). */
+const entry = {
+  /** Read by the signature check, which refuses anything but a P-256 key. */
+  publicKey: z.unknown(),
+  farewell: farewell.optional(),
+};
+
+export const loginInputSchema = z.strictObject({ ...entry, encryptedEnvelope });
 
 export const forgotPasswordInputSchema = sealedEnvelopeInputSchema;
 
@@ -42,7 +56,7 @@ const signupPublicFields = {
   encryptedEnvelope,
 };
 
-export const signupInputSchema = z.strictObject(signupPublicFields);
+export const signupInputSchema = z.strictObject({ ...entry, ...signupPublicFields });
 
 export const updateAccountProfileInputSchema = z.object({
   fullName: z.string().trim().min(1).max(255).optional(),

@@ -1,3 +1,4 @@
+import { serverNow } from '@/lib/session/clock';
 import type { BackendSecurityEnvelopeKey } from '@/types/backend';
 
 const ENVELOPE_ALG = 'RSA-OAEP-256';
@@ -153,7 +154,7 @@ export async function sealPiiEnvelope(
   purpose: string,
   data: Record<string, unknown>,
   allowedPins?: string[],
-  options?: KeyVerificationOptions
+  options?: KeyVerificationOptions & { boundTo?: string }
 ): Promise<string> {
   const subtle = getSubtle();
   const rsaPublicKey = await importAndVerifyBackendKey(descriptor, allowedPins, options);
@@ -188,13 +189,14 @@ export async function sealPiiEnvelope(
       )
     );
 
-    const now = Math.floor(Date.now() / 1000);
+    const now = serverNow();
     const plaintext = new TextEncoder().encode(
       JSON.stringify({
         purpose,
         jti: generateJti(),
         iat: now,
         exp: now + ENVELOPE_TTL_SECONDS,
+        ...(options?.boundTo ? { boundTo: options.boundTo } : {}),
         data,
       })
     );
@@ -357,7 +359,7 @@ export async function unsealPiiEnvelope<T extends Record<string, unknown>>(
       throw new Error('Envelope JWE com finalidade (purpose) incompatível.');
     }
 
-    const now = Math.floor(Date.now() / 1000);
+    const now = serverNow();
     if (
       typeof parsed.iat !== 'number' ||
       typeof parsed.exp !== 'number' ||
@@ -393,10 +395,13 @@ let cachedDescriptor: { value: BackendSecurityEnvelopeKey; expiresAt: number } |
 /**
  * Busca (com cache curto de 4 min em memória) o descritor da chave pública do
  * backend via rota BFF `/api/security/envelope-key` e sela os campos confidenciais.
+ *
+ * @param boundTo Chave do navegador que vai assinar o envio: a API recusa outra (ADR-0012).
  */
 export async function sealConfidentialFields(
   purpose: string,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  boundTo?: string
 ): Promise<string> {
   if (!cachedDescriptor || cachedDescriptor.expiresAt <= Date.now()) {
     const res = await fetch('/api/security/envelope-key', { cache: 'no-store' });
@@ -413,7 +418,9 @@ export async function sealConfidentialFields(
     };
   }
 
-  return sealPiiEnvelope(cachedDescriptor.value, purpose, data, configuredEnvelopeKeyPins());
+  return sealPiiEnvelope(cachedDescriptor.value, purpose, data, configuredEnvelopeKeyPins(), {
+    boundTo,
+  });
 }
 
 export function clearEnvelopeKeyCache(): void {

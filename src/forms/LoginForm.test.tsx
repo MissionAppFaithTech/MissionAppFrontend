@@ -133,6 +133,26 @@ describe('LoginForm component', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/sua sessão expirou/i);
   });
 
+  it('tells who left without a confirmation of the server', () => {
+    mockSearchParams = new URLSearchParams('reason=unconfirmed');
+    render(<LoginForm />);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor.'
+    );
+  });
+
+  it('says before the password when this browser cannot keep a key', async () => {
+    const blocked = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    render(<LoginForm />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Este navegador não permite entrar com segurança. Atualize-o ou saia do modo privado e tente de novo.'
+    );
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeDisabled();
+    blocked.mockRestore();
+  });
+
   it('toggles password visibility', async () => {
     const user = userEvent.setup();
     render(<LoginForm />);

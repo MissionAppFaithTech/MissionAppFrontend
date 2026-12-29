@@ -104,6 +104,47 @@ describe('SessionResume', () => {
   });
 });
 
+describe('a renewal without an answer', () => {
+  const waiting: RenewalResult = { kind: 'waiting' };
+
+  it('waits for the person to try again, and never shows the login form', async () => {
+    const user = userEvent.setup();
+    await resume(waiting, waiting, { kind: 'fresh', accessExpiresAt: 1 });
+    expect(screen.getByText('Aguardando conexão')).toBeInTheDocument();
+    expect(renewSession).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(screen.getByText('Aguardando conexão')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+
+    expect(renewSession).toHaveBeenLastCalledWith('context-1', { byPerson: true });
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('waits what the API asks before each new try', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const limited: RenewalResult = { kind: 'waiting', retryAfterSeconds: 6 };
+    await resume(limited, { ...limited }, { kind: 'fresh', accessExpiresAt: 1 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await screen.findByRole('button', { name: 'Aguarde 6 s' })).toBeDisabled();
+      await act(async () => vi.advanceTimersByTime(7_000));
+      await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    }
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once what happened when the connection returns, without retrying', async () => {
+    await resume(waiting, waiting);
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(vi.mocked(renewSession).mock.calls.slice(1)).toEqual([
+      ['context-1', { byPerson: false }],
+    ]);
+  });
+});
+
 describe('SessionUnavailable', () => {
   it('loads the page again when there is nothing to renew', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

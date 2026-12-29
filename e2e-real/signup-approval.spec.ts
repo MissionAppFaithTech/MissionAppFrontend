@@ -81,14 +81,50 @@ test.describe('Cadastro e aprovação (backend real)', () => {
     await expect(page.getByText('Sua conta está pronta e você já está conectado.')).toBeVisible();
     await expect(page.getByText(/confirme seu e-mail|7 dias/i)).toHaveCount(0);
     await expectNoViolations(page);
+    const wentToLogin: string[] = [];
+    page.on('request', (sent) => {
+      if (new URL(sent.url()).searchParams.has('next')) wentToLogin.push(sent.url());
+    });
     await page.getByRole('link', { name: 'Ir para meu perfil' }).click();
+    // The address alone is not enough: the page may still send a visitor to the login.
+    await expect(visible(page.getByRole('button', { name: 'Abrir menu do perfil' }))).toBeVisible();
     await expect(page).toHaveURL(/\/profile\/supporter/);
+    expect(wentToLogin).toEqual([]);
     expect(await authCookies(page)).toHaveLength(2);
 
     expect(await publicSupporter(request, supporter.username)).toMatchObject({
       username: supporter.username,
       fullName: supporter.fullName,
     });
+  });
+
+  test('a supporter who adds a church outside the catalog finishes the sign-up', async ({
+    page,
+  }) => {
+    const supporter = person('igr');
+    const church = `Igreja ${supporter.username}`;
+    await page.goto('/register/supporters');
+    await fillPersonalData(page, supporter);
+    await pick(page, /comunidade de fé/i, church, 'Adicionar Comunidade de Fé');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('textbox', { name: /^nome(\s*\*)?$/i })).toHaveValue(church);
+    await dialog.getByRole('textbox', { name: /^país/i }).fill('Brasil');
+    await dialog.getByRole('textbox', { name: /^estado/i }).fill('RJ');
+    await dialog.getByRole('textbox', { name: /^cidade/i }).fill('Niterói');
+    await dialog.getByRole('textbox', { name: /nome do pastor/i }).fill('Pr. Ana');
+    await dialog.getByRole('textbox', { name: /telefone da igreja/i }).fill('2134567890');
+    await dialog.getByRole('textbox', { name: /telefone do pastor/i }).fill('21987654321');
+    await dialog.getByRole('button', { name: /^salvar$/i }).click();
+    await expect(dialog).toBeHidden();
+    await visible(page.getByRole('button', { name: 'Continuar' })).click();
+
+    // The church is registered by the person who has just been signed in by the same form.
+    const registered = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && 'next-action' in response.request().headers()
+    );
+    await finish(page, supporter);
+    expect(await (await registered).text()).toContain(church);
   });
 
   test('two different e-mails stop the sign-up at the field, until they match', async ({

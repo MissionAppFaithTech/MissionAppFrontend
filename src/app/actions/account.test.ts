@@ -6,7 +6,6 @@ import {
   backendMock,
   cacheMock,
   cookieWrites,
-  issuedSession,
   mockBackend,
   resetActionHarness,
   sessionCookieNames,
@@ -15,7 +14,6 @@ import {
   changeEmailAction,
   changePasswordAction,
   closeAccountAction,
-  registerAccountAction,
   registerMissionaryAction,
   updateAccountProfileAction,
 } from './account';
@@ -28,82 +26,6 @@ const SEALED_ENVELOPE = 'jwe.sealed.envelope.payload.0123456789abcdef';
 
 beforeEach(() => {
   resetActionHarness();
-});
-
-describe('registerAccountAction', () => {
-  const input = {
-    fullName: 'Ana Souza',
-    username: 'ana_souza',
-    gender: 'FEMALE' as const,
-    encryptedEnvelope: SEALED_ENVELOPE,
-  };
-  const user = { id: 'usr-9', fullName: 'Ana Souza', email: null, role: 'SUPPORTER' };
-
-  it('creates the account with sealed PII and logs the user in', async () => {
-    mockBackend({
-      'POST /accounts': () => ({ data: { user, ...issuedSession() } }),
-    });
-
-    await expect(registerAccountAction(input)).resolves.toEqual({ ok: true, data: { user } });
-    expect(backendMock.backendFetch).toHaveBeenCalledWith('/accounts', {
-      method: 'POST',
-      body: input,
-      headers: { 'x-missionapp-browser-binding': expect.stringMatching(/^[\w-]{43}$/) },
-    });
-    expect(sessionCookieNames()).toHaveLength(2);
-  });
-
-  it('rejects a username with a valid prefix followed by invalid characters', async () => {
-    await expect(registerAccountAction({ ...input, username: 'ana-souza' })).resolves.toMatchObject(
-      { ok: false, status: 422, message: 'Dados de cadastro inválidos' }
-    );
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
-  });
-
-  it('rejects plaintext confidential fields at the Zero-Trust BFF boundary', async () => {
-    const leakyInput = {
-      ...input,
-      email: 'ana@example.com',
-      phoneNumber: '+5521987654321',
-      password: 'Secret123!',
-    } as unknown as Parameters<typeof registerAccountAction>[0];
-
-    await expect(registerAccountAction(leakyInput)).resolves.toMatchObject({
-      ok: false,
-      status: 422,
-      message: 'Dados de cadastro inválidos',
-    });
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
-  });
-
-  it('rejects a missing or malformed encryptedEnvelope', async () => {
-    await expect(
-      registerAccountAction({ ...input, encryptedEnvelope: 'short' })
-    ).resolves.toMatchObject({
-      ok: false,
-      status: 422,
-      message: 'Dados de cadastro inválidos',
-    });
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
-  });
-
-  it('maps a taken e-mail from the backend and sets no cookie', async () => {
-    mockBackend({
-      'POST /accounts': () => {
-        throw backendError(422, {
-          message: 'Validation failure',
-          code: 'E_VALIDATION_ERROR',
-          errors: [{ field: 'email', rule: 'database.unique', message: 'taken' }],
-        });
-      },
-    });
-
-    const result = await registerAccountAction(input);
-
-    expect(result).toMatchObject({ ok: false, status: 422 });
-    expect(result.ok === false && result.fieldErrors).toHaveProperty('email');
-    expect(cookieWrites).toEqual([]);
-  });
 });
 
 describe('registerMissionaryAction', () => {

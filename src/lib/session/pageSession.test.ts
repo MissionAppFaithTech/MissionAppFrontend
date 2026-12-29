@@ -14,12 +14,13 @@ import {
 
 vi.mock('./renewSession', () => ({ renewSession: vi.fn() }));
 
-const inSeconds = (seconds: number) => Date.now() / 1000 + seconds;
+const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + seconds;
 const session = (contextId: string, remaining: number): SessionSnapshot => ({
   status: 'authenticated',
   userId: 'u1',
   role: 'SUPPORTER',
   contextId,
+  browserKey: `key-of-${contextId}`,
   accessExpiresAt: inSeconds(remaining),
 });
 const open = (snapshot: SessionSnapshot) => bindPageSession(Promise.resolve(snapshot));
@@ -58,7 +59,7 @@ describe('ensureSession', () => {
     await expect(ensureSession()).resolves.toBe('ana');
     await expect(ensureSession()).resolves.toBe('ana');
 
-    expect(renewSession).toHaveBeenCalledExactlyOnceWith('ana');
+    expect(renewSession).toHaveBeenCalledExactlyOnceWith('ana', undefined);
   });
 
   it.each<[RenewalResult, number, string, string]>([
@@ -75,6 +76,18 @@ describe('ensureSession', () => {
     open(session('ana', 5));
     vi.mocked(renewSession).mockResolvedValue({ kind: 'changed' });
     await expect(ensureSession()).rejects.toMatchObject({ code: 'E_CONTEXT_CHANGED' });
+  });
+
+  it('keeps the session while the result of a renewal is unknown', async () => {
+    open(session('ana', 0));
+    vi.mocked(renewSession).mockResolvedValue({ kind: 'waiting' });
+    await expect(ensureSession({ byPerson: true })).rejects.toMatchObject({
+      status: 503,
+      code: 'E_REFRESH_UNCERTAIN',
+      message: SESSION_TEXT.unavailable,
+    });
+    expect(renewSession).toHaveBeenCalledExactlyOnceWith('ana', { byPerson: true });
+    expect(ended).not.toHaveBeenCalled();
   });
 
   it('tells how long to wait when the renewal is out', async () => {
@@ -125,11 +138,13 @@ describe('bindPageSession', () => {
     open(session('bruno', -10));
     vi.mocked(renewSession).mockResolvedValue({ kind: 'conflict' });
     await expect(ensureSession()).rejects.toMatchObject({ code: 'E_SESSION_CONFLICT' });
-    expect(renewSession).toHaveBeenCalledWith('bruno');
+    expect(renewSession).toHaveBeenCalledWith('bruno', undefined);
   });
 
   it('forgets the session after the sign-out, and when the snapshot fails', async () => {
     open(session('ana', 5000));
+    open({ ...session('ana', 0), browserKey: null });
+    await expect(ensureSession()).resolves.toBeNull();
     open(ANONYMOUS_SESSION);
     await expect(pageContextId()).resolves.toBeNull();
 

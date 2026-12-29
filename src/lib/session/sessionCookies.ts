@@ -19,6 +19,7 @@ const UNCHANGED = [
   'role',
   'loginAt',
   'proofDigest',
+  'browserKey',
   'exp',
 ] as const;
 

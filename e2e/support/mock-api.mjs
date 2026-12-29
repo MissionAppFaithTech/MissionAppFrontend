@@ -23,6 +23,9 @@ import {
   randomUUID,
 } from 'node:crypto';
 import missionaryProfile from './missionary-profile.json' with { type: 'json' };
+import { startReplayStore } from './replay-store.mjs';
+
+startReplayStore(Number(process.env.E2E_REPLAY_STORE_PORT ?? '3345'));
 
 const { publicKey: e2eRsaPublicKey, privateKey: e2eRsaPrivateKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,

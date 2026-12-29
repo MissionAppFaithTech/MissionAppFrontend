@@ -38,28 +38,38 @@ export const readRequestSession = cache(async (): Promise<SessionReading> => {
 export const accessExpired = (session: SealedSession) => session.accessExpiresAt <= nowInSeconds();
 
 /** Refusals of this server, in the API's envelope so that every caller maps them the same way. */
-function refusal(status: number, code: string): BackendApiError {
-  return new BackendApiError(code, status, { code });
-}
+export const refusal = (status: number, code: string) =>
+  new BackendApiError(code, status, { code });
 
 /**
- * The session for a private operation, or the reason it cannot run. Nothing is renewed
- * and no cookie is written here: only `POST /api/auth/refresh` does that.
+ * The session the page was opened with, whether or not its access ended.
  *
- * @param expectedContextId Session the page was opened with; `null` for a visitor's page.
+ * @param expectedContextId Sent by the page; `null` for a visitor's page.
  * @throws {BackendApiError} 401, 409 or 503, before the API is called.
  */
-export async function requireSession(expectedContextId: string | null): Promise<SealedSession> {
+export async function pageSessionOf(expectedContextId: string | null): Promise<SealedSession> {
   const reading = await readRequestSession();
   if (reading.kind === 'conflict') throw refusal(409, 'E_SESSION_CONFLICT');
   if (reading.kind === 'unavailable') throw refusal(503, 'E_COOKIE_KEY_UNAVAILABLE');
   if (reading.kind === 'none') throw refusal(401, 'E_SESSION_ENDED');
+  if (reading.session.contextId !== expectedContextId) throw refusal(409, 'E_CONTEXT_CHANGED');
+  return reading.session;
+}
 
-  const { session } = reading;
-  if (session.contextId !== expectedContextId) throw refusal(409, 'E_CONTEXT_CHANGED');
+/** @throws {BackendApiError} 401 once the access is over: the browser renews it. */
+export function requireAccess(session: SealedSession): SealedSession {
   if (accessExpired(session)) throw refusal(401, 'E_ACCESS_EXPIRED');
   return session;
 }
+
+/**
+ * The session for a private operation, or the reason it cannot run. Nothing is renewed
+ * and no cookie is written here: only the routes under `/api/auth/refresh` do that.
+ *
+ * @param expectedContextId See {@link pageSessionOf}.
+ */
+export const requireSession = async (expectedContextId: string | null) =>
+  requireAccess(await pageSessionOf(expectedContextId));
 
 type CookieJar = {
   set(name: string, value: string, options: CookieToSet['options']): unknown;

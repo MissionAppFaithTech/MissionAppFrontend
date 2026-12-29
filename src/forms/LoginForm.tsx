@@ -64,7 +64,7 @@ export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const wait = useRetryWait(() => setSubmitError(null));
-  useBrowserPreparation('login');
+  const keyProblem = useBrowserPreparation('login', { signs: true });
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -130,6 +130,11 @@ export default function LoginForm() {
           Sua sessão expirou. Entre novamente para continuar de onde parou.
         </Alert>
       ) : null}
+      {endReason === 'unconfirmed' && !submitError ? (
+        <Alert severity="warning" role="status">
+          Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor.
+        </Alert>
+      ) : null}
       {endReason === 'security' && !submitError ? (
         <Alert severity="warning" role="status">
           {SESSION_TEXT.security}
@@ -143,6 +148,12 @@ export default function LoginForm() {
           sx={{ alignItems: 'center', py: 0.75 }}
         >
           {submitError}
+        </Alert>
+      ) : null}
+
+      {keyProblem ? (
+        <Alert severity="error" role="alert">
+          {keyProblem}
         </Alert>
       ) : null}
 
@@ -241,7 +252,7 @@ export default function LoginForm() {
       <PillButton
         type="submit"
         tone="cta"
-        disabled={isSubmitting || wait.waiting}
+        disabled={isSubmitting || wait.waiting || Boolean(keyProblem)}
         sx={{
           ...FORM_ACTION_BUTTON_SX,
           fontWeight: 600,

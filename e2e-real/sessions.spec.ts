@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Cookie, Page, Route } from '@playwright/test';
 import { expect, test } from './support/test';
 import { settleAll } from '../src/lib/settleAll';
 import {
@@ -13,6 +13,7 @@ import {
   currentSession,
   endAccess,
   isSessionCookie,
+  letTimePass,
   sessionCookies,
 } from './support/browserSession';
 import {
@@ -57,7 +58,7 @@ test.describe('Renovação da sessão', () => {
     release();
     await expect(settingsHeading(page).first()).toBeVisible();
     await expect(page).toHaveURL(/\/profile\/settings$/);
-    expect(renewals).toHaveLength(1);
+    expect(renewals).toEqual(['refresh']);
     const after = await currentSession(context);
     expect(after).toMatchObject({
       contextId: before.contextId,
@@ -142,59 +143,190 @@ test.describe('Renovação da sessão', () => {
     expect(submissions).toBe(1);
   });
 
-  test('a used token that comes back ends every session and says why, only there', async ({
+  test('copied cookies are useless in another browser, and the owner stays signed in', async ({
     page,
     context,
     browser,
   }) => {
     test.slow();
     const account = await signedInMissionary(page);
-    const copied = await sessionCookies(context);
-    await endAccess(context);
-    await openSettings(page);
-
-    // Someone copied this browser's cookies before the renewal and tries to use them.
     const thief = await browser.newContext();
-    await thief.addCookies(copied);
+    await thief.addCookies(await sessionCookies(context));
+    const stolen = countRenewals(thief);
     await endAccess(thief);
     const thiefPage = await thief.newPage();
+
     await thiefPage.goto('/profile/settings');
 
-    await expect(thiefPage).toHaveURL(/\/login\?reason=security/);
-    await expect(
-      visible(
-        thiefPage.getByText(
-          'Encerramos suas sessões por segurança. Entre novamente para continuar.'
-        )
-      )
-    ).toBeVisible();
-    await expectAccessible(thiefPage);
+    await expect(thiefPage).toHaveURL(/\/login\?reason=expired/);
+    expect(stolen).toEqual([]);
     expect(await sessionCookies(thief)).toEqual([]);
-    expect(openSessions(account)).toBe(0);
-
-    await page.goto('/profile/settings');
-    await expect(page).toHaveURL(/\/login\?reason=expired/);
-    expect(await sessionCookies(context)).toEqual([]);
-    // The password still opens a new session.
-    await login(page, account.email, account.password);
+    expect(openSessions(account)).toBe(1);
     await thief.close();
+
+    // The owner goes on as if nothing had happened.
+    await openSettings(page);
+    expect(openSessions(account)).toBe(1);
   });
 
-  test('a lost answer is never sent again: the person signs in once more', async ({
+  test('the key survives closing the page and no script can take it out', async ({
     page,
     context,
   }) => {
-    const account = await signedInMissionary(page);
+    await signedInMissionary(page);
+    await page.close();
+    const reopened = await context.newPage();
     await endAccess(context);
-    const renewals = countRenewals(context);
-    await page.route('**/api/auth/refresh', (route) => route.abort('connectionreset'));
+    await openSettings(reopened);
+
+    const outcome = await reopened.evaluate(async () => {
+      const opened = indexedDB.open('ma-keys');
+      await new Promise((resolve) => (opened.onsuccess = resolve));
+      const all = opened.result.transaction('keys').objectStore('keys').getAll();
+      await new Promise((resolve) => (all.onsuccess = resolve));
+      const [{ privateKey }] = all.result as { privateKey: CryptoKey }[];
+      const taken = await crypto.subtle.exportKey('jwk', privateKey).then(
+        () => 'taken',
+        () => 'refused'
+      );
+      return { keys: all.result.length, extractable: privateKey.extractable, taken };
+    });
+    expect(outcome).toEqual({ keys: 1, extractable: false, taken: 'refused' });
+  });
+
+  test('without its key, the browser signs in again instead of making another key', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const account = await signedInMissionary(page);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const request = indexedDB.deleteDatabase('ma-keys');
+          request.onsuccess = resolve;
+          request.onblocked = resolve;
+        })
+    );
+    await endAccess(context);
 
     await page.goto('/profile/settings');
 
     await expect(page).toHaveURL(/\/login\?reason=expired/);
-    expect(renewals).toHaveLength(1);
-    // Nothing reached the API: the account's other sessions are not punished.
+    await login(page, account.email, account.password);
+    await openSettings(page);
+  });
+
+  /** Cookies as they were before an answer that never reached the browser. */
+  async function forgetAnswer(context: BrowserContext, before: Cookie[]) {
+    await context.clearCookies({ name: /^__Host-ma-tokens-/ });
+    await context.addCookies(before);
+  }
+
+  for (const { what, lose, steps } of [
+    {
+      what: 'the request never arrived',
+      lose: async () => undefined,
+      steps: ['refresh', 'refresh/check', 'refresh/resume'],
+    },
+    {
+      what: 'the session was renewed and the answer got lost',
+      lose: async (route: Route, context: BrowserContext) => {
+        const before = await sessionCookies(context);
+        expect((await route.fetch()).status()).toBe(200);
+        await forgetAnswer(context, before);
+      },
+      steps: ['refresh', 'refresh/check', 'refresh/resume'],
+    },
+    {
+      what: 'only the cookies arrived',
+      lose: async (route: Route) => void (await route.fetch()),
+      steps: ['refresh'],
+    },
+  ]) {
+    test(`recovers by itself when ${what}`, async ({ page, context }) => {
+      test.slow();
+      const account = await signedInMissionary(page);
+      const before = await endAccess(context);
+      const renewals = countRenewals(context);
+      await page.route('**/api/auth/refresh', async (route) => {
+        await lose(route, context);
+        await route.abort('connectionreset');
+      });
+
+      await openSettings(page);
+
+      expect(renewals).toEqual(steps);
+      expect(await currentSession(context)).toMatchObject({
+        contextId: before.contextId,
+        generation: before.generation + 1,
+        loginAt: before.loginAt,
+        exp: before.exp,
+      });
+      expect(openSessions(account)).toBe(1);
+      expect(await page.evaluate(() => localStorage.getItem('ma:renewal-attempt'))).toBeNull();
+    });
+  }
+
+  test('without a connection it waits, tries again only when asked, even after a reload', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const account = await signedInMissionary(page);
+    await endAccess(context);
+    const renewals = countRenewals(context);
+    const lost = (route: Route) => route.abort('connectionreset');
+    await page.route('**/api/auth/refresh', lost);
+    await page.route('**/api/auth/refresh/resume', lost);
+
+    await page.goto('/profile/settings');
+
+    await expect(visible(page.getByText('Aguardando conexão'))).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    expect(await page.content()).not.toContain(account.username);
+    await expectAccessible(page);
+    expect(renewals).toEqual(['refresh', 'refresh/check', 'refresh/resume']);
+
+    await page.reload();
+    await expect(visible(page.getByText('Aguardando conexão'))).toBeVisible();
+    expect(renewals.slice(3)).toEqual(['refresh/check']);
+
+    await page.unroute('**/api/auth/refresh/resume');
+    await expect(async () => {
+      const again = visible(page.getByRole('button', { name: 'Tentar novamente' }));
+      if (await again.isVisible()) await again.click({ timeout: 2_000 });
+      await expect(settingsHeading(page).first()).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 40_000 });
+    expect(renewals.filter((step) => step === 'refresh')).toHaveLength(1);
     expect(openSessions(account)).toBe(1);
+  });
+
+  test('a renewal recovered too late asks for a new sign-in, only in this browser', async ({
+    page,
+    context,
+    browser,
+  }) => {
+    test.slow();
+    const account = await signedInMissionary(page);
+    const phone = await browser.newContext();
+    await login(await phone.newPage(), account.email, account.password);
+    await endAccess(context);
+    await page.route('**/api/auth/refresh', async (route) => {
+      const before = await sessionCookies(context);
+      await route.fetch();
+      // More than the 30 seconds of the recovery pass before the browser asks.
+      await letTimePass(context, 31);
+      await forgetAnswer(context, before);
+      await route.abort('connectionreset');
+    });
+
+    await page.goto('/profile/settings');
+
+    await expect(page).toHaveURL(/\/login\?reason=expired/);
+    expect(await sessionCookies(context)).toEqual([]);
+    await openSettings(phone.pages()[0]);
+    await phone.close();
   });
 });
 
@@ -341,6 +473,14 @@ test.describe('Saída', () => {
     expect(await sessionCookies(context)).toEqual([]);
     expect(openSessions(account)).toBe(0);
     expect(renewals).toEqual([]);
+    const keys = await page.evaluate(async () => {
+      const opened = indexedDB.open('ma-keys');
+      await new Promise((resolve) => (opened.onsuccess = resolve));
+      const count = opened.result.transaction('keys').objectStore('keys').count();
+      await new Promise((resolve) => (count.onsuccess = resolve));
+      return count.result;
+    });
+    expect(keys).toBe(0);
   });
 
   test('"Encerrar todas as sessões" signs the other browser out too', async ({ page, browser }) => {

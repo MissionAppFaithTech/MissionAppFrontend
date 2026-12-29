@@ -1,11 +1,16 @@
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
+import { browserHeaders } from '@/lib/auth/browserId';
+import { replayStore } from '@/lib/server/replayStore';
 import { readRequestSession, writeCookies } from '@/lib/server/requestSession';
 import { isSessionCookie, cookiesOf } from '@/lib/session/names';
 import { newProof, proofDigest } from '@/lib/session/proof';
 import { sessionKeys, type SealedSession, type SessionContents } from '@/lib/session/sealedSession';
 import { cookiesForSignIn, cookiesToRemove } from '@/lib/session/sessionCookies';
+import { verifyRequest, type VerifiedBrowserRequest } from '@/lib/signature/verifyRequest';
+import { publicOrigin } from '@/lib/site';
+import type { Farewell } from '@/schemas/actions.schema';
 
 /** A session as the API delivers it (backend ADR-0049). The seal checks every field again. */
 const issuedSessionSchema = z.object({
@@ -26,30 +31,49 @@ const issuedSessionSchema = z.object({
 });
 
 /** The API's answer as this server stores it; an incomplete one throws and stores nothing. */
-export function sessionContents(issued: unknown, digest: string): SessionContents {
+export function sessionContents(
+  issued: unknown,
+  browser: Pick<SessionContents, 'proofDigest' | 'browserJwk' | 'browserKey'>
+): SessionContents {
   const { accessToken, refreshToken, session } = issuedSessionSchema.parse(issued);
   const { absoluteExpiresAt, ...rest } = session;
-  return { ...rest, exp: absoluteExpiresAt, proofDigest: digest, accessToken, refreshToken };
+  const { proofDigest: digest, browserJwk, browserKey } = browser;
+  return {
+    ...rest,
+    exp: absoluteExpiresAt,
+    proofDigest: digest,
+    browserJwk,
+    browserKey,
+    accessToken,
+    refreshToken,
+  };
 }
+
+const SIGN_OUT_PATH = '/api/auth/logout';
 
 /**
  * Signs in or signs up: creates this browser's proof, asks the API for a session bound
- * to it and stores both, only after a complete answer.
+ * to it and to the key that signed, and stores both, only after a complete answer.
  *
  * The new session takes the place of whatever the browser had: two would be a conflict.
  * A refused password changes nothing.
  *
- * @param path API route that opens a session.
- * @param body Sealed credentials.
- * @param extraHeaders Headers for the API's limits.
- * @returns The rest of the API's answer.
+ * @param signed The entry request, already verified.
+ * @param call.path API route that opens a session.
+ * @param call.body Sealed credentials.
+ * @param call.farewell Ends the previous session on the API too.
+ * @returns The rest of the API's answer and the new session's context.
  */
 export async function openSessionWith<T>(
-  path: '/auth/login' | '/accounts',
-  body: unknown,
-  extraHeaders: Record<string, string>
-): Promise<T> {
+  signed: VerifiedBrowserRequest,
+  {
+    path,
+    body,
+    farewell,
+  }: { path: '/auth/login' | '/accounts'; body: unknown; farewell?: Farewell }
+): Promise<{ data: T; contextId: string; accessExpiresAt: number }> {
   const previous = await readRequestSession();
+  const store = await cookies();
   const keys = sessionKeys();
   const proof = newProof();
   const digest = proofDigest(proof)!;
@@ -57,39 +81,71 @@ export async function openSessionWith<T>(
   const { data } = await backendFetch<{ data: T }>(path, {
     method: 'POST',
     body,
-    headers: { ...extraHeaders, 'x-missionapp-browser-binding': digest },
+    signed,
+    headers: { ...browserHeaders(store), 'x-missionapp-browser-binding': digest },
   });
-  const installed = await cookiesForSignIn(sessionContents(data, digest), proof, keys);
+  const contents = sessionContents(data, {
+    proofDigest: digest,
+    browserJwk: signed.publicJwk,
+    browserKey: signed.browserKey,
+  });
+  const installed = await cookiesForSignIn(contents, proof, keys);
 
-  const store = await cookies();
   const stale = store.getAll().flatMap(({ name }) => (isSessionCookie(name) ? [name] : []));
   writeCookies(store, cookiesToRemove(stale));
   writeCookies(store, installed);
 
-  if (previous.kind === 'session') await endRemotely(previous.session);
-  return data;
+  if (previous.kind === 'session' && farewell) await takeLeave(previous.session, farewell);
+  const { contextId, accessExpiresAt } = contents;
+  return { data, contextId, accessExpiresAt };
+}
+
+/**
+ * Ends the previous session only when its own key asked for it: someone who signs in with
+ * cookies copied from another person must not sign that person out.
+ */
+async function takeLeave(session: SealedSession, { body, headers: sent }: Farewell) {
+  const url = `${publicOrigin()}${SIGN_OUT_PATH}`;
+  try {
+    const signed = await verifyRequest(new Request(url, { method: 'POST', headers: sent, body }), {
+      url,
+      publicJwk: session.browserJwk,
+      contextId: session.contextId,
+      store: replayStore(),
+    });
+    await endRemotely(session, signed);
+  } catch (error) {
+    console.error('[session] previous session not ended', error);
+  }
 }
 
 /**
  * Ends a session on the API with the browser's proof; works with an expired access.
- * Best effort: this browser leaves either way.
+ *
+ * @returns Whether the API confirmed: this browser leaves either way.
  */
-export async function endRemotely(session: SealedSession): Promise<void> {
+export async function endRemotely(
+  session: SealedSession,
+  signed: VerifiedBrowserRequest
+): Promise<boolean> {
   try {
     await backendFetch('/auth/logout', {
       method: 'DELETE',
       body: { fid: session.fid },
+      signed,
       headers: {
         'x-missionapp-browser-binding': session.proofDigest,
         'x-missionapp-context': session.contextId,
       },
     });
+    return true;
   } catch (error) {
     console.error('[session] logout not confirmed', error);
+    return false;
   }
 }
 
-/** Removes one session from this browser, in a Server Action. */
+/** Removes one session from this browser, in a Server Action or route. */
 export async function forgetSession(contextId: string): Promise<void> {
   writeCookies(await cookies(), cookiesToRemove(cookiesOf(contextId)));
 }

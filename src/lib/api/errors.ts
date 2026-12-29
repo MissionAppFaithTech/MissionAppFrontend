@@ -24,6 +24,7 @@ export type BffErrorBody = {
 };
 
 const SESSION_EXPIRED = 'Sua sessão expirou. Entre novamente para continuar.';
+const NOT_DONE = 'Não foi possível concluir esta ação. Tente novamente.';
 const RESTORING_ACCESS = 'Estamos restabelecendo o acesso. Tente novamente em instantes.';
 
 /**
@@ -42,7 +43,12 @@ const CODE_MESSAGES_PT: Record<string, string> = {
   E_ACCESS_EXPIRED: RESTORING_ACCESS,
   E_AUTHORITY_UNAVAILABLE: RESTORING_ACCESS,
   E_COOKIE_KEY_UNAVAILABLE: RESTORING_ACCESS,
-  E_REFRESH_UNCERTAIN: SESSION_EXPIRED,
+  E_AUTH_UNAVAILABLE: RESTORING_ACCESS,
+  E_REFRESH_UNCERTAIN: RESTORING_ACCESS,
+  E_REFRESH_RECOVERY_EXPIRED: SESSION_EXPIRED,
+  E_INVALID_SIGNATURE: NOT_DONE,
+  E_REQUEST_REPLAY: NOT_DONE,
+  E_UNSIGNED_REQUEST: NOT_DONE,
   E_REVOCATION_PENDING: RESTORING_ACCESS,
   E_INVALID_CREDENTIALS:
     'E-mail ou senha incorretos. Verifique suas credenciais e tente novamente.',
@@ -54,13 +60,13 @@ const CODE_MESSAGES_PT: Record<string, string> = {
   E_BAD_REQUEST: 'Não foi possível processar o pedido. Revise os dados e tente novamente.',
   E_CONFLICT: 'Esta ação entra em conflito com dados já existentes.',
   E_LOCKED: 'Este recurso está bloqueado no momento. Tente novamente mais tarde.',
-  E_METHOD_NOT_ALLOWED: 'Não foi possível concluir esta ação. Tente novamente.',
+  E_METHOD_NOT_ALLOWED: NOT_DONE,
   E_PAYLOAD_TOO_LARGE: 'Os dados enviados são grandes demais. Envie um arquivo menor.',
   // The body parser sets these itself (413, 415, 400), with English messages.
   E_REQUEST_ENTITY_TOO_LARGE: 'Os dados enviados são grandes demais. Envie um arquivo menor.',
   E_ENCODING_UNSUPPORTED: 'Não foi possível processar o pedido. Revise os dados e tente novamente.',
   E_REQUEST_ABORTED: 'O envio foi interrompido. Verifique sua conexão e tente novamente.',
-  E_HTTP_ERROR: 'Não foi possível concluir esta ação. Tente novamente.',
+  E_HTTP_ERROR: NOT_DONE,
   E_INVALID_CURSOR: 'Não foi possível carregar mais itens. Atualize a página e tente novamente.',
   E_INTERNAL_SERVER_ERROR: 'Ocorreu um erro inesperado. Tente novamente mais tarde.',
 };

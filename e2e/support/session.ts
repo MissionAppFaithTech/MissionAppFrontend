@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
-import { parseSessionKeys } from '@/lib/session/sealedSession';
+import { parseSessionKeys, type SessionContents } from '@/lib/session/sealedSession';
 import { cookiesForSignIn } from '@/lib/session/sessionCookies';
 import { testSession } from '@/test/sealedSession';
 import missionaryProfile from './missionary-profile.json';
@@ -39,7 +39,7 @@ export async function mockSession(
   { context = page.context(), age = 0 }: SessionOptions = {}
 ) {
   const accessToken = `${base64url({ alg: 'HS256' })}.${base64url({ sub, role })}.e2e`;
-  const { contents, proof } = testSession({
+  const { contents, proof, privateJwk } = testSession({
     role,
     sub: userIdOf(sub),
     accessToken,
@@ -60,7 +60,27 @@ export async function mockSession(
       expires: Math.floor(options.expires.getTime() / 1000),
     }))
   );
+  await context.addInitScript(keepKey, { origin, privateJwk, ...contents });
   return contents;
+}
+
+type KeptKey = Pick<SessionContents, 'browserJwk' | 'browserKey' | 'generation'> & {
+  origin: string;
+  privateJwk: JsonWebKey;
+};
+
+/** Runs in the page: stores the session's key as the sign-in would (`browserKeys.ts`). */
+async function keepKey({ origin, privateJwk, browserJwk, browserKey, generation }: KeptKey) {
+  if (location.origin !== origin) return;
+  const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
+  const privateKey = await crypto.subtle.importKey('jwk', privateJwk, algorithm, false, ['sign']);
+  const opening = indexedDB.open('ma-keys', 1);
+  opening.onupgradeneeded = () => opening.result.createObjectStore('keys');
+  opening.onsuccess = () => {
+    const key = { privateKey, publicJwk: browserJwk, thumbprint: browserKey, generation };
+    opening.result.transaction('keys', 'readwrite').objectStore('keys').put(key, browserKey);
+    opening.result.close();
+  };
 }
 
 /** {@link mockSession} for a missionary; the profile comes from `mock-api.mjs`. */

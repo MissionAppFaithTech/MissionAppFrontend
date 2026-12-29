@@ -12,15 +12,19 @@ import {
   BACKEND_DIR,
   BACKEND_PORT,
   backendEnv,
+  createReplayUser,
   resetDatabase,
+  mainStoreAddress,
   storageAddress,
   writerAddress,
 } from './stack.mjs';
 
 resetDatabase();
+createReplayUser(process.env.E2E_REPLAY_PASSWORD);
 await startFaultProxies({
   api: { host: '127.0.0.1', port: Number(BACKEND_PORT) },
   writer: writerAddress(),
+  replay: mainStoreAddress(),
 });
 await startHttpsProxy(STORAGE_HTTPS_PORT, storageAddress());
 

@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -46,7 +47,10 @@ function RegistrationDone({ children, actions }: { children: ReactNode; actions:
   );
 }
 
-function HomeAction({ tone }: { tone: 'primarySoftOutline' | 'cta' }) {
+function HomeAction({
+  tone,
+  onNavigate,
+}: Pick<ComponentProps<typeof PillButton>, 'tone' | 'onNavigate'>) {
   return (
     <PillButton
       href="/"
@@ -55,6 +59,7 @@ function HomeAction({ tone }: { tone: 'primarySoftOutline' | 'cta' }) {
       sx={actionButtonSx}
       startIcon={<HomeIcon />}
       onClick={clearUserStores}
+      onNavigate={onNavigate}
     >
       Ir para início
     </PillButton>
@@ -63,11 +68,20 @@ function HomeAction({ tone }: { tone: 'primarySoftOutline' | 'cta' }) {
 
 /** Supporters are signed in by the sign-up itself. */
 export function SupporterRegistrationDone() {
+  const router = useRouter();
+  // Last, and not before: Next.js throws away a refresh that a navigation interrupts, and
+  // the next page would still take this person for a visitor.
+  const enter = (href: string) => (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    router.push(href);
+    router.refresh();
+  };
+
   return (
     <RegistrationDone
       actions={
         <>
-          <HomeAction tone="primarySoftOutline" />
+          <HomeAction tone="primarySoftOutline" onNavigate={enter('/')} />
           <PillButton
             href={homePathForRole('SUPPORTER')}
             tone="cta"
@@ -75,6 +89,7 @@ export function SupporterRegistrationDone() {
             sx={actionButtonSx}
             startIcon={<PersonIcon />}
             onClick={clearUserStores}
+            onNavigate={enter(homePathForRole('SUPPORTER'))}
           >
             Ir para meu perfil
           </PillButton>

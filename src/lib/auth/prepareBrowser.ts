@@ -1,3 +1,5 @@
+import { learnClock } from '@/lib/session/clock';
+
 export type BrowserIntent = 'login' | 'signup';
 
 let prepared: Promise<void> | undefined;
@@ -16,6 +18,7 @@ export function prepareBrowser(intent: BrowserIntent): Promise<void> {
     cache: 'no-store',
   }).then(
     (response) => {
+      learnClock(response);
       if (!response.ok) prepared = undefined;
     },
     () => {

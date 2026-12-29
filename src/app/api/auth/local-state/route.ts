@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readRequestSession } from '@/lib/server/requestSession';
-import type { LocalState } from '@/lib/session/renewSession';
+import type { LocalState } from '@/lib/session/localState';
 
 /**
  * What this browser's cookies hold, for the tab about to renew (ADR-0010). Never calls
@@ -15,6 +15,7 @@ export async function GET() {
           contextId: reading.session.contextId,
           generation: reading.session.generation,
           accessExpiresAt: reading.session.accessExpiresAt,
+          browserKey: reading.session.browserKey,
         }
       : { state: reading.kind === 'none' ? 'absent' : reading.kind };
   return NextResponse.json(state, { headers: { 'Cache-Control': 'private, no-store' } });

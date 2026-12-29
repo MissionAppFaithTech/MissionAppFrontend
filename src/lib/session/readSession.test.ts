@@ -48,7 +48,7 @@ async function signedIn(overrides: Partial<SessionContents> = {}, browser = new 
   return { contents, proof, browser };
 }
 
-const opened = (contents: SessionContents) => ({ v: 7, aud: 'missionapp-bff', ...contents });
+const opened = (contents: SessionContents) => ({ v: 8, aud: 'missionapp-bff', ...contents });
 
 describe('session cookies', () => {
   it('a sign-in creates one proof and one package that only this server can read', async () => {
@@ -356,6 +356,31 @@ describe('cookie keys', () => {
     expect(await openSession(other, keys)).toBeNull();
   });
 
+  it('a package from before the browser keys counts as an ended session, not as a conflict', async () => {
+    const { contents, browser } = await signedIn();
+    const { browserJwk: _jwk, browserKey: _key, ...older } = contents;
+    const sealed = await new CompactEncrypt(
+      new Uint8Array(Buffer.from(JSON.stringify({ ...older, v: 7, aud: 'missionapp-bff' })))
+    )
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', kid: keys.active })
+      .encrypt(keys.keys.get(keys.active)!);
+    browser.jar.set(tokensCookie(contents.contextId, 0), sealed);
+
+    const reading = await read(browser.header);
+
+    expect(reading).toEqual({ kind: 'none', leftovers: [...browser.jar.keys()] });
+  });
+
+  it('a renewal never changes the key of the session', async () => {
+    const { contents, browser } = await signedIn();
+    const { browserJwk, browserKey } = testSession().contents;
+    const next = { ...renewed(contents), browserJwk, browserKey };
+    const [session] = [await openSession([...browser.jar.values()][1], keys)];
+    await expect(cookiesForRenewal(session as never, next, keys)).rejects.toThrow(
+      'does not follow'
+    );
+  });
+
   it('another key with the same name opens nothing', async () => {
     const sealed = await sealSession(testSession().contents, testKeys());
     expect(await openSession(sealed, keys)).toBeNull();
@@ -364,6 +389,9 @@ describe('cookie keys', () => {
   it('only seals contents that it would accept back', async () => {
     const { contents } = testSession();
     await expect(sealSession({ ...contents, sub: 'x' }, keys)).rejects.toThrow();
+    await expect(
+      sealSession({ ...contents, browserJwk: { ...contents.browserJwk, d: 'x' } as never }, keys)
+    ).rejects.toThrow();
     for (const refreshToken of ['', `${contents.refreshToken}A`]) {
       await expect(sealSession({ ...contents, refreshToken }, keys)).rejects.toThrow();
     }

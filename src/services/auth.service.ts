@@ -1,19 +1,11 @@
 import type { AuthUser } from '@/lib/api/auth-response';
-import {
-  endAllSessionsAction,
-  loginAction,
-  requestPasswordResetAction,
-  resetPasswordAction,
-} from '@/app/actions/auth';
-import { callAction, callPublicAction } from '@/lib/api/callAction';
-import { leaveOnPurpose } from '@/lib/session/pageSession';
-import { supportsAuthLock, withAuthLock } from '@/lib/session/renewSession';
+import { requestPasswordResetAction, resetPasswordAction } from '@/app/actions/auth';
+import { callPublicAction } from '@/lib/api/callAction';
+import { callSigned } from '@/lib/api/signedCall';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
-
-/** No tab renews, enters or leaves while another one does (ADR-0010). */
-async function exclusively<T>(task: () => Promise<T>): Promise<T> {
-  return supportsAuthLock() ? withAuthLock(task) : task();
-}
+import { enterSigned } from '@/lib/session/enter';
+import { leaveOnPurpose, pageSession } from '@/lib/session/pageSession';
+import { forgetBrowserKey } from '@/lib/signature/browserKeys';
 
 /** Validity of the link in the reset e-mail; same value as the backend. */
 export const RESET_PASSWORD_TOKEN_TTL_MINUTES = 60;
@@ -24,18 +16,12 @@ export type LoginPayload = {
 };
 
 export async function login(data: LoginPayload): Promise<{ user: AuthUser }> {
-  return exclusively(() =>
-    callPublicAction(() =>
-      callSealedAction({
-        purpose: 'auth.login',
-        confidential: {
-          login: data.login.trim().toLowerCase(),
-          password: data.password,
-        },
-        action: loginAction,
-      })
-    )
-  );
+  return enterSigned({
+    path: '/api/auth/login',
+    purpose: 'auth.login',
+    confidential: { login: data.login.trim().toLowerCase(), password: data.password },
+    fallbackMessage: 'Não foi possível conectar ao servidor de autenticação',
+  });
 }
 
 /**
@@ -73,5 +59,14 @@ export async function resetPassword(data: {
 
 /** Ends every session, this one included: the caller sends the user to login. */
 export async function terminateAllSessions(): Promise<{ message: string }> {
-  return leaveOnPurpose(() => callAction((contextId) => endAllSessionsAction(contextId)));
+  const session = await pageSession();
+  const answer = await leaveOnPurpose(() =>
+    callSigned<{ message: string }>(
+      '/api/auth/end-sessions',
+      {},
+      'Não foi possível encerrar as sessões'
+    )
+  );
+  if (session) await forgetBrowserKey(session.browserKey);
+  return answer;
 }
