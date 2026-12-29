@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ROUTES, type SiteRoute } from './support/routes';
 import { mockMissionarySession, mockSession } from './support/session';
+import { stopMotion } from './support/motion';
 
 /**
  * next-themes is configured `defaultTheme="light"` with `attribute="class"`, so it
@@ -70,12 +71,7 @@ async function settleForScan(page: Page) {
   );
   // The same for what the page itself is still loading, shown as a placeholder.
   await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
-  await page.addStyleTag({
-    content: `*, *::before, *::after {
-      transition: none !important;
-      animation: none !important;
-    }`,
-  });
+  await stopMotion(page);
   await page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== 'running')
   );

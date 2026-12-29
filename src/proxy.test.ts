@@ -17,6 +17,7 @@ function answer(path: string, cookie?: string) {
 const location = (path: string, cookie?: string) => answer(path, cookie).headers.get('location');
 
 beforeEach(() => {
+  vi.stubEnv('MEDIA_ORIGINS', '');
   vi.mocked(preparedPages).mockReturnValue({
     '/': { scripts: ["'sha256-aGVsbG8='"], styles: ["'sha256-c3R5bGU='"] },
   });
@@ -68,7 +69,7 @@ describe('proxy navigation', () => {
 
 /** The rules of a response, by name: `{ 'script-src': "'nonce-…'" }`. */
 function rulesOf(response: Response) {
-  const header = response.headers.get('content-security-policy-report-only') ?? '';
+  const header = response.headers.get('content-security-policy') ?? '';
   return Object.fromEntries(
     header.split('; ').map((rule) => {
       const [name, ...sources] = rule.split(' ');
@@ -105,9 +106,9 @@ describe('script rules', () => {
       name.startsWith('x-middleware-request-')
     );
     expect(response.headers.get('x-middleware-request-x-nonce')).toBe(codeOf(response));
-    expect(
-      response.headers.get('x-middleware-request-content-security-policy-report-only')
-    ).toContain(`'nonce-${codeOf(response)}'`);
+    expect(response.headers.get('x-middleware-request-content-security-policy')).toContain(
+      `'nonce-${codeOf(response)}'`
+    );
     expect(JSON.stringify(forwarded)).not.toContain('from-outside');
   });
 

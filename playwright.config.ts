@@ -57,6 +57,8 @@ export default defineConfig({
       env: {
         PATH: `${process.env.HOME}/.nvm/versions/node/v24.19.0/bin:${process.env.PATH}`,
         API_URL: mockApiUrl,
+        // Photos go to the fake backend, or to an address that the specs answer for.
+        MEDIA_ORIGINS: `http://localhost:${mockApiPort} https://storage.e2e.test`,
         SESSION_COOKIE_KEYS_JSON,
         SESSION_COOKIE_ACTIVE_KID,
       },

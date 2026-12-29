@@ -23,7 +23,7 @@ export function proxy(request: NextRequest) {
   return NextResponse.redirect(new URL(decision.redirectTo, request.url));
 }
 
-const POLICY = 'content-security-policy-report-only';
+const POLICY = 'content-security-policy';
 
 /** The page with its script rules, and the one-time code that Next.js puts in its scripts. */
 function withPolicy(request: NextRequest) {
@@ -32,7 +32,7 @@ function withPolicy(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   // Next.js reads the code from here: a visitor must not choose it.
-  headers.delete('content-security-policy');
+  headers.delete('content-security-policy-report-only');
   headers.set(POLICY, policy);
   headers.set('x-nonce', nonce);
 

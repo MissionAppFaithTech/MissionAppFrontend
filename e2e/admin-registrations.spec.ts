@@ -1,15 +1,17 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mockSession } from './support/session';
+import { stopMotion } from './support/motion';
 
 test.beforeEach(({ page }) => mockSession(page, 'ADMIN'));
 
-async function assertAccessible(page: import('@playwright/test').Page) {
-  // Next.js sends the title right after the page when a link is followed.
-  await expect(page).toHaveTitle(/./);
-  await page.addStyleTag({
-    content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
-  });
+const LIST = /^Missionários cadastrados/;
+const REVIEW = /^Análise de cadastro/;
+
+/** Names the page, since Next.js sends its title right after it when a link is followed. */
+async function assertAccessible(page: import('@playwright/test').Page, title: RegExp) {
+  await expect(page).toHaveTitle(title);
+  await stopMotion(page);
   await page.evaluate(
     () =>
       new Promise<void>((resolve) =>
@@ -77,12 +79,12 @@ for (const width of [360, 768, 1280, 1920]) {
     await expect(page.getByRole('heading', { name: 'Missionários cadastrados' })).toBeVisible();
     await page.getByRole('tab', { name: 'Todos 128' }).click();
     await expect(page.getByRole('main')).toHaveCount(1);
-    await assertAccessible(page);
+    await assertAccessible(page, LIST);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.screenshot({ path: testInfo.outputPath(`admin-list-${width}.png`), fullPage: true });
     await page.getByRole('link', { name: 'Ver cadastro de Ana Carolina Silva' }).click();
     await expect(page.getByRole('heading', { name: 'Análise de cadastro' })).toBeVisible();
-    await assertAccessible(page);
+    await assertAccessible(page, REVIEW);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.screenshot({
       path: testInfo.outputPath(`admin-detail-${width}.png`),
@@ -91,7 +93,7 @@ for (const width of [360, 768, 1280, 1920]) {
     await page.getByRole('button', { name: 'Reprovar cadastro', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Reprovar cadastro' });
     await expect(dialog).toBeVisible();
-    await assertAccessible(page);
+    await assertAccessible(page, REVIEW);
     await page.screenshot({
       path: testInfo.outputPath(`admin-reject-${width}.png`),
       fullPage: false,
@@ -111,9 +113,9 @@ test('handles unknown registrations and dark mode', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('group', { name: 'Aparência' })).not.toBeVisible();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await assertAccessible(page);
+  await assertAccessible(page, LIST);
   await page.getByRole('link', { name: 'Ver cadastro de Ana Carolina Silva' }).click();
-  await assertAccessible(page);
+  await assertAccessible(page, REVIEW);
   await page.getByRole('button', { name: 'Reprovar cadastro', exact: true }).click();
-  await assertAccessible(page);
+  await assertAccessible(page, REVIEW);
 });

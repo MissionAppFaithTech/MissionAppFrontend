@@ -149,7 +149,8 @@ test.describe('Configurações de Conta — Voltar e Cancelar', () => {
   test('quick navigation jumps to a section and moves the keyboard focus there', async ({
     page,
   }) => {
-    await page.goto('/profile/settings');
+    // Before the page is ready, the link is a plain one, and the browser jumps by itself.
+    await page.goto('/profile/settings', { waitUntil: 'networkidle' });
 
     const nav = page.getByRole('navigation', { name: /Navegação rápida/i });
     await nav.getByRole('link', { name: 'Zona de Perigo' }).click();
