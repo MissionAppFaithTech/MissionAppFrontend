@@ -50,7 +50,11 @@ const THIS_COMPUTER = new Set(['localhost', '127.0.0.1']);
 
 /** Where images are stored and uploaded to; plain HTTP only on this computer. */
 function mediaOrigins(): string[] {
-  const origins = (process.env.MEDIA_ORIGINS ?? '').split(/\s+/).filter(Boolean);
+  const setting = process.env.MEDIA_ORIGINS;
+  if (setting === undefined) {
+    throw new Error('MEDIA_ORIGINS is missing (see .env.example): photos would be blocked.');
+  }
+  const origins = setting.split(/\s+/).filter(Boolean);
   for (const origin of origins) {
     const url = URL.canParse(origin) ? new URL(origin) : null;
     const secure = url?.protocol === 'https:' || THIS_COMPUTER.has(url?.hostname ?? '');
@@ -61,29 +65,9 @@ function mediaOrigins(): string[] {
   return origins;
 }
 
-/**
- * What a page may run and load (ADR-0011). Scripts run only with this visit's one-time
- * code or, on the pages built in advance, with a fingerprint taken at build time.
- */
-export function contentPolicy(pathname: string, nonce: string): string {
-  const prepared = preparedPages()[pathname];
-  const media = mediaOrigins();
-  const scripts = prepared
-    ? ["'self'", ...prepared.scripts]
-    : // React rebuilds server errors with `eval` in development only.
-      [
-        `'nonce-${nonce}'`,
-        "'strict-dynamic'",
-        ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : []),
-      ];
-  const styles = prepared ? prepared.styles : [`'nonce-${nonce}'`];
-
+/** The same on every page and in development: where the page may load from and send to. */
+function addressRules(media: string[]) {
   return [
-    ['default-src', "'none'"],
-    ['script-src', ...scripts],
-    ['script-src-attr', "'none'"],
-    ['style-src-elem', "'self'", EMPTY_STYLE_TAG, ...styles],
-    ['style-src-attr', INLINE_STYLE_RULE],
     ['img-src', "'self'", 'blob:', 'data:', ...media],
     ['font-src', "'self'"],
     ['connect-src', "'self'", ...media],
@@ -94,11 +78,39 @@ export function contentPolicy(pathname: string, nonce: string): string {
     ['object-src', "'none'"],
     ['worker-src', "'none'"],
     ['frame-ancestors', "'none'"],
-    ['require-trusted-types-for', "'script'"],
-    ['trusted-types', 'nextjs', 'default'],
     ['report-uri', REPORTS_PATH],
     ['report-to', REPORTS_GROUP],
-  ]
+  ];
+}
+
+/**
+ * Scripts run only with this visit's one-time code or, on the pages built in advance, with a
+ * fingerprint taken at build time.
+ */
+function scriptRules(pathname: string, nonce: string) {
+  const prepared = preparedPages()[pathname];
+  const scripts = prepared
+    ? ["'self'", ...prepared.scripts]
+    : [`'nonce-${nonce}'`, "'strict-dynamic'"];
+  const styles = prepared ? prepared.styles : [`'nonce-${nonce}'`];
+  return [
+    ['default-src', "'none'"],
+    ['script-src', ...scripts],
+    ['script-src-attr', "'none'"],
+    ['style-src-elem', "'self'", EMPTY_STYLE_TAG, ...styles],
+    ['style-src-attr', INLINE_STYLE_RULE],
+    ['require-trusted-types-for', "'script'"],
+    ['trusted-types', 'nextjs', 'default'],
+  ];
+}
+
+/**
+ * What a page may run and load (ADR-0011). `next dev` and its tools write scripts and
+ * styles of their own, so development checks only the addresses.
+ */
+export function contentPolicy(pathname: string, nonce: string): string {
+  const development = process.env.NODE_ENV === 'development';
+  return [...(development ? [] : scriptRules(pathname, nonce)), ...addressRules(mediaOrigins())]
     .map((rule) => rule.join(' '))
     .join('; ');
 }

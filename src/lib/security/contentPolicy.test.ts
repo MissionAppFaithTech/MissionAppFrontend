@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REPORTING_ENDPOINTS, contentPolicy } from './contentPolicy';
 
 vi.mock('./preparedPages', () => ({
@@ -44,6 +44,7 @@ const same = {
 };
 
 describe('contentPolicy', () => {
+  beforeEach(() => vi.stubEnv('MEDIA_ORIGINS', ''));
   afterEach(() => vi.unstubAllEnvs());
 
   it('runs only what carries the code of the visit', () => {
@@ -68,11 +69,19 @@ describe('contentPolicy', () => {
     expect(rules(contentPolicy('/login', 'abc'))['style-src-attr']).toContain(hash);
   });
 
-  it('lets React rebuild errors in development only', () => {
+  it('checks only addresses in development, whose tools write scripts and styles of their own', () => {
     vi.stubEnv('NODE_ENV', 'development');
-    expect(rules(contentPolicy('/login', 'abc'))['script-src']).toBe(
-      "'nonce-abc' 'strict-dynamic' 'unsafe-eval'"
-    );
+    vi.stubEnv('MEDIA_ORIGINS', 'https://media.test');
+    const {
+      'default-src': _all,
+      'script-src-attr': _handlers,
+      'style-src-attr': _styles,
+      'require-trusted-types-for': _text,
+      'trusted-types': _filters,
+      ...addresses
+    } = same;
+    expect(rules(contentPolicy('/', 'abc'))).toEqual(addresses);
+    expect(rules(contentPolicy('/user/maria', 'abc'))).toEqual(addresses);
   });
 
   it('accepts several places for images, and plain HTTP on this computer', () => {
@@ -94,6 +103,16 @@ describe('contentPolicy', () => {
   ])('refuses to start with the address %s', (address) => {
     vi.stubEnv('MEDIA_ORIGINS', address);
     expect(() => contentPolicy('/login', 'abc')).toThrow(/MEDIA_ORIGINS/);
+  });
+
+  it('refuses to start without the setting, since photos would fail without a reason', () => {
+    vi.stubEnv('MEDIA_ORIGINS', undefined);
+    expect(() => contentPolicy('/login', 'abc')).toThrow(/MEDIA_ORIGINS is missing/);
+  });
+
+  it('loads images only from the site when the setting is left empty on purpose', () => {
+    vi.stubEnv('MEDIA_ORIGINS', '');
+    expect(rules(contentPolicy('/login', 'abc'))['img-src']).toBe("'self' blob: data:");
   });
 
   it('names the place of the reports', () => {
