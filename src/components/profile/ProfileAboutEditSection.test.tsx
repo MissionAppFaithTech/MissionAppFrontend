@@ -7,6 +7,7 @@ import ProfileAboutEditSection, {
 } from '@/components/profile/ProfileAboutEditSection';
 import { ApiError } from '@/lib/api/client';
 import { ABOUT_SHORT_MAX_LENGTH, type ProfileAboutFormData } from '@/schemas/profile.schema';
+import { fetchSealedRead } from '@/lib/crypto/sealedClient';
 import { createFaithCommunity, createMissionaryAgency } from '@/services/catalog.service';
 import { renderWithQuery } from '@/test/query';
 import type { ProfileAboutData } from '@/types/profile';
@@ -32,6 +33,8 @@ vi.mock('@/services/catalog.service', async () => {
     createFaithCommunity: vi.fn(),
   };
 });
+
+vi.mock('@/lib/crypto/sealedClient', () => ({ fetchSealedRead: vi.fn() }));
 
 const data: ProfileAboutData = {
   introduction: 'Sirvo no sertão há 10 anos.',
@@ -265,6 +268,24 @@ describe('ProfileAboutEditSection', () => {
       about: { lifeVerse: 'Salmos 23' },
       workAddress: undefined,
     });
+  });
+
+  it('waits for the confidential part of the address instead of asking to fill it in', async () => {
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof fetchSealedRead>>>();
+    vi.mocked(fetchSealedRead).mockReturnValue(answer.promise);
+    const user = userEvent.setup();
+    renderSection({ ...data, workAddress: { ...data.workAddress!, district: '', zip: '' } });
+
+    await user.type(screen.getByLabelText(/Biografia/), ' Novo.');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(screen.queryByText('Preencha para salvar o local de atuação')).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    answer.resolve({ outer: {}, confidential: { district: 'Centro', zip: '48900-000' } });
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(true));
+    expect(onSave.mock.calls).toEqual([
+      [{ about: { aboutMe: 'Sirvo no sertão há 10 anos. Novo.' }, workAddress: undefined }],
+    ]);
   });
 
   it('sends null for an emptied field so the backend clears it', async () => {

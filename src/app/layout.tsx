@@ -7,6 +7,7 @@ import JsonLd, { generateOrganizationAndWebsiteSchema } from '@/components/seo/J
 import SkipToContent from '@/components/common/SkipToContent';
 import { getSiteUrl, siteConfig } from '@/lib/site';
 import { getCurrentUser } from '@/lib/server/session';
+import { EARLY_INPUT_SCRIPT } from '@/lib/earlyInput';
 import { A11Y_PRE_PAINT_SCRIPT } from '@/stores/a11yPreferencesStore';
 
 const dmSans = DM_Sans({
@@ -123,6 +124,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         {/* Applies saved accessibility preferences before first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_PRE_PAINT_SCRIPT }} />
+        {/* Keeps what is typed in a form before the page finishes loading. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_INPUT_SCRIPT }} />
         <JsonLd data={orgWebsiteSchema} />
       </head>
       <body className={dmSans.className}>

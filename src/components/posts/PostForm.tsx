@@ -12,6 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import RichTextEditor from '@/components/common/RichTextEditor';
 import PillButton from '@/components/common/PillButton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import SiteForm from '@/components/common/SiteForm';
 import { ApiError } from '@/lib/api/client';
 import { queryKeys } from '@/lib/query/keys';
 import {
@@ -203,7 +204,7 @@ export default function PostForm({ post, onClose }: { post?: Post; onClose: () =
       variant="outlined"
       sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}
     >
-      <Box component="form" noValidate onSubmit={submit} aria-busy={mutation.isPending}>
+      <Box component={SiteForm} noValidate onSubmit={submit} aria-busy={mutation.isPending}>
         <Stack spacing={2} useFlexGap>
           <Typography id="post-form-title" component="h2" variant="h6">
             {post ? 'Editar postagem' : 'Nova postagem'}

@@ -10,6 +10,7 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import PillButton from '@/components/common/PillButton';
+import SiteForm from '@/components/common/SiteForm';
 import CreateFaithCommunityModal from '@/forms/register/shared/CreateFaithCommunityModal';
 import CreateMissionaryAgencyModal from '@/forms/register/shared/CreateMissionaryAgencyModal';
 import CatalogAutocomplete from '@/forms/register/shared/CatalogAutocomplete';
@@ -186,7 +187,7 @@ export default function CatalogLinkSection({
       <Divider />
       <CardContent sx={SECTION_CONTENT_SX}>
         <Box
-          component="form"
+          component={SiteForm}
           aria-labelledby={`${id}-title`}
           onSubmit={handleSubmit}
           noValidate

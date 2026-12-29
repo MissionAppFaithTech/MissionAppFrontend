@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import SiteForm from '@/components/common/SiteForm';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import { emailChangeSchema, firstErrors } from '@/schemas/accountSettings.schema';
 import { changeAccountEmail } from '@/services/profile.service';
@@ -93,7 +94,7 @@ export default function EmailChangeForm({ currentEmail }: EmailChangeFormProps) 
 
   return (
     <Box
-      component="form"
+      component={SiteForm}
       aria-labelledby="email-change-heading"
       onSubmit={handleSubmit}
       noValidate

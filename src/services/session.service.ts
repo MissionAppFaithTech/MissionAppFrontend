@@ -1,6 +1,6 @@
 import { logoutAction } from '@/app/actions/auth';
 import { callPublicAction } from '@/lib/api/callAction';
-import { pageContextId } from '@/lib/session/pageSession';
+import { leaveOnPurpose, pageContextId } from '@/lib/session/pageSession';
 import { supportsAuthLock, withAuthLock } from '@/lib/session/renewSession';
 import { clearUserStores } from '@/stores/sessionStore';
 
@@ -14,6 +14,6 @@ import { clearUserStores } from '@/stores/sessionStore';
 export async function logout(): Promise<void> {
   const contextId = await pageContextId();
   const leave = () => callPublicAction(() => logoutAction(contextId));
-  await (supportsAuthLock() ? withAuthLock(leave) : leave());
+  await leaveOnPurpose(() => (supportsAuthLock() ? withAuthLock(leave) : leave()));
   clearUserStores();
 }

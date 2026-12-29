@@ -66,6 +66,21 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // A plain form loses what is typed before the page loads, and the browser may send it.
+    files: ['src/**/*.tsx'],
+    ignores: ['**/*.test.tsx', 'src/components/common/SiteForm.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "JSXOpeningElement[name.name='form'], JSXAttribute[name.name='component'][value.value='form']",
+          message: 'Use SiteForm (@/components/common/SiteForm).',
+        },
+      ],
+    },
+  },
+  {
     // ADR-0003: Zustand stores are client state. A module-level store written on
     // the server would leak one user's data into another request, so server code
     // never imports them.

@@ -11,6 +11,7 @@ import PasswordField from '@/components/common/PasswordField';
 import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import SiteForm from '@/components/common/SiteForm';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import { firstErrors, passwordChangeSchema } from '@/schemas/accountSettings.schema';
 import { requestPasswordReset } from '@/services/auth.service';
@@ -128,7 +129,7 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
   return (
     <Stack spacing={3}>
       <Box
-        component="form"
+        component={SiteForm}
         aria-labelledby="password-change-heading"
         onSubmit={handleSubmit}
         noValidate

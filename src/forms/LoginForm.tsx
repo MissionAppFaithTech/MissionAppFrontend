@@ -18,6 +18,7 @@ import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import LoginIcon from '@mui/icons-material/Login';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
+import SiteForm from '@/components/common/SiteForm';
 import { useBrowserPreparation } from '@/hooks/useBrowserPreparation';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import { validateOnSubmit, withLiveEmailFormat } from '@/lib/formValidation';
@@ -118,7 +119,7 @@ export default function LoginForm() {
 
   return (
     <Stack
-      component="form"
+      component={SiteForm}
       spacing={2.5}
       onSubmit={handleSubmit(onSubmit)}
       noValidate

@@ -13,6 +13,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined';
 import PillButton from '@/components/common/PillButton';
 import StyledTextArea from '@/components/common/StyledTextArea';
+import SiteForm from '@/components/common/SiteForm';
 
 export default function RejectRegistrationDialog({
   open,
@@ -51,7 +52,7 @@ export default function RejectRegistrationDialog({
       }}
     >
       <Box
-        component="form"
+        component={SiteForm}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();

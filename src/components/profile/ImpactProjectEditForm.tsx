@@ -24,6 +24,7 @@ import Typography from '@mui/material/Typography';
 import ImageDropzone from '@/components/common/ImageDropzone';
 import PillButton from '@/components/common/PillButton';
 import StyledTextArea from '@/components/common/StyledTextArea';
+import SiteForm from '@/components/common/SiteForm';
 import { ApiError } from '@/lib/api/client';
 import { getVideoEmbedUrl } from '@/lib/youtube';
 import { impactProjectEditSchema, type ImpactProjectEditFormData } from '@/schemas/content.schema';
@@ -157,7 +158,12 @@ export default function ImpactProjectEditForm({
           '&:last-child': { pb: { xs: 2, sm: 3, md: 4 } },
         }}
       >
-        <Box component="form" onSubmit={handleSubmit(submit)} noValidate aria-busy={isSubmitting}>
+        <Box
+          component={SiteForm}
+          onSubmit={handleSubmit(submit)}
+          noValidate
+          aria-busy={isSubmitting}
+        >
           <Stack spacing={{ xs: 3, sm: 4 }}>
             <Box>
               <Typography
