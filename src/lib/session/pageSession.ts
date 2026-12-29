@@ -18,8 +18,32 @@ export type SessionEnd = 'expired' | 'security';
 /** Dispatched when the page's session is over; `SessionWatcher` cleans up and leaves. */
 export const SESSION_EXPIRED_EVENT = 'missionapp:session-expired';
 
+/** The person is leaving on purpose; `unsaid` is an end that was announced meanwhile. */
+let leaving: { unsaid: SessionEnd | null } | null = null;
+
 export function announceSessionEnd(reason: SessionEnd) {
+  if (leaving) {
+    leaving.unsaid ??= reason;
+    return;
+  }
   window.dispatchEvent(new CustomEvent<SessionEnd>(SESSION_EXPIRED_EVENT, { detail: reason }));
+}
+
+/**
+ * Runs an action that ends the page's own session. The server may already redraw the page
+ * without it before the action answers, and that is not an expired session: the caller
+ * says what happened and where to go.
+ */
+export async function leaveOnPurpose<T>(action: () => Promise<T>): Promise<T> {
+  leaving = { unsaid: null };
+  try {
+    return await action();
+  } catch (error) {
+    const { unsaid } = leaving;
+    leaving = null;
+    if (unsaid) announceSessionEnd(unsaid);
+    throw error;
+  }
 }
 
 type PageSession = { contextId: string; accessExpiresAt: number };
@@ -41,6 +65,7 @@ export function bindPageSession(snapshot: Promise<SessionSnapshot>) {
       const known = await previous;
       // The layout's snapshot may be older than a renewal made by this page.
       const sameSession = known?.contextId === contextId;
+      if (!sameSession) leaving = null;
       const newest = sameSession
         ? Math.max(known.accessExpiresAt, accessExpiresAt)
         : accessExpiresAt;

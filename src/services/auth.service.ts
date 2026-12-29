@@ -6,6 +6,7 @@ import {
   resetPasswordAction,
 } from '@/app/actions/auth';
 import { callAction, callPublicAction } from '@/lib/api/callAction';
+import { leaveOnPurpose } from '@/lib/session/pageSession';
 import { supportsAuthLock, withAuthLock } from '@/lib/session/renewSession';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
 
@@ -72,5 +73,5 @@ export async function resetPassword(data: {
 
 /** Ends every session, this one included: the caller sends the user to login. */
 export async function terminateAllSessions(): Promise<{ message: string }> {
-  return callAction((contextId) => endAllSessionsAction(contextId));
+  return leaveOnPurpose(() => callAction((contextId) => endAllSessionsAction(contextId)));
 }

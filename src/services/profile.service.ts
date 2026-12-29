@@ -7,6 +7,7 @@ import {
 } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { callAction } from '@/lib/api/callAction';
+import { leaveOnPurpose } from '@/lib/session/pageSession';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
 import type {
   AccountProfilePayload,
@@ -249,15 +250,17 @@ export type ChangeAccountEmailPayload = {
  * The backend ends every session afterwards; the caller must send the user to login.
  */
 export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<void> {
-  await callAction((contextId) =>
-    callSealedAction({
-      purpose: 'account.email.update',
-      confidential: {
-        email: payload.email,
-        currentPassword: payload.currentPassword,
-      },
-      action: (input) => changeEmailAction(contextId, input),
-    })
+  await leaveOnPurpose(() =>
+    callAction((contextId) =>
+      callSealedAction({
+        purpose: 'account.email.update',
+        confidential: {
+          email: payload.email,
+          currentPassword: payload.currentPassword,
+        },
+        action: (input) => changeEmailAction(contextId, input),
+      })
+    )
   );
 }
 
@@ -269,16 +272,18 @@ export type ChangeAccountPasswordPayload = {
 
 /** The backend ends every session afterwards; the caller must send the user to login. */
 export async function changeAccountPassword(payload: ChangeAccountPasswordPayload): Promise<void> {
-  await callAction((contextId) =>
-    callSealedAction({
-      purpose: 'account.password.update',
-      confidential: {
-        currentPassword: payload.currentPassword,
-        newPassword: payload.newPassword,
-        newPasswordConfirmation: payload.newPasswordConfirmation,
-      },
-      action: (input) => changePasswordAction(contextId, input),
-    })
+  await leaveOnPurpose(() =>
+    callAction((contextId) =>
+      callSealedAction({
+        purpose: 'account.password.update',
+        confidential: {
+          currentPassword: payload.currentPassword,
+          newPassword: payload.newPassword,
+          newPasswordConfirmation: payload.newPasswordConfirmation,
+        },
+        action: (input) => changePasswordAction(contextId, input),
+      })
+    )
   );
 }
 
@@ -294,18 +299,20 @@ export type CloseAccountPayload = {
  * deleted. The session ends either way; the caller sends the user away.
  */
 export async function closeAccount(payload: CloseAccountPayload): Promise<AccountClosure> {
-  const { closure } = await callAction((contextId) =>
-    callSealedAction({
-      purpose: 'account.close',
-      publicFields: {
-        role: payload.role,
-        ...(payload.confirmation !== undefined ? { confirmation: payload.confirmation } : {}),
-      },
-      confidential: {
-        currentPassword: payload.currentPassword,
-      },
-      action: (input) => closeAccountAction(contextId, input),
-    })
+  const { closure } = await leaveOnPurpose(() =>
+    callAction((contextId) =>
+      callSealedAction({
+        purpose: 'account.close',
+        publicFields: {
+          role: payload.role,
+          ...(payload.confirmation !== undefined ? { confirmation: payload.confirmation } : {}),
+        },
+        confidential: {
+          currentPassword: payload.currentPassword,
+        },
+        action: (input) => closeAccountAction(contextId, input),
+      })
+    )
   );
   return closure;
 }

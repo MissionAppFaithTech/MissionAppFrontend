@@ -4,9 +4,11 @@ import { renewSession, type RenewalResult } from './renewSession';
 import {
   SESSION_EXPIRED_EVENT,
   SESSION_TEXT,
+  announceSessionEnd,
   bindPageSession,
   clearLocalSession,
   ensureSession,
+  leaveOnPurpose,
   pageContextId,
 } from './pageSession';
 
@@ -165,5 +167,63 @@ describe('clearLocalSession', () => {
     await expect(clearLocalSession()).resolves.toBe(false);
     fetchSpy.mockResolvedValue(new Response(null, { status: 403 }));
     await expect(clearLocalSession()).resolves.toBe(false);
+  });
+});
+
+describe('leaveOnPurpose', () => {
+  it('is not an expired session: the page only follows whoever is leaving', async () => {
+    open(session('ana', 100));
+    await pageContextId();
+    await expect(
+      leaveOnPurpose(async () => {
+        announceSessionEnd('expired');
+        return 'saiu';
+      })
+    ).resolves.toBe('saiu');
+    announceSessionEnd('expired');
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet when the page is drawn again with the session that is ending', async () => {
+    open(session('ana', 100));
+    await pageContextId();
+    await leaveOnPurpose(async () => 'saiu');
+    open(session('ana', 100));
+    await pageContextId();
+    announceSessionEnd('expired');
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('announces the end again for the next session of this page', async () => {
+    open(session('ana', 100));
+    await pageContextId();
+    await leaveOnPurpose(async () => 'saiu');
+    open(ANONYMOUS_SESSION);
+    open(session('bruno', 100));
+    await pageContextId();
+    announceSessionEnd('expired');
+    expect(ended).toHaveBeenCalledExactlyOnceWith('expired');
+  });
+
+  it('says that the session ended when that is why it could not leave', async () => {
+    open(session('ana', 100));
+    await pageContextId();
+    const refused = new Error('401');
+    await expect(
+      leaveOnPurpose(async () => {
+        announceSessionEnd('security');
+        throw refused;
+      })
+    ).rejects.toBe(refused);
+    expect(ended).toHaveBeenCalledExactlyOnceWith('security');
+  });
+
+  it('keeps listening after an attempt that failed for another reason', async () => {
+    open(session('ana', 100));
+    await pageContextId();
+    await expect(leaveOnPurpose(() => Promise.reject(new Error('422')))).rejects.toThrow('422');
+    expect(ended).not.toHaveBeenCalled();
+    announceSessionEnd('expired');
+    expect(ended).toHaveBeenCalledOnce();
   });
 });
