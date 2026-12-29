@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import JsonLd, {
   generateOrganizationAndWebsiteSchema,
@@ -15,6 +16,25 @@ describe('JsonLd Component & Schema Generators', () => {
     expect(script).toBeInTheDocument();
     expect(script?.textContent).toContain('Test Site');
   });
+
+  it.each(['</script><script>window.x = 1</script>', '<!-- <script>', '5 < 6 & "ok"'])(
+    'keeps %s as plain text inside the only script of the page',
+    (introduction) => {
+      const profile = { ...mockProfile, about: { ...mockProfile.about, introduction } };
+
+      const html = renderToStaticMarkup(
+        <JsonLd data={generateProfilePageSchema(profile, '/user/ana')} />
+      );
+      const page = new DOMParser().parseFromString(`${html}<p>after</p>`, 'text/html');
+
+      const scripts = page.querySelectorAll('script');
+      expect(scripts).toHaveLength(1);
+      expect(page.querySelector('p')?.textContent).toBe('after');
+      expect(JSON.parse(scripts[0].textContent ?? '')).toContainEqual(
+        expect.objectContaining({ '@type': 'Person', description: introduction })
+      );
+    }
+  );
 
   it('generates valid Organization and WebSite schema array', () => {
     const schemas = generateOrganizationAndWebsiteSchema();

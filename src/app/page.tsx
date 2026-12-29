@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import LandingPage from '@/components/landing/LandingPage';
 import VisitorBottomNav from '@/components/layout/VisitorBottomNav';
+import JsonLd from '@/components/seo/JsonLd';
 import { getSiteUrl, siteConfig } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
   },
 };
 
-function JsonLd() {
+function LandingJsonLd() {
   const siteUrl = getSiteUrl();
   const data = {
     '@context': 'https://schema.org',
@@ -40,15 +41,13 @@ function JsonLd() {
     ],
   };
 
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 export default function Home() {
   return (
     <>
-      <JsonLd />
+      <LandingJsonLd />
       <LandingPage />
       <VisitorBottomNav />
     </>
