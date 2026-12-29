@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 import { login } from './support/accounts';
 import { countRenewals, currentSession, endAccess, sessionCookies } from './support/browserSession';
 import { fault } from './support/faults.mjs';

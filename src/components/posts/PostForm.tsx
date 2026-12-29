@@ -276,7 +276,7 @@ export default function PostForm({ post, onClose }: { post?: Post; onClose: () =
                       fill
                       unoptimized
                       sizes="(max-width: 600px) 100vw, 600px"
-                      style={{ objectFit: 'contain' }}
+                      className="object-contain"
                     />
                   </Box>
                 )}

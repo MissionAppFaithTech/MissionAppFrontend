@@ -104,7 +104,7 @@ export default function ImpactProjectCard({
               unoptimized={bannerImage.startsWith('http')}
               sizes="(max-width: 600px) 100vw, (max-width: 1200px) 80vw, 70vw"
               preload
-              style={{ objectFit: 'cover' }}
+              className="object-cover"
             />
           ) : (
             <Box
@@ -400,7 +400,7 @@ export default function ImpactProjectCard({
                       fill
                       sizes="(max-width: 600px) 100vw, 800px"
                       preload={carouselIndex === 0}
-                      style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
+                      className="object-cover transition-transform duration-400 ease-[ease]"
                     />
 
                     {/* Dica visual de clique para ampliar */}

@@ -8,7 +8,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useFeedbackStore, type FeedbackSeverity } from '@/stores/feedbackStore';
 
 /**
@@ -36,6 +36,17 @@ const tint = (severity: FeedbackSeverity, percent: number) =>
 export default function FeedbackToast() {
   const current = useFeedbackStore((s) => s.current);
   const dismiss = useFeedbackStore((s) => s.dismiss);
+  const handOver = useFeedbackStore((s) => s.handOver);
+  const receive = useFeedbackStore((s) => s.receive);
+
+  // The pages built in advance have their own root layout (ADR-0011), so going to or from
+  // one of them opens a new document, and what is only in memory would be lost.
+  useEffect(() => {
+    receive();
+    window.addEventListener('pagehide', handOver);
+    return () => window.removeEventListener('pagehide', handOver);
+  }, [handOver, receive]);
+
   const severity = current?.severity ?? 'success';
   const { title, icon } = SEVERITY[severity];
   const isError = severity === 'error';

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FeedbackToast, { FEEDBACK_TOAST_DURATION_MS } from './FeedbackToast';
@@ -90,6 +90,44 @@ describe('FeedbackToast', () => {
 
       expect(useFeedbackStore.getState().current?.message).toBe('Não foi possível salvar.');
       expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar.');
+    });
+  });
+
+  describe('when the next page is another document', () => {
+    const leaveFor = (seconds: number) => {
+      window.dispatchEvent(new Event('pagehide'));
+      cleanup();
+      // The new document starts with empty memory.
+      useFeedbackStore.setState({ current: null });
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + seconds * 1000);
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      window.sessionStorage.clear();
+    });
+
+    it('shows the message there, only once', () => {
+      render(<FeedbackToast />);
+      act(() => useFeedbackStore.getState().notify('Sua conta foi desativada.', 'info'));
+      leaveFor(2);
+
+      const { unmount } = render(<FeedbackToast />);
+      expect(screen.getByRole('status')).toHaveTextContent('Sua conta foi desativada.');
+
+      unmount();
+      useFeedbackStore.setState({ current: null });
+      render(<FeedbackToast />);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('forgets the message of a page that was left long ago', () => {
+      render(<FeedbackToast />);
+      act(() => useFeedbackStore.getState().notify('Sua conta foi desativada.', 'info'));
+      leaveFor(31);
+
+      render(<FeedbackToast />);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
   });
 });

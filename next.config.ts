@@ -3,6 +3,28 @@ import path from 'path';
 
 const isDev = process.env.NODE_ENV === 'development';
 
+/** Script rules are in `src/proxy.ts`: they change on each visit (ADR-0011). */
+const SECURITY_HEADERS = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  // For browsers that do not know `frame-ancestors`.
+  { key: 'X-Frame-Options', value: 'DENY' },
+  // YouTube refuses to play without knowing which site shows the video.
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: [
+      'camera=()',
+      'microphone=()',
+      'geolocation=()',
+      'payment=()',
+      'usb=()',
+      'serial=()',
+      'bluetooth=()',
+      'browsing-topics=()',
+    ].join(', '),
+  },
+];
+
 const nextConfig: NextConfig = {
   // Server-first rendering (ADR-0005): `use cache` + `cacheLife` replace the
   // route segment configs (`revalidate`, `dynamic`).
@@ -68,17 +90,22 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  ...(isDev && {
-    async headers() {
-      const noStore = [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }];
-      return [
-        { source: '/landing-page/:path*', headers: noStore },
-        { source: '/icons/:path*', headers: noStore },
-        { source: '/images/:path*', headers: noStore },
-        { source: '/logos/:path*', headers: noStore },
-      ];
-    },
-  }),
+  async headers() {
+    const noStore = [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }];
+    return [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      // The address carries the one-time token of the link sent by e-mail.
+      { source: '/reset-password', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
+      ...(isDev
+        ? [
+            { source: '/landing-page/:path*', headers: noStore },
+            { source: '/icons/:path*', headers: noStore },
+            { source: '/images/:path*', headers: noStore },
+            { source: '/logos/:path*', headers: noStore },
+          ]
+        : []),
+    ];
+  },
 };
 
 export default nextConfig;

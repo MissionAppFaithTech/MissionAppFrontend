@@ -37,7 +37,7 @@ function AudienceContent({
           alt=""
           width={80}
           height={80}
-          style={{ width: 80, height: 80, objectFit: 'contain', flexShrink: 0 }}
+          className="size-20 shrink-0 object-contain"
         />
       ) : null}
 

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { API_PROXY_PORT } from './e2e-real/support/faults.mjs';
+import { API_PROXY_PORT, STORAGE_HTTPS_PORT } from './e2e-real/support/faults.mjs';
 import { certificateFile, makeCertificate } from './e2e-real/support/https-proxy.mjs';
 import { BACKEND_PORT, FRONTEND_PORT, backendEnvFile } from './e2e-real/support/stack.mjs';
 
@@ -94,6 +94,7 @@ export default defineConfig({
         BFF_SHARED_SECRET: backendEnvFile().BFF_SHARED_SECRET ?? '',
         // The storage's certificate, for the images this server optimizes.
         NODE_EXTRA_CA_CERTS: certificateFile(),
+        MEDIA_ORIGINS: `https://localhost:${STORAGE_HTTPS_PORT}`,
         SESSION_COOKIE_KEYS_JSON: process.env.SESSION_COOKIE_KEYS_JSON,
         SESSION_COOKIE_ACTIVE_KID: process.env.SESSION_COOKIE_ACTIVE_KID,
       },

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as cheerio from 'cheerio';
-import { metadata as rootMetadata } from '@/app/layout';
-import { generateMetadata as generateUserMetadata } from '@/app/user/[username]/page';
+import { metadata as rootMetadata } from '@/app/(live)/layout';
+import { generateMetadata as generateUserMetadata } from '@/app/(live)/user/[username]/page';
 import { siteConfig } from '@/lib/site';
 import { getPublicProfile } from '@/lib/server/publicProfile';
 import { mockProfile } from '@/mocks/profile';

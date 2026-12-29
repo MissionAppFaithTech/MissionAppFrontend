@@ -43,7 +43,7 @@ export default function ImpactProjectStateGate({
   return (
     <Skeleton
       variant="rounded"
-      height={skeletonHeight}
+      sx={{ height: skeletonHeight }}
       role="status"
       aria-busy="true"
       aria-label={loadingLabel}

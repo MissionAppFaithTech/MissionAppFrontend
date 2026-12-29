@@ -71,23 +71,21 @@ describe('SiteHeader', () => {
     render(<SiteHeader />);
 
     const header = screen.getByRole('banner');
-    expect(header.getAttribute('style')).toContain('background-color: transparent');
+    expect(getComputedStyle(header).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     act(() => {
       setScrollTop(48);
       document.dispatchEvent(new Event('scroll'));
     });
 
-    expect(header.getAttribute('style')).toContain(
-      'background-color: var(--app-navbar-scrim, #ffffff)'
-    );
+    expect(getComputedStyle(header).backgroundColor).toBe('rgb(255, 255, 255)');
 
     act(() => {
       setScrollTop(0);
       document.dispatchEvent(new Event('scroll'));
     });
 
-    expect(header.getAttribute('style')).toContain('background-color: transparent');
+    expect(getComputedStyle(header).backgroundColor).toBe('rgba(0, 0, 0, 0)');
   });
 
   it('marks the current section with one underline and the same font weight as the other links', () => {
@@ -269,8 +267,10 @@ describe('SiteHeader', () => {
   });
 
   it('server-renders a transparent (not scrolled) bar', () => {
-    const html = renderToString(<SiteHeader />);
+    document.body.innerHTML = renderToString(<SiteHeader />);
 
-    expect(html).toContain('background-color:transparent');
+    const header = screen.getByRole('banner');
+    expect(getComputedStyle(header).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    document.body.innerHTML = '';
   });
 });

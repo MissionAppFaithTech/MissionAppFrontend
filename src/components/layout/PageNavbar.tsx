@@ -52,19 +52,12 @@ export default function PageNavbar({
         borderBottom: isLanding ? (scrolled ? '1px solid' : 'none') : '1px solid',
         borderColor: 'divider',
         transition: 'border-color 0.2s ease, background-color 0.2s ease, backdrop-filter 0.2s ease',
-        ...(isLanding &&
-          scrolled && {
-            backdropFilter: 'blur(8px)',
-          }),
+        ...(isLanding && {
+          backgroundColor: scrolled ? 'var(--app-navbar-scrim, #ffffff)' : 'transparent',
+          backgroundImage: 'none',
+          ...(scrolled && { backdropFilter: 'blur(8px)' }),
+        }),
       }}
-      style={
-        isLanding
-          ? {
-              backgroundColor: scrolled ? 'var(--app-navbar-scrim, #ffffff)' : 'transparent',
-              backgroundImage: 'none',
-            }
-          : undefined
-      }
     >
       <Container
         maxWidth={isLanding ? false : maxWidth}

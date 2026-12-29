@@ -36,8 +36,8 @@ export function ProfileLoading() {
       <Box component="span" sx={visuallyHidden}>
         Carregando seu perfil…
       </Box>
-      <Skeleton variant="rounded" height={160} />
-      <Skeleton variant="rounded" height={280} />
+      <Skeleton variant="rounded" sx={{ height: 160 }} />
+      <Skeleton variant="rounded" sx={{ height: 280 }} />
     </Stack>
   );
 }

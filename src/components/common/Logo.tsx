@@ -7,6 +7,9 @@ import Link from 'next/link';
 import { homePathForRole } from '@/lib/auth/rbac';
 import { useSession } from '@/components/auth/SessionProvider';
 
+/** Sends each person to their own start page (`api/auth/home`). */
+const ASK_SERVER = '/api/auth/home';
+
 const LOGO_PATHS = {
   light: '/logos/logo_light.PNG',
   dark: '/logos/logo_dark.PNG',
@@ -41,6 +44,7 @@ function resolveSize(size?: string): LogoSize {
 /** Role home for a logged-in user (RBAC), the landing page for visitors. */
 function SessionHomeLogo(props: Omit<LogoProps, 'href'>) {
   const session = useSession();
+  if (session.status === 'unknown') return <LogoMark {...props} href={ASK_SERVER} />;
   const href = session.status === 'authenticated' ? homePathForRole(session.role) : '/';
   return <LogoMark {...props} href={href} />;
 }
@@ -62,23 +66,8 @@ function LogoMark({ href, size, variant = 'auto' }: LogoProps & { href: string }
   const resolvedSize = resolveSize(size);
   const { height, maxWidth } = sizes[resolvedSize];
 
-  const imageStyle = {
-    height,
-    width: 'auto',
-    maxWidth,
-    objectFit: 'contain' as const,
-    display: 'block',
-  };
-
   const renderImage = (src: string) => (
-    <Image
-      src={src}
-      alt="Mission App"
-      width={280}
-      height={280}
-      preload={resolvedSize !== 'sm'}
-      style={imageStyle}
-    />
+    <Image src={src} alt="Mission App" width={280} height={280} preload={resolvedSize !== 'sm'} />
   );
 
   /**
@@ -104,7 +93,8 @@ function LogoMark({ href, size, variant = 'auto' }: LogoProps & { href: string }
 
   return (
     <Box
-      component={Link}
+      // The server's answer is a redirect, so the browser follows it by itself.
+      component={href === ASK_SERVER ? 'a' : Link}
       href={href}
       sx={{
         display: 'inline-flex',
@@ -112,6 +102,7 @@ function LogoMark({ href, size, variant = 'auto' }: LogoProps & { href: string }
         textDecoration: 'none',
         lineHeight: 0,
         flexShrink: 0,
+        '& img': { display: 'block', height, width: 'auto', maxWidth, objectFit: 'contain' },
       }}
     >
       {image}

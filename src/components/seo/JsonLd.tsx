@@ -12,6 +12,7 @@ type JsonLdProps = {
 export default function JsonLd({ data }: JsonLdProps): ReactElement {
   // `\u003c` is the same character to a JSON reader, and never markup to the browser.
   const json = JSON.stringify(data).replaceAll('<', '\\u003c');
+  // eslint-disable-next-line react/no-danger -- data, not code, and `<` is escaped above
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }
 

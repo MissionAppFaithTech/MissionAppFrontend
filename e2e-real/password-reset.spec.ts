@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 import { createSupporter, login, loginRefused } from './support/accounts';
 import { E2E_DATABASE, psql, psqlQuery } from './support/stack.mjs';
 

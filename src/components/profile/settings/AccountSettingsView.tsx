@@ -105,7 +105,9 @@ function QuickNav({ role }: { role: AccountSettingsViewProps['role'] }) {
         mb: 4,
         borderRadius: 3,
         p: { xs: 1.5, sm: 2 },
-        bgcolor: (t) => (t.palette.mode === 'dark' ? 'background.paper' : 'grey.50'),
+        bgcolor: 'grey.50',
+        // CSS picks the theme, so the color is right before the page starts.
+        '.dark &': { bgcolor: 'background.paper' },
       }}
     >
       <Typography

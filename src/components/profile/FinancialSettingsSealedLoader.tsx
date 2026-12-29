@@ -43,9 +43,9 @@ export default function FinancialSettingsSealedLoader() {
             <Typography variant="h5" component="h1" color="primary.main" sx={{ fontWeight: 700 }}>
               Configurações Financeiras
             </Typography>
-            <Skeleton variant="rounded" height={72} />
-            <Skeleton variant="rounded" height={140} />
-            <Skeleton variant="rounded" height={160} />
+            <Skeleton variant="rounded" sx={{ height: 72 }} />
+            <Skeleton variant="rounded" sx={{ height: 140 }} />
+            <Skeleton variant="rounded" sx={{ height: 160 }} />
           </Stack>
         </CardContent>
       </Card>

@@ -2,7 +2,8 @@ import type { BackendRole } from '@/types/backend';
 
 /** Who is logged in, as rendered by the server (ADR-0005). Holds no credential. */
 export type SessionSnapshot = {
-  status: 'authenticated' | 'anonymous';
+  /** `unknown`: a page built in advance, the same for everyone (ADR-0011). */
+  status: 'authenticated' | 'anonymous' | 'unknown';
   userId: string | null;
   role: BackendRole | null;
   /** Session the page belongs to; the browser sends it back on every private request. */
@@ -18,3 +19,5 @@ export const ANONYMOUS_SESSION: SessionSnapshot = {
   contextId: null,
   accessExpiresAt: null,
 };
+
+export const UNKNOWN_SESSION: SessionSnapshot = { ...ANONYMOUS_SESSION, status: 'unknown' };

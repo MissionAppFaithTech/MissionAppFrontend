@@ -39,3 +39,4 @@ Quando um ADR do frontend depende de um ADR do backend, ele cita o número e o l
 | [ADR-0008](./0008-doacao-via-pix-somente-com-chave.md)                            | Doação via PIX Somente com Chave                                       | 🟢 Aceito                    |
 | [ADR-0009](./0009-acesso-negado-por-padrao-e-portao-unico-de-login.md)            | Acesso às Rotas Negado por Padrão e Portão Único de Login              | 🟢 Aceito                    |
 | [ADR-0010](./0010-sessao-cifrada-no-bff-e-renovacao-por-uma-aba.md)               | Sessão Cifrada no BFF e Renovação por uma Única Aba                    | 🟢 Aceito                    |
+| [ADR-0011](./0011-regras-de-script-e-paginas-geradas-a-cada-visita.md)            | Regras de Script e Páginas Geradas a cada Visita                       | 🟢 Aceito                    |

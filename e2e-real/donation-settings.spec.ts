@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 import { expectNoViolations } from './support/accessibility';
 import { createMissionary, login } from './support/accounts';
 import { E2E_DATABASE, psqlQuery } from './support/stack.mjs';

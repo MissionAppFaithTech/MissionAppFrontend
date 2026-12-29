@@ -3,6 +3,23 @@ import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 import pluginQuery from '@tanstack/eslint-plugin-query';
 
+/** ADR-0011: ways to turn text into HTML that no React rule covers. */
+const TEXT_AS_HTML = [
+  {
+    selector: 'AssignmentExpression > MemberExpression.left[property.name=/^(inner|outer)HTML$/]',
+    message: 'Text never becomes HTML (ADR-0011): render it with React.',
+  },
+  {
+    selector:
+      'CallExpression[callee.property.name=/^(insertAdjacentHTML|createContextualFragment|parseFromString|setHTMLUnsafe)$/]',
+    message: 'Text never becomes HTML (ADR-0011): render it with React.',
+  },
+  {
+    selector: "CallExpression[callee.object.name='document'][callee.property.name=/^write(ln)?$/]",
+    message: 'Text never becomes HTML (ADR-0011): render it with React.',
+  },
+];
+
 /**
  * Next.js ESLint flat config.
  * `settings.react.version` bypasses eslint-plugin-react auto-detect, which
@@ -53,6 +70,36 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // ADR-0011: text never becomes HTML or code. Exceptions are named line by line.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-script-url': 'error',
+      'react/no-danger': 'error',
+      'no-restricted-syntax': ['error', ...TEXT_AS_HTML],
+    },
+  },
+  {
+    // A plain form loses what is typed before the page loads, and the browser may send it.
+    files: ['src/**/*.tsx'],
+    ignores: ['**/*.test.tsx', 'src/components/common/SiteForm.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        // This block replaces the rule for these files, so it repeats the other one.
+        ...TEXT_AS_HTML,
+        {
+          selector:
+            "JSXOpeningElement[name.name='form'], JSXAttribute[name.name='component'][value.value='form']",
+          message: 'Use SiteForm (@/components/common/SiteForm).',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
       parserOptions: {
@@ -63,21 +110,6 @@ const eslintConfig = defineConfig([
     rules: {
       // Prevenção estrita de código depreciado no código fonte do projeto
       '@typescript-eslint/no-deprecated': 'error',
-    },
-  },
-  {
-    // A plain form loses what is typed before the page loads, and the browser may send it.
-    files: ['src/**/*.tsx'],
-    ignores: ['**/*.test.tsx', 'src/components/common/SiteForm.tsx'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "JSXOpeningElement[name.name='form'], JSXAttribute[name.name='component'][value.value='form']",
-          message: 'Use SiteForm (@/components/common/SiteForm).',
-        },
-      ],
     },
   },
   {

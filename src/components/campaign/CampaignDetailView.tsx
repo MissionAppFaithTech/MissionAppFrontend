@@ -73,7 +73,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
           fill
           preload
           sizes="100vw"
-          style={{ objectFit: 'cover', objectPosition: 'center 35%' }}
+          className="object-cover object-[center_35%]"
         />
         {/* Scrim Gradiente de Alto Contraste (WCAG AAA) */}
         <Box
@@ -296,7 +296,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                       alt={project.title}
                                       fill
                                       sizes="(max-width: 600px) 100vw, 300px"
-                                      style={{ objectFit: 'cover' }}
+                                      className="object-cover"
                                     />
                                   </Box>
                                 </Grid>

@@ -111,7 +111,7 @@ export default function CampaignMediaCarousel({
             fill
             sizes="(max-width: 600px) 100vw, 850px"
             preload={activeIndex === 0}
-            style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
+            className="object-cover transition-transform duration-400 ease-[ease]"
           />
         </Box>
 
