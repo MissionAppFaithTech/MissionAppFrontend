@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/server/action';
-import { reportSessionEnd } from '@/lib/api/client';
+import { ApiError, reportSessionEnd } from '@/lib/api/client';
 import { ensureSession } from '@/lib/session/pageSession';
 import {
   clearEnvelopeKeyCache,
@@ -8,8 +8,19 @@ import {
   unsealPiiEnvelope,
 } from '@/lib/crypto/piiEnvelope';
 
-export const REFUSED_ENVELOPE = 'E_INVALID_ENCRYPTED_ENVELOPE';
-export const SUBMIT_AGAIN = 'Por segurança, este envio expirou. Confira os dados e envie de novo.';
+const REFUSED_ENVELOPE = 'E_INVALID_ENCRYPTED_ENVELOPE';
+const SUBMIT_AGAIN = 'Por segurança, este envio expirou. Confira os dados e envie de novo.';
+
+/**
+ * A form the API refused to open (its key changed, or it expired or was already used) is
+ * never sent again by itself: the key is dropped and the person sends a new one. Any other
+ * error comes back as it is.
+ */
+export function explainRefusedEnvelope(error: unknown): unknown {
+  if (!(error instanceof ApiError) || error.code !== REFUSED_ENVELOPE) return error;
+  clearEnvelopeKeyCache();
+  return new ApiError(SUBMIT_AGAIN, error.status, error.fieldErrors, error.code);
+}
 
 /**
  * Executa uma Server Action BFF enviando `confidential` exclusivamente dentro

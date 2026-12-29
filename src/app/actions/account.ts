@@ -7,10 +7,7 @@ import { catalogTag } from '@/lib/cache/tags';
 import { browserHeaders } from '@/lib/auth/browserId';
 import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
-import { opaqueEnvelopeSchema } from '@/lib/server/sealedBff';
-import { forgetSession } from '@/lib/server/sessionTokens';
 import {
-  closeAccountEnvelopeInputSchema,
   missionarySignupInputSchema,
   updateAccountProfileInputSchema,
 } from '@/schemas/actions.schema';
@@ -97,120 +94,6 @@ export async function registerMissionaryAction(
   if (parsed.data.missionaryAgency) updateTag(catalogTag('missionaryAgencies'));
   if (parsed.data.faithCommunity) updateTag(catalogTag('faithCommunities'));
   return { ok: true, data: { next: 'await_approval' } };
-}
-
-/**
- * Updates the login email after verifying the current password (`PATCH /account/email`).
- * Aceita exclusivamente `{ encryptedEnvelope }` selado no browser (ADR-0046).
- * The API ends every session, this one included, so the cookies go too.
- */
-export async function changeEmailAction(
-  contextId: string | null,
-  input: {
-    encryptedEnvelope: string;
-  }
-): Promise<ActionResult<{ reauthenticationRequired: true }>> {
-  const parsed = parseInput(opaqueEnvelopeSchema, input, 'Envelope de e-mail inválido');
-  if (!parsed.ok) return parsed;
-
-  return runWithSession(
-    contextId,
-    'actions/change-email',
-    'Não foi possível alterar o e-mail',
-    async (session) => {
-      await backendFetch('/account/email', { method: 'PATCH', body: parsed.data, session });
-      await forgetSession(session.contextId);
-      return { reauthenticationRequired: true as const };
-    }
-  );
-}
-
-const WRONG_CURRENT_PASSWORD = 'A senha atual está incorreta.';
-
-/**
- * The backend answers a wrong current password with `E_INVALID_CREDENTIALS`,
- * whose copy speaks of "e-mail ou senha": point at the field the user typed.
- */
-function withWrongCurrentPassword<T>(result: ActionResult<T>): ActionResult<T> {
-  if (result.ok || result.code !== 'E_INVALID_CREDENTIALS') return result;
-  return {
-    ...result,
-    message: WRONG_CURRENT_PASSWORD,
-    fieldErrors: { ...result.fieldErrors, currentPassword: WRONG_CURRENT_PASSWORD },
-  };
-}
-
-/**
- * Changes the password (`PATCH /account/password`, RF 15.2.2).
- * Credenciais trafegam exclusivamente dentro de `encryptedEnvelope` (ADR-0046).
- */
-export async function changePasswordAction(
-  contextId: string | null,
-  input: {
-    encryptedEnvelope: string;
-  }
-): Promise<ActionResult<{ reauthenticationRequired: true }>> {
-  const parsed = parseInput(opaqueEnvelopeSchema, input, 'Dados de senha inválidos');
-  if (!parsed.ok) return parsed;
-
-  const result = await runWithSession(
-    contextId,
-    'actions/change-password',
-    'Não foi possível alterar a senha',
-    async (session) => {
-      await backendFetch('/account/password', {
-        method: 'PATCH',
-        body: parsed.data,
-        session,
-      });
-      await forgetSession(session.contextId);
-      return { reauthenticationRequired: true as const };
-    }
-  );
-  return withWrongCurrentPassword(result);
-}
-
-export type AccountClosure = 'DEACTIVATED' | 'DELETED';
-
-/**
- * Closes the account (`DELETE /account`, RF 15.5): `currentPassword` trafega
- * exclusivamente dentro de `encryptedEnvelope` (ADR-0046).
- */
-export async function closeAccountAction(
-  contextId: string | null,
-  input: {
-    role: 'missionary' | 'supporter';
-    confirmation?: string;
-    encryptedEnvelope: string;
-  }
-): Promise<ActionResult<{ closure: AccountClosure }>> {
-  const parsed = parseInput(
-    closeAccountEnvelopeInputSchema,
-    input,
-    'Confirme o encerramento da conta'
-  );
-  if (!parsed.ok) return parsed;
-
-  const result = await runWithSession(
-    contextId,
-    'actions/close-account',
-    'Não foi possível encerrar a conta',
-    async (session) => {
-      // Read before closing: afterwards the account no longer answers.
-      const username = await ownerUsername(session);
-      const closed = await backendFetch<{ data: { closure: AccountClosure } }>('/account', {
-        method: 'DELETE',
-        body: { encryptedEnvelope: parsed.data.encryptedEnvelope },
-        session,
-      });
-      await forgetSession(session.contextId);
-      return { closure: closed.data.closure, username };
-    }
-  );
-  if (!result.ok) return withWrongCurrentPassword(result);
-
-  showSavedProfile(result.data.username);
-  return { ok: true, data: { closure: result.data.closure } };
 }
 
 /**

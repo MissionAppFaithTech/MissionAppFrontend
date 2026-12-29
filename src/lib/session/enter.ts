@@ -1,8 +1,8 @@
 import type { AuthUser } from '@/lib/api/auth-response';
 import { ApiError, CONNECTION_ERROR } from '@/lib/api/client';
 import { sendSigned } from '@/lib/api/signedCall';
-import { clearEnvelopeKeyCache, sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
-import { REFUSED_ENVELOPE, SUBMIT_AGAIN } from '@/lib/crypto/sealedClient';
+import { sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
+import { explainRefusedEnvelope } from '@/lib/crypto/sealedClient';
 import { readLocalState } from '@/lib/session/localState';
 import { enterPageSession } from '@/lib/session/pageSession';
 import { exclusively } from '@/lib/session/renewSession';
@@ -62,9 +62,7 @@ async function enter({ path, purpose, confidential, publicFields, fallbackMessag
     if (!(error instanceof ApiError)) throw error;
     // Refused for certain: there is no session for this key.
     if (error.status >= 400 && error.status < 500) await forgetBrowserKey(key.thumbprint);
-    if (error.code !== REFUSED_ENVELOPE) throw error;
-    clearEnvelopeKeyCache();
-    throw new ApiError(SUBMIT_AGAIN, error.status, error.fieldErrors, error.code);
+    throw explainRefusedEnvelope(error);
   }
 }
 

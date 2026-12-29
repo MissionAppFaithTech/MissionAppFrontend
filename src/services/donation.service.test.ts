@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api/client';
+import { callSealed } from '@/lib/api/signedCall';
 import {
   EMPTY_FINANCIAL_CONFIG,
   hasDonationMethodChanged,
@@ -9,9 +11,12 @@ import {
   mapDonationSettings,
   mapPublicDonation,
   maskHolderDocument,
+  saveDonationSettings,
   toUpdateDonationSettingsPayload,
 } from './donation.service';
 import type { FinancialSettingsFormData } from '@/schemas/financial.schema';
+
+vi.mock('@/lib/api/signedCall', () => ({ callSealed: vi.fn() }));
 
 const baseForm: FinancialSettingsFormData = {
   pixEnabled: true,
@@ -415,5 +420,48 @@ describe('donation.service', () => {
     ['bankTransfer.holderDocument', 'holderDocument'],
   ])('o erro de %s aparece no campo %s', (apiField, formField) => {
     expect(mapDonationFieldErrors({ [apiField]: 'Revise' })).toEqual({ [formField]: 'Revise' });
+  });
+});
+
+describe('saveDonationSettings', () => {
+  beforeEach(() => void vi.mocked(callSealed).mockReset());
+  const pix = { keyType: 'EMAIL', key: 'pix@missao.org' } as const;
+
+  it('leaves only the message in the open: the version is sealed with the rest', async () => {
+    const saved = { financial: EMPTY_FINANCIAL_CONFIG, revision: 4 };
+    vi.mocked(callSealed).mockResolvedValue(saved);
+
+    const changes = { donationMessage: 'Obrigado!', currentPassword: 'Senha@1', pix };
+    await expect(saveDonationSettings(3, changes)).resolves.toEqual({ ok: true, data: saved });
+
+    expect(callSealed).toHaveBeenCalledExactlyOnceWith(
+      '/api/missionaries/donation-settings',
+      {
+        purpose: 'missionary.donation_settings.update',
+        publicFields: { donationMessage: 'Obrigado!' },
+        confidential: { revision: 3, currentPassword: 'Senha@1', pix },
+      },
+      'Não foi possível salvar suas configurações de doação.'
+    );
+  });
+
+  it('sends the version even when only the message was removed', async () => {
+    vi.mocked(callSealed).mockResolvedValue({});
+    await saveDonationSettings(0, { donationMessage: null });
+    await saveDonationSettings(0, { pix: null });
+    expect(vi.mocked(callSealed).mock.calls.map(([, form]) => form)).toMatchObject([
+      { publicFields: { donationMessage: null }, confidential: { revision: 0 } },
+      { publicFields: {}, confidential: { revision: 0, pix: null } },
+    ]);
+  });
+
+  it('names the refused fields as the form does', async () => {
+    const refusal = new ApiError('Revise', 422, { 'pix.key': 'Inválida' }, 'E_VALIDATION_ERROR');
+    vi.mocked(callSealed).mockRejectedValue(refusal);
+    await expect(saveDonationSettings(3, { pix })).resolves.toMatchObject({
+      ok: false,
+      status: 422,
+      fieldErrors: { pixKey: 'Inválida' },
+    });
   });
 });

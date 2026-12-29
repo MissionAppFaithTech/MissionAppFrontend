@@ -37,7 +37,11 @@ export function showSavedProfile(...usernames: Array<string | undefined>) {
  * `revalidateTag` with `expire: 0`, which never serves the stale copy.
  */
 export async function expirePublicProfile(session: SessionCredentials): Promise<void> {
-  const username = await ownerUsername(session);
+  expireProfileOf(await ownerUsername(session));
+}
+
+/** {@link expirePublicProfile} for an account that may no longer answer. */
+export function expireProfileOf(username: string | undefined): void {
   if (username) revalidateTag(profileTag(username), { expire: 0 });
 }
 

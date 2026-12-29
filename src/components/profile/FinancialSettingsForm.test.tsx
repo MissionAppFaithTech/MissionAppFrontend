@@ -1,9 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateDonationSettingsAction } from '@/app/actions/donation';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveDonationSettings } from '@/services/donation.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
-import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import { expectWaitThenRetry } from '@/test/retryWait';
 import type { FinancialConfigData } from '@/types/profile';
 import FinancialSettingsForm from './FinancialSettingsForm';
@@ -14,8 +13,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: refreshMock, push: vi.fn(), replace: vi.fn() }),
 }));
 
-vi.mock('@/app/actions/donation', () => ({
-  updateDonationSettingsAction: vi.fn(),
+vi.mock('@/services/donation.service', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/donation.service')>()),
+  saveDonationSettings: vi.fn(),
 }));
 
 const VALID_CPF = '529.982.247-25';
@@ -40,21 +40,13 @@ const mockFinancialData: FinancialConfigData = {
 };
 
 describe('FinancialSettingsForm Component', () => {
-  let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
-
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.clearAllMocks();
     useFeedbackStore.setState({ current: null });
-    envelopeHelper = await mockEnvelopeKeyFetch();
-    vi.mocked(updateDonationSettingsAction).mockResolvedValue({
+    vi.mocked(saveDonationSettings).mockResolvedValue({
       ok: true,
       data: { financial: mockFinancialData, revision: 6 },
     });
-  });
-
-  afterEach(() => {
-    envelopeHelper?.restore();
-    envelopeHelper = null;
   });
 
   it('renders correctly with initial data, global status Ativo and all sections', () => {
@@ -135,7 +127,7 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
     await waitFor(() => expect(pixKey).toHaveFocus());
-    expect(updateDonationSettingsAction).not.toHaveBeenCalled();
+    expect(saveDonationSettings).not.toHaveBeenCalled();
   });
 
   it('requires a 3-digit COMPE bank number when bank transfer is enabled', async () => {
@@ -147,7 +139,7 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
     expect(await screen.findByText(/3 dígitos/i)).toBeInTheDocument();
-    expect(updateDonationSettingsAction).not.toHaveBeenCalled();
+    expect(saveDonationSettings).not.toHaveBeenCalled();
   });
 
   it('opens supporter preview modal with masked CPF matching public view', async () => {
@@ -183,14 +175,14 @@ describe('FinancialSettingsForm Component', () => {
     expect(container.querySelector('input[type="file"]')).toBeNull();
   });
 
-  it('saves supporter message edits directly without prompting for password or envelope', async () => {
+  it('saves supporter message edits directly without prompting for the password', async () => {
     const user = userEvent.setup();
     const handleSave = vi.fn();
     const updatedFinancial: FinancialConfigData = {
       ...mockFinancialData,
       supporterMessage: 'Nova mensagem de gratidão.',
     };
-    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+    vi.mocked(saveDonationSettings).mockResolvedValueOnce({
       ok: true,
       data: { financial: updatedFinancial, revision: 6 },
     });
@@ -206,8 +198,7 @@ describe('FinancialSettingsForm Component', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(updateDonationSettingsAction).toHaveBeenCalledWith(null, {
-        revision: 5,
+      expect(saveDonationSettings).toHaveBeenCalledWith(5, {
         donationMessage: 'Nova mensagem de gratidão.',
       });
     });
@@ -223,20 +214,19 @@ describe('FinancialSettingsForm Component', () => {
     await user.type(messageInput, ' Amém.');
     await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
     await waitFor(() =>
-      expect(updateDonationSettingsAction).toHaveBeenLastCalledWith(null, {
-        revision: 6,
+      expect(saveDonationSettings).toHaveBeenLastCalledWith(6, {
         donationMessage: 'Nova mensagem de gratidão. Amém.',
       })
     );
   });
 
-  it('prompts for currentPassword when PIX or bank transfer changes and seals secrets into encryptedEnvelope', async () => {
+  it('prompts for currentPassword when PIX or bank transfer changes', async () => {
     const user = userEvent.setup();
     const updatedFinancial: FinancialConfigData = {
       ...mockFinancialData,
       pix: { enabled: true, keyType: 'email', key: '' },
     };
-    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+    vi.mocked(saveDonationSettings).mockResolvedValueOnce({
       ok: true,
       data: { financial: updatedFinancial, revision: 6 },
     });
@@ -250,7 +240,7 @@ describe('FinancialSettingsForm Component', () => {
 
     // Confirmation dialog opens
     const dialog = await screen.findByRole('dialog', { name: /confirmar alteração financeira/i });
-    expect(updateDonationSettingsAction).not.toHaveBeenCalled();
+    expect(saveDonationSettings).not.toHaveBeenCalled();
 
     // Empty password shows inline validation
     await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
@@ -261,25 +251,11 @@ describe('FinancialSettingsForm Component', () => {
     await user.click(within(dialog).getByRole('button', { name: /confirmar e salvar/i }));
 
     await waitFor(() => {
-      expect(updateDonationSettingsAction).toHaveBeenCalledTimes(1);
+      expect(saveDonationSettings).toHaveBeenCalledTimes(1);
     });
 
-    const sent = vi.mocked(updateDonationSettingsAction).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
-    expect(sent.currentPassword).toBeUndefined();
-    expect(sent.pix).toBeUndefined();
-    expect(sent.bankTransfer).toBeUndefined();
-    expect(typeof sent.encryptedEnvelope).toBe('string');
-
-    const unsealed = await envelopeHelper!.unseal(
-      String(sent.encryptedEnvelope),
-      'missionary.donation_settings.update'
-    );
     // Only what changed: the bank transfer and the message stay out.
-    expect(sent).not.toHaveProperty('donationMessage');
-    expect(unsealed).toEqual({
+    expect(saveDonationSettings).toHaveBeenCalledWith(expect.any(Number), {
       currentPassword: 'MinhaSenha@123',
       pix: { keyType: 'EMAIL', key: 'nova@missao.org' },
     });
@@ -293,7 +269,7 @@ describe('FinancialSettingsForm Component', () => {
 
   it('keeps the dialog open on a wrong password, with the field empty and focused', async () => {
     const user = userEvent.setup();
-    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+    vi.mocked(saveDonationSettings).mockResolvedValueOnce({
       ok: false,
       status: 400,
       message: 'Senha atual incorreta.',
@@ -319,7 +295,7 @@ describe('FinancialSettingsForm Component', () => {
   it('on a stale screen, saves nothing, forgets the password and asks to load again', async () => {
     const message =
       'Os dados de doação mudaram desde que você abriu esta tela. Revise os dados atuais e salve de novo.';
-    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+    vi.mocked(saveDonationSettings).mockResolvedValueOnce({
       ok: false,
       status: 409,
       code: 'E_DONATION_SETTINGS_STALE',
@@ -337,7 +313,7 @@ describe('FinancialSettingsForm Component', () => {
 
     await waitFor(() => expect(onStale).toHaveBeenCalledWith(message));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(updateDonationSettingsAction).toHaveBeenCalledTimes(1);
+    expect(saveDonationSettings).toHaveBeenCalledTimes(1);
   });
 
   it('opens focused on the reason when it was loaded again', () => {
@@ -348,7 +324,7 @@ describe('FinancialSettingsForm Component', () => {
 
   it('maps backend 422 field errors onto the matching form input and closes the password dialog', async () => {
     const user = userEvent.setup();
-    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+    vi.mocked(saveDonationSettings).mockResolvedValueOnce({
       ok: false,
       status: 422,
       message: 'Dados inválidos.',
@@ -409,7 +385,7 @@ describe('FinancialSettingsForm Component', () => {
   });
 
   it('shows the wait on the save button when the API is limited, without resending', async () => {
-    vi.mocked(updateDonationSettingsAction).mockResolvedValueOnce({
+    vi.mocked(saveDonationSettings).mockResolvedValueOnce({
       ok: false,
       status: 503,
       message: 'Serviço temporariamente indisponível.',
@@ -426,6 +402,6 @@ describe('FinancialSettingsForm Component', () => {
     await user.type(message, 'Nova mensagem.');
     await user.click(screen.getByRole('button', { name: /salvar configurações/i }));
 
-    await expectWaitThenRetry(/salvar configurações/i, vi.mocked(updateDonationSettingsAction));
+    await expectWaitThenRetry(/salvar configurações/i, vi.mocked(saveDonationSettings));
   });
 });

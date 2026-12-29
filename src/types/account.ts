@@ -1,3 +1,6 @@
+/** A missionary is deactivated; a supporter is deleted (RF 15.5). */
+export type AccountClosure = 'DEACTIVATED' | 'DELETED';
+
 export interface FaithCommunityData {
   name: string;
   address1: string;

@@ -48,6 +48,19 @@ async function getTestEnvelopeKeyPair(): Promise<CachedTestKeyPair> {
   return cachedPairPromise;
 }
 
+async function boundTo(privateKey: CryptoKey, jwe: string): Promise<string | undefined> {
+  const bytes = (value: string) => new Uint8Array(Buffer.from(value, 'base64url'));
+  const [header, wrapped, iv, ciphertext, tag] = jwe.split('.');
+  const cek = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, bytes(wrapped));
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
+  const claims = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: bytes(iv), additionalData: new TextEncoder().encode(header) },
+    key,
+    new Uint8Array([...bytes(ciphertext), ...bytes(tag)])
+  );
+  return (JSON.parse(new TextDecoder().decode(claims)) as { boundTo?: string }).boundTo;
+}
+
 /**
  * Intercepts `GET /api/security/envelope-key` with a real Web Crypto RSA-OAEP-256
  * keypair so service and component tests verify genuine end-to-end JWE sealing
@@ -75,6 +88,8 @@ export async function mockEnvelopeKeyFetch() {
     privateKey,
     unseal: <T extends Record<string, unknown>>(envelope: string, expectedPurpose: string) =>
       unsealPiiEnvelope<T>(privateKey, envelope, expectedPurpose),
+    /** The session or key the form is tied to, which the API checks. */
+    boundTo: (envelope: string) => boundTo(privateKey, envelope),
     restore: () => {
       spy.mockRestore();
       clearEnvelopeKeyCache();

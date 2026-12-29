@@ -56,24 +56,6 @@ const storedKeys = async () => {
   for (const { headers } of sent) kept.push((await browserKeyOf(headers.by)) !== null);
   return kept;
 };
-/** What the API reads inside the envelope, besides the person's data. */
-async function boundTo(jwe: string) {
-  const { unsealed } = await openClaims(jwe);
-  return unsealed.boundTo;
-}
-async function openClaims(jwe: string) {
-  const [header, key, iv, ciphertext, tag] = jwe.split('.');
-  const bytes = (value: string) => new Uint8Array(Buffer.from(value, 'base64url'));
-  const cek = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, envelope.privateKey, bytes(key));
-  const aes = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: bytes(iv), additionalData: new TextEncoder().encode(header) },
-    aes,
-    new Uint8Array([...bytes(ciphertext), ...bytes(tag)])
-  );
-  return { unsealed: JSON.parse(new TextDecoder().decode(plain)) as { boundTo: string } };
-}
-
 describe('enterSigned', () => {
   it('sends the new public key, and its thumbprint inside the sealed password', async () => {
     await expect(enterSigned(ENTRY)).resolves.toEqual({ user });
@@ -82,7 +64,7 @@ describe('enterSigned', () => {
     expect(url).toBe(`${location.origin}/api/auth/login`);
     expect(headers.context).toBe('bootstrap');
     expect(Object.keys(body).sort()).toEqual(['encryptedEnvelope', 'publicKey']);
-    expect(await boundTo(body.encryptedEnvelope)).toBe(headers.by);
+    expect(await envelope.boundTo(body.encryptedEnvelope)).toBe(headers.by);
     const kept = await browserKeyOf(headers.by);
     expect(kept?.publicJwk).toEqual(body.publicKey);
     await expect(envelope.unseal(body.encryptedEnvelope, 'auth.login')).resolves.toEqual(

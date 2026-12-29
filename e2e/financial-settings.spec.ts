@@ -99,6 +99,29 @@ test.describe('Missionary Financial Settings E2E Flow', () => {
     await expect(page).toHaveURL(/\/profile\/about/);
   });
 
+  test('a refused save never hides the button to try again (WCAG 2.4.11)', async ({ page }) => {
+    const message =
+      'Esta alteração está temporariamente indisponível. Nada foi alterado. Tente novamente em instantes.';
+    await page.route('**/api/missionaries/donation-settings', (route) =>
+      route.fulfill({ status: 503, json: { code: 'E_AUTH_UNAVAILABLE', message } })
+    );
+    await page.goto('/profile/financial-settings');
+    await page.getByLabel(/mensagem de gratidão e direcionamento/i).fill('Nova mensagem');
+    const save = page.getByRole('button', { name: /salvar configurações/i });
+    await save.click();
+
+    const notice = page.getByRole('alert').filter({ hasText: 'Algo deu errado' });
+    await expect(notice).toContainText(message);
+
+    // The message stays until it is closed, so the button must be reachable beside it.
+    await expect(async () => {
+      const [button, toast] = [await save.boundingBox(), await notice.boundingBox()];
+      const beside = button!.x >= toast!.x + toast!.width || button!.x + button!.width <= toast!.x;
+      expect(beside || button!.y + button!.height <= toast!.y).toBe(true);
+    }).toPass({ timeout: 3_000 });
+    await save.click({ timeout: 3_000 });
+  });
+
   test('passes WCAG 2.2 AA accessibility and 360px mobile-first zero overflow checks', async ({
     page,
   }) => {

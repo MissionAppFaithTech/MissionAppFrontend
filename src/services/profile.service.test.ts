@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  changeEmailAction,
-  changePasswordAction,
-  closeAccountAction,
-  updateAccountProfileAction,
-} from '@/app/actions/account';
+import { updateAccountProfileAction } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { ApiError } from '@/lib/api/client';
+import { callSealed } from '@/lib/api/signedCall';
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import type { AccountProfilePayload, BackendUser } from '@/types/backend';
 import {
@@ -22,18 +18,21 @@ import {
   updatePublicContacts,
 } from './profile.service';
 
-vi.mock('@/app/actions/account', () => ({
-  changeEmailAction: vi.fn(),
-  changePasswordAction: vi.fn(),
-  closeAccountAction: vi.fn(),
-  updateAccountProfileAction: vi.fn(),
-}));
+vi.mock('@/app/actions/account', () => ({ updateAccountProfileAction: vi.fn() }));
+vi.mock('@/lib/api/signedCall', () => ({ callSealed: vi.fn() }));
 vi.mock('@/app/actions/missionary', () => ({
   updateAboutAction: vi.fn(),
   updatePublicContactsAction: vi.fn(),
 }));
 
 import { publicMissionaryPayload } from '@/test/publicProfile';
+
+const NEW_EMAIL = { email: 'novo@missao.org', currentPassword: 'Senha@123' };
+const NEW_PASSWORD = {
+  currentPassword: 'Senha@123',
+  newPassword: 'Nova1234!',
+  newPasswordConfirmation: 'Nova1234!',
+};
 
 const user: BackendUser = {
   id: 'user-1',
@@ -387,87 +386,45 @@ describe('profile.service saves (Server Actions)', () => {
     });
   });
 
-  it('changeAccountPassword seals passwords into encryptedEnvelope and surfaces wrong password errors', async () => {
-    vi.mocked(changePasswordAction).mockResolvedValue({
-      ok: false,
-      status: 400,
-      message: 'Senha atual incorreta',
-      fieldErrors: { currentPassword: 'Senha atual incorreta' },
-    });
+  it.each([
+    [
+      'changeAccountPassword',
+      () => changeAccountPassword(NEW_PASSWORD),
+      '/api/account/password',
+      { purpose: 'account.password.update', confidential: NEW_PASSWORD },
+    ],
+    [
+      'changeAccountEmail',
+      () => changeAccountEmail(NEW_EMAIL),
+      '/api/account/email',
+      { purpose: 'account.email.update', confidential: NEW_EMAIL },
+    ],
+    [
+      'closeAccount',
+      () => closeAccount({ role: 'supporter', currentPassword: 'S@1', confirmation: 'EXCLUIR' }),
+      '/api/account/closure',
+      {
+        purpose: 'account.close',
+        publicFields: { role: 'supporter', confirmation: 'EXCLUIR' },
+        confidential: { currentPassword: 'S@1' },
+      },
+    ],
+  ])('%s seals every private field and surfaces the refusal', async (_name, save, path, form) => {
+    vi.mocked(callSealed).mockResolvedValueOnce({ closure: 'DELETED' });
+    await save();
+    expect(callSealed).toHaveBeenCalledExactlyOnceWith(path, form, expect.any(String));
 
-    await expect(
-      changeAccountPassword({
-        currentPassword: 'x',
-        newPassword: 'Nova1234!',
-        newPasswordConfirmation: 'Nova1234!',
-      })
-    ).rejects.toMatchObject({
-      status: 400,
-      fieldErrors: { currentPassword: 'Senha atual incorreta' },
-    });
+    const refusal = new ApiError('Revise', 422, { currentPassword: 'Incorreta' });
+    vi.mocked(callSealed).mockRejectedValueOnce(refusal);
+    await expect(save()).rejects.toBe(refusal);
+  });
 
-    const sent = vi.mocked(changePasswordAction).mock.calls[0][1] as Record<string, unknown>;
-    expect(Object.keys(sent)).toEqual(['encryptedEnvelope']);
-    const unsealed = await envelopeHelper!.unseal(
-      String(sent.encryptedEnvelope),
-      'account.password.update'
+  it('closeAccount tells what happened to the account', async () => {
+    vi.mocked(callSealed).mockResolvedValue({ closure: 'DEACTIVATED' });
+    await expect(closeAccount({ role: 'missionary', currentPassword: 'x' })).resolves.toBe(
+      'DEACTIVATED'
     );
-    expect(unsealed).toEqual({
-      currentPassword: 'x',
-      newPassword: 'Nova1234!',
-      newPasswordConfirmation: 'Nova1234!',
-    });
-  });
-
-  it('changeAccountEmail seals email and password into an opaque JWE envelope before calling the BFF action', async () => {
-    vi.mocked(changeEmailAction).mockResolvedValue({
-      ok: true,
-      data: { reauthenticationRequired: true },
-    });
-
-    await expect(
-      changeAccountEmail({ email: 'novo@missao.org', currentPassword: 'Senha@123' })
-    ).resolves.toBeUndefined();
-
-    expect(changeEmailAction).toHaveBeenCalledTimes(1);
-    const sentPayload = vi.mocked(changeEmailAction).mock.calls[0][1] as Record<string, unknown>;
-    expect(Object.keys(sentPayload)).toEqual(['encryptedEnvelope']);
-    expect(sentPayload.email).toBeUndefined();
-    expect(sentPayload.currentPassword).toBeUndefined();
-
-    const decrypted = await envelopeHelper!.unseal(
-      String(sentPayload.encryptedEnvelope),
-      'account.email.update'
-    );
-    expect(decrypted).toEqual({ email: 'novo@missao.org', currentPassword: 'Senha@123' });
-  });
-
-  it('closeAccount seals currentPassword into encryptedEnvelope and returns closure outcome', async () => {
-    vi.mocked(closeAccountAction).mockResolvedValue({ ok: true, data: { closure: 'DELETED' } });
-
-    await expect(
-      closeAccount({ role: 'supporter', currentPassword: 'Senha@123', confirmation: 'EXCLUIR' })
-    ).resolves.toBe('DELETED');
-
-    const sent = vi.mocked(closeAccountAction).mock.calls[0][1] as Record<string, unknown>;
-    expect(sent).toMatchObject({ role: 'supporter', confirmation: 'EXCLUIR' });
-    expect(sent.currentPassword).toBeUndefined();
-    const unsealed = await envelopeHelper!.unseal(String(sent.encryptedEnvelope), 'account.close');
-    expect(unsealed).toEqual({ currentPassword: 'Senha@123' });
-  });
-
-  it('closeAccount rejects with the field errors of a wrong password', async () => {
-    vi.mocked(closeAccountAction).mockResolvedValue({
-      ok: false,
-      status: 422,
-      message: 'Revise os campos',
-      fieldErrors: { currentPassword: 'A senha atual está incorreta.' },
-    });
-
-    await expect(closeAccount({ role: 'missionary', currentPassword: 'x' })).rejects.toMatchObject({
-      status: 422,
-      fieldErrors: { currentPassword: 'A senha atual está incorreta.' },
-    });
+    expect(vi.mocked(callSealed).mock.lastCall?.[1].publicFields).toEqual({ role: 'missionary' });
   });
 });
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
 import type { z } from 'zod';
+import { BackendApiError } from '@/lib/api/backend';
 import { bffErrorResponse } from '@/lib/api/bff';
 import { parseInput } from '@/lib/server/action';
 import { replayStore } from '@/lib/server/replayStore';
@@ -31,8 +32,13 @@ export function signedUrl(request: Request): string {
   return `${publicOrigin()}${pathname}${search}`;
 }
 
+const CHANGE_PAUSED =
+  'Esta alteração está temporariamente indisponível. Nada foi alterado. Tente novamente em instantes.';
+
 function refused(error: unknown, fallback: string, tag: string): NextResponse {
-  if (error instanceof InvalidInputError) return NextResponse.json(error.refusal, { status: 422 });
+  if (error instanceof RouteRefusal) {
+    return NextResponse.json(error.body, { status: error.status });
+  }
   if (error instanceof SignatureRefusal) {
     return bffErrorResponse(refusal(error.status, error.code), fallback, tag);
   }
@@ -64,14 +70,33 @@ function inputOf<S extends z.ZodType>(
   const parsed = parseInput(schema, signed.data, invalidMessage);
   if (parsed.ok) return parsed.data;
   const { message, fieldErrors } = parsed;
-  throw new InvalidInputError({ message, fieldErrors });
+  throw new RouteRefusal(422, { message, fieldErrors });
 }
 
-/** The signature is right, but the body is not what the route expects. */
-class InvalidInputError extends Error {
-  constructor(readonly refusal: { message: string; fieldErrors?: Record<string, string> }) {
-    super(refusal.message);
+/** An answer already written for the person, sent as it is. */
+class RouteRefusal extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: { message: string; code?: string; fieldErrors?: Record<string, string> }
+  ) {
+    super(body.message);
   }
+}
+
+const WRONG_CURRENT_PASSWORD = 'A senha atual está incorreta.';
+
+/**
+ * The API answers a wrong current password with the code of a refused sign-in, whose text
+ * speaks of "e-mail ou senha": points at the field the person typed.
+ */
+export function atCurrentPassword(error: unknown): never {
+  const code = error instanceof BackendApiError && (error.body as { code?: string } | null)?.code;
+  if (code !== 'E_INVALID_CREDENTIALS') throw error;
+  throw new RouteRefusal((error as BackendApiError).status, {
+    code,
+    message: WRONG_CURRENT_PASSWORD,
+    fieldErrors: { currentPassword: WRONG_CURRENT_PASSWORD },
+  });
 }
 
 /**
@@ -119,6 +144,10 @@ export function withSignedSession<S extends z.ZodType>(
       publicJwk: session.browserJwk,
       contextId: session.contextId,
       store: replayStore(),
+    }).catch((error: unknown) => {
+      if (expiredAccess || !(error instanceof SignatureRefusal) || error.status !== 503)
+        throw error;
+      throw new RouteRefusal(503, { code: error.code, message: CHANGE_PAUSED });
     });
     if (!expiredAccess) requireAccess(session);
     return handler({ session, signed, input: inputOf(route, signed) });
