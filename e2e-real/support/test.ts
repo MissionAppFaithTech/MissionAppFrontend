@@ -18,6 +18,8 @@ export const test = base.extend<{ nothingBlocked: void }>({
           if (!closing.has(opened)) blocked.push(item);
         });
         await opened.addInitScript(() => {
+          // A video player is another site's page, with rules of its own.
+          if (window !== window.top) return;
           const { reportBlocked } = window as unknown as { reportBlocked: (item: Blocked) => void };
           document.addEventListener('securitypolicyviolation', (event) =>
             reportBlocked({
