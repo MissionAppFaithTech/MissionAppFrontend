@@ -1,9 +1,5 @@
-import { updateAccountProfileAction } from '@/app/actions/account';
-import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
-import { callAction } from '@/lib/api/callAction';
-import { callSealed } from '@/lib/api/signedCall';
+import { callSealed, callSigned } from '@/lib/api/signedCall';
 import { leaveOnPurpose } from '@/lib/session/pageSession';
-import { callSealedAction } from '@/lib/crypto/sealedClient';
 import type {
   AccountProfilePayload,
   BackendMissionary,
@@ -165,7 +161,12 @@ export type UpdateHeaderPayload = {
 };
 
 export async function updateHeader(payload: UpdateHeaderPayload): Promise<Partial<BackendUser>> {
-  const { user } = await callAction((contextId) => updateAccountProfileAction(contextId, payload));
+  const { user } = await callSigned<{ user: BackendUser }>(
+    '/api/account/profile',
+    payload,
+    'Não foi possível salvar o perfil',
+    { method: 'PATCH' }
+  );
   return user;
 }
 
@@ -180,8 +181,11 @@ export type UpdatePublicContactsPayload = {
 export async function updatePublicContacts(
   payload: UpdatePublicContactsPayload
 ): Promise<Partial<BackendMissionary>> {
-  const { missionary } = await callAction((contextId) =>
-    updatePublicContactsAction(contextId, payload)
+  const { missionary } = await callSigned<{ missionary: BackendMissionary }>(
+    '/api/missionaries/profile',
+    payload,
+    'Não foi possível salvar os contatos públicos',
+    { method: 'PATCH' }
   );
   return missionary;
 }
@@ -206,32 +210,21 @@ export type UpdateAboutPayload = {
  * When `workAddress` is present, confidential `zip`/`district` are sealed in
  * `encryptedEnvelope` so the BFF never reads exact missionary location (ADR-0046).
  */
-export async function updateAbout(payload: UpdateAboutPayload): Promise<MissionaryProfilePayload> {
-  if (!payload.workAddress) {
-    return callAction((contextId) => updateAboutAction(contextId, payload));
-  }
+export async function updateAbout({
+  workAddress,
+  ...texts
+}: UpdateAboutPayload): Promise<MissionaryProfilePayload> {
+  const path = '/api/missionaries/about';
+  const failed = 'Não foi possível salvar o Sobre';
+  if (!workAddress) return callSigned(path, texts, failed, { method: 'PATCH' });
 
-  const { workAddress, ...rest } = payload;
-  return callAction((contextId) =>
-    callSealedAction({
-      purpose: 'missionary.about.update',
-      publicFields: {
-        ...rest,
-        workAddress: {
-          city: workAddress.city,
-          state: workAddress.state,
-          country: workAddress.country,
-        },
-      },
-      confidential: {
-        workAddress: {
-          zip: workAddress.zip,
-          district: workAddress.district,
-        },
-      },
-      action: (input) => updateAboutAction(contextId, input),
-    })
-  );
+  const { zip, district, city, state, country } = workAddress;
+  const form = {
+    purpose: 'missionary.about.update',
+    publicFields: { ...texts, workAddress: { city, state, country } },
+    confidential: { workAddress: { zip, district } },
+  };
+  return callSealed(path, form, failed, { method: 'PATCH' });
 }
 
 export type ChangeAccountEmailPayload = {

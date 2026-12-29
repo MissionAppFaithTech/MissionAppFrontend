@@ -144,6 +144,7 @@ type SignedParts = {
   contextId?: string;
   data?: Record<string, unknown>;
   privateJwk?: JsonWebKey;
+  method?: string;
 };
 
 /** A request signed as the session's own browser signs it. */
@@ -154,6 +155,7 @@ export async function signedParts(
     contextId = session.contextId,
     data = {},
     privateJwk: other,
+    method = 'POST',
   }: SignedParts = {}
 ) {
   const jwk = other ?? browserKeys.get(session.contextId)!;
@@ -161,11 +163,12 @@ export async function signedParts(
   const privateKey = await crypto.subtle.importKey('jwk', jwk, algorithm, false, ['sign']);
   const url = `http://localhost:3000${path}`;
   const key = { privateKey, thumbprint: session.browserKey };
-  return signRequest(key, { method: 'POST', url, contextId, data });
+  return signRequest(key, { method, url, contextId, data });
 }
 
 export async function signedRequest(path: string, parts?: SignedParts) {
-  return pageRequest(path, { method: 'POST', ...(await signedParts(path, parts)) }, null);
+  const method = parts?.method ?? 'POST';
+  return pageRequest(path, { method, ...(await signedParts(path, parts)) }, null);
 }
 
 /** A sign-in or sign-up signed with the new key it presents. */

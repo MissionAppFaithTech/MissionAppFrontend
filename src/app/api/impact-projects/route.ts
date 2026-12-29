@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
-import { readJsonBody, withSession } from '@/lib/api/bff';
+import { withSession } from '@/lib/api/bff';
 import { expirePublicProfile } from '@/lib/server/profileCache';
+import { withSignedSession } from '@/lib/server/signedRoute';
 import type { BackendCursorMeta, BackendImpactProject } from '@/types/backend';
 
 const createImpactProjectSchema = z.object({
@@ -37,25 +38,20 @@ export async function GET(request: Request) {
   );
 }
 
-export async function POST(request: Request) {
-  const body = await readJsonBody(
-    request,
-    createImpactProjectSchema,
-    'Dados do projeto de impacto inválidos'
-  );
-  if (!body.ok) return body.response;
+const creation = {
+  schema: createImpactProjectSchema,
+  tag: 'api/impact-projects POST',
+  fallback: 'Não foi possível criar o projeto de impacto',
+  invalidMessage: 'Dados do projeto de impacto inválidos',
+};
 
-  return withSession(
-    request,
-    'api/impact-projects POST',
-    'Não foi possível criar o projeto de impacto',
-    async (session) => {
-      const result = await backendFetch<{ data: { impactProject: BackendImpactProject } }>(
-        '/impact-projects',
-        { method: 'POST', body: body.data, session }
-      );
-      await expirePublicProfile(session);
-      return NextResponse.json({ data: result.data }, { status: 201 });
-    }
-  );
+export function POST(request: Request) {
+  return withSignedSession(request, creation, async ({ session, signed, input }) => {
+    const { data } = await backendFetch<{ data: { impactProject: BackendImpactProject } }>(
+      '/impact-projects',
+      { method: 'POST', body: input, session, signed }
+    );
+    await expirePublicProfile(session);
+    return NextResponse.json({ data }, { status: 201 });
+  });
 }

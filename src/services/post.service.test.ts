@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { completeMediaUploadAction, requestPostImageUploadAction } from '@/app/actions/media';
-import { createPostAction, deletePostAction, updatePostAction } from '@/app/actions/posts';
+import { ApiError } from '@/lib/api/client';
+import { callSigned } from '@/lib/api/signedCall';
 import {
   createPost,
   deletePost,
@@ -11,31 +11,23 @@ import {
   type PostUploadProgress,
 } from './post.service';
 import { IMAGE_ID, MISSIONARY_ID, POST_ID, postFixture } from '@/test/posts';
-vi.mock('@/app/actions/media', () => ({
-  completeMediaUploadAction: vi.fn(),
-  requestPostImageUploadAction: vi.fn(),
-}));
-vi.mock('@/app/actions/posts', () => ({
-  createPostAction: vi.fn(),
-  updatePostAction: vi.fn(),
-  deletePostAction: vi.fn(),
-}));
+vi.mock('@/lib/api/signedCall', () => ({ callSigned: vi.fn() }));
+
+const COMPLETION = `/api/media-assets/${IMAGE_ID}/completion`;
+const completions = () =>
+  vi.mocked(callSigned).mock.calls.filter(([path]) => path === COMPLETION).length;
 const file = new File(['png'], 'foto.png', { type: 'image/png' });
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
-  vi.mocked(requestPostImageUploadAction).mockResolvedValue({
-    ok: true,
-    data: {
-      mediaAsset: { id: IMAGE_ID },
-      upload: {
-        method: 'PUT',
-        url: 'https://storage.test/signed',
-        headers: { 'Content-Type': 'image/png', 'Content-Length': '3' },
-      },
+  vi.mocked(callSigned).mockResolvedValue({
+    mediaAsset: { id: IMAGE_ID },
+    upload: {
+      method: 'PUT',
+      url: 'https://storage.test/signed',
+      headers: { 'Content-Type': 'image/png', 'Content-Length': '3' },
     },
   });
-  vi.mocked(completeMediaUploadAction).mockResolvedValue({ ok: true, data: { id: IMAGE_ID } });
 });
 describe('post image upload', () => {
   it('sends bytes directly, then confirms, and never resends a confirmed asset', async () => {
@@ -47,27 +39,33 @@ describe('post image upload', () => {
       body: file,
       credentials: 'omit',
     });
-    expect(completeMediaUploadAction).toHaveBeenCalledWith(null, IMAGE_ID);
+    expect(vi.mocked(callSigned).mock.calls.map(([path, data]) => [path, data])).toEqual([
+      [
+        '/api/media-assets/uploads',
+        { purpose: 'POST_IMAGE', mimeType: 'image/png', fileSizeBytes: 3 },
+      ],
+      [COMPLETION, {}],
+    ]);
     await uploadPostImage(file, progress);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(completeMediaUploadAction).toHaveBeenCalledTimes(1);
+    expect(completions()).toBe(1);
   });
   it('does not confirm a failed PUT', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 503 }));
     await expect(uploadPostImage(file, {})).rejects.toMatchObject({ status: 503 });
-    expect(completeMediaUploadAction).not.toHaveBeenCalled();
+    expect(completions()).toBe(0);
   });
   it('retries completion without re-uploading bytes', async () => {
     const progress = {};
-    vi.mocked(completeMediaUploadAction).mockResolvedValueOnce({
-      ok: false,
-      status: 503,
-      message: 'Tente novamente',
-    });
+    const reserved = await callSigned('/api/x', {}, '');
+    vi.mocked(callSigned)
+      .mockClear()
+      .mockResolvedValueOnce(reserved)
+      .mockRejectedValueOnce(new ApiError('Tente novamente', 503));
     await expect(uploadPostImage(file, progress)).rejects.toThrow('Tente novamente');
     await uploadPostImage(file, progress);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(completeMediaUploadAction).toHaveBeenCalledTimes(2);
+    expect(completions()).toBe(2);
   });
 });
 function jsonResponse(body: unknown, status = 200) {
@@ -116,25 +114,32 @@ describe('post reads', () => {
 });
 describe('post mutations', () => {
   it('creates a post with the trimmed caption', async () => {
-    vi.mocked(createPostAction).mockResolvedValue({ ok: true, data: postFixture });
+    vi.mocked(callSigned).mockResolvedValue(postFixture);
     await expect(createPost({ content: '  Notícias do campo  ' })).resolves.toEqual(postFixture);
-    expect(createPostAction).toHaveBeenCalledWith(null, { content: 'Notícias do campo' });
+    expect(callSigned).toHaveBeenCalledExactlyOnceWith(
+      '/api/posts',
+      { content: 'Notícias do campo' },
+      'Não foi possível publicar'
+    );
   });
   it('updates a post and may clear its highlight link', async () => {
-    vi.mocked(updatePostAction).mockResolvedValue({ ok: true, data: postFixture });
     await updatePost(POST_ID, { highlightLink: null });
-    expect(updatePostAction).toHaveBeenCalledWith(null, POST_ID, { highlightLink: null });
+    expect(callSigned).toHaveBeenCalledExactlyOnceWith(
+      `/api/posts/${POST_ID}`,
+      { highlightLink: null },
+      'Não foi possível salvar a postagem',
+      { method: 'PATCH' }
+    );
   });
   it('deletes a post by id and passes on a failure message', async () => {
-    vi.mocked(deletePostAction).mockResolvedValue({
-      ok: false,
-      status: 403,
-      message: 'Você não pode excluir esta postagem.',
-    });
-    await expect(deletePost(POST_ID)).rejects.toMatchObject({
-      status: 403,
-      message: 'Você não pode excluir esta postagem.',
-    });
-    expect(deletePostAction).toHaveBeenCalledWith(null, POST_ID);
+    const refusal = new ApiError('Você não pode excluir esta postagem.', 403);
+    vi.mocked(callSigned).mockRejectedValue(refusal);
+    await expect(deletePost(POST_ID)).rejects.toBe(refusal);
+    expect(callSigned).toHaveBeenCalledExactlyOnceWith(
+      `/api/posts/${POST_ID}`,
+      {},
+      'Não foi possível excluir a postagem',
+      { method: 'DELETE' }
+    );
   });
 });

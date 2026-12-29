@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  completeMediaUploadAction,
-  getMediaAssetAction,
-  requestProfilePictureUploadAction,
-} from '@/app/actions/media';
+import { getMediaAssetAction } from '@/app/actions/media';
 import { ApiError } from '@/lib/api/client';
+import { callSigned } from '@/lib/api/signedCall';
 import { updateHeader } from '@/services/profile.service';
 import {
   changeProfilePicture,
@@ -28,11 +25,8 @@ vi.mock('@/services/profile.service', () => ({
   updateHeader: vi.fn(async () => ({})),
 }));
 
-vi.mock('@/app/actions/media', () => ({
-  requestProfilePictureUploadAction: vi.fn(),
-  completeMediaUploadAction: vi.fn(),
-  getMediaAssetAction: vi.fn(),
-}));
+vi.mock('@/app/actions/media', () => ({ getMediaAssetAction: vi.fn() }));
+vi.mock('@/lib/api/signedCall', () => ({ callSigned: vi.fn() }));
 
 const ASSET_ID = '019a0000-0000-7000-8000-0000000000f1';
 const UPLOAD_URL = 'https://storage.test/bucket/key?signature=1';
@@ -50,18 +44,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-  vi.mocked(requestProfilePictureUploadAction).mockResolvedValue({
-    ok: true,
-    data: {
-      mediaAsset: { id: ASSET_ID },
-      upload: {
-        url: UPLOAD_URL,
-        method: 'PUT',
-        headers: { 'Content-Type': 'image/png', 'Content-Length': '2048' },
-      },
+  vi.mocked(callSigned).mockResolvedValue({
+    mediaAsset: { id: ASSET_ID },
+    upload: {
+      url: UPLOAD_URL,
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/png', 'Content-Length': '2048' },
     },
   });
-  vi.mocked(completeMediaUploadAction).mockResolvedValue({ ok: true, data: { id: ASSET_ID } });
   vi.mocked(getMediaAssetAction).mockResolvedValue(assetState('READY', READY_URL));
 });
 
@@ -89,10 +79,18 @@ describe('uploadPictureFile', () => {
 
     await expect(uploadPictureFile(file)).resolves.toBe(ASSET_ID);
 
-    expect(requestProfilePictureUploadAction).toHaveBeenCalledWith(null, {
-      mimeType: 'image/png',
-      fileSizeBytes: 2048,
-    });
+    expect(vi.mocked(callSigned).mock.calls).toEqual([
+      [
+        '/api/media-assets/uploads',
+        { purpose: 'PROFILE_PICTURE', mimeType: 'image/png', fileSizeBytes: 2048 },
+        'Não foi possível preparar o envio da foto',
+      ],
+      [
+        `/api/media-assets/${ASSET_ID}/completion`,
+        {},
+        'Não foi possível confirmar o envio da foto',
+      ],
+    ]);
     // Content-Length is set by the browser from the File itself.
     expect(fetchMock).toHaveBeenCalledWith(UPLOAD_URL, {
       method: 'PUT',
@@ -100,26 +98,19 @@ describe('uploadPictureFile', () => {
       headers: { 'Content-Type': 'image/png' },
       body: file,
     });
-    expect(completeMediaUploadAction).toHaveBeenCalledWith(null, ASSET_ID);
-    const order = [
-      vi.mocked(requestProfilePictureUploadAction),
-      fetchMock,
-      vi.mocked(completeMediaUploadAction),
-    ].map((fn) => fn.mock.invocationCallOrder[0]);
-    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const [reserved, confirmed] = vi.mocked(callSigned).mock.invocationCallOrder;
+    const [sent] = fetchMock.mock.invocationCallOrder;
+    expect(reserved < sent && sent < confirmed).toBe(true);
     expect(getMediaAssetAction).not.toHaveBeenCalled();
   });
 
   it('sends the signed headers except Content-Length, and PUTs by default', async () => {
-    vi.mocked(requestProfilePictureUploadAction).mockResolvedValueOnce({
-      ok: true,
-      data: {
-        mediaAsset: { id: ASSET_ID },
-        upload: {
-          url: UPLOAD_URL,
-          headers: { 'Content-Length': '2048', 'x-amz-acl': 'public-read' },
-        } as never,
-      },
+    vi.mocked(callSigned).mockResolvedValueOnce({
+      mediaAsset: { id: ASSET_ID },
+      upload: {
+        url: UPLOAD_URL,
+        headers: { 'Content-Length': '2048', 'x-amz-acl': 'public-read' },
+      } as never,
     });
     const file = photo();
 
@@ -134,9 +125,9 @@ describe('uploadPictureFile', () => {
   });
 
   it('PUTs without signed headers when the ticket has none', async () => {
-    vi.mocked(requestProfilePictureUploadAction).mockResolvedValueOnce({
-      ok: true,
-      data: { mediaAsset: { id: ASSET_ID }, upload: { url: UPLOAD_URL } as never },
+    vi.mocked(callSigned).mockResolvedValueOnce({
+      mediaAsset: { id: ASSET_ID },
+      upload: { url: UPLOAD_URL } as never,
     });
 
     await expect(uploadPictureFile(photo())).resolves.toBe(ASSET_ID);
@@ -150,14 +141,14 @@ describe('uploadPictureFile', () => {
     await expect(uploadPictureFile(photo('application/pdf'))).rejects.toMatchObject({
       status: 422,
     });
-    expect(requestProfilePictureUploadAction).not.toHaveBeenCalled();
+    expect(callSigned).not.toHaveBeenCalled();
   });
 
   it('stops before confirming when the storage rejects the PUT', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
 
     await expect(uploadPictureFile(photo())).rejects.toThrow(/não foi possível enviar a foto/i);
-    expect(completeMediaUploadAction).not.toHaveBeenCalled();
+    expect(callSigned).toHaveBeenCalledTimes(1);
   });
 
   it('reports a network failure of the PUT in Portuguese', async () => {
@@ -166,12 +157,9 @@ describe('uploadPictureFile', () => {
     await expect(uploadPictureFile(photo())).rejects.toMatchObject({ status: 0 });
   });
 
-  it('surfaces the action error (e.g. expired session) as ApiError', async () => {
-    vi.mocked(requestProfilePictureUploadAction).mockResolvedValue({
-      ok: false,
-      status: 422,
-      message: 'Envie uma imagem JPG, PNG ou WebP de até 5 MB',
-    });
+  it('surfaces the refusal (e.g. expired session) as ApiError', async () => {
+    const refusal = new ApiError('Envie uma imagem JPG, PNG ou WebP de até 5 MB', 422);
+    vi.mocked(callSigned).mockRejectedValue(refusal);
 
     await expect(uploadPictureFile(photo())).rejects.toThrow('JPG, PNG ou WebP');
     expect(fetchMock).not.toHaveBeenCalled();

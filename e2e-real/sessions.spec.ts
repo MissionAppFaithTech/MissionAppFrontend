@@ -554,17 +554,20 @@ test('a private read or change without the page that opened it is refused', asyn
   expect(await read({})).toBe(409);
   expect(await read({ 'x-missionapp-context': contextId })).toBe(200);
 
+  // Refused before the API: it would answer 404, because there is no such project.
   const change = async (headers: Record<string, string>) => {
     const response = await page.request.delete(`/api/impact-projects/${NO_PROJECT}`, { headers });
-    return response.status();
+    return [response.status(), (await response.json()).code];
   };
   const origin = new URL(page.url()).origin;
-  expect(await change({ origin: 'https://evil.example', 'x-missionapp-context': contextId })).toBe(
-    403
-  );
-  expect(await change({ origin })).toBe(409);
-  // Past both guards, the API answers that there is no such project.
-  expect(await change({ origin, 'x-missionapp-context': contextId })).toBe(404);
+  const fromPage = { 'x-ma-context': contextId };
+  expect(await change({ origin: 'https://evil.example', ...fromPage })).toEqual([
+    403,
+    'E_FORBIDDEN',
+  ]);
+  expect(await change({ origin })).toEqual([409, 'E_CONTEXT_CHANGED']);
+  // Knowing the page is not enough: a change is also signed by its browser.
+  expect(await change({ origin, ...fromPage })).toEqual([403, 'E_INVALID_SIGNATURE']);
   expect(
     query(`SELECT count(*) FROM impact_projects p JOIN missionaries m ON m.id = p.missionary_id
            JOIN users u ON u.id = m.user_id WHERE u.username = '${account.username}'`)

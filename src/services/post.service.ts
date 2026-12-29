@@ -1,14 +1,12 @@
-import {
-  createPostAction,
-  updatePostAction,
-  deletePostAction,
-  likePostAction,
-  unlikePostAction,
-} from '@/app/actions/posts';
-import { requestPostImageUploadAction, completeMediaUploadAction } from '@/app/actions/media';
+import { likePostAction, unlikePostAction } from '@/app/actions/posts';
 import { callAction } from '@/lib/api/callAction';
 import { bffRequest } from '@/lib/api/client';
-import { uploadMediaFile } from '@/services/mediaUpload.service';
+import { callSigned } from '@/lib/api/signedCall';
+import {
+  completeMediaUpload,
+  requestMediaUpload,
+  uploadMediaFile,
+} from '@/services/mediaUpload.service';
 import {
   createPostSchema,
   updatePostSchema,
@@ -19,6 +17,7 @@ import {
   postUploadSchema,
   type CreatePostInput,
   type UpdatePostInput,
+  type Post,
   type PostListInput,
 } from '@/schemas/post.schema';
 
@@ -40,10 +39,13 @@ export async function getPost(id: string) {
   ).data.post;
 }
 export const createPost = (input: CreatePostInput) =>
-  callAction((contextId) => createPostAction(contextId, createPostSchema.parse(input)));
+  callSigned<Post>('/api/posts', createPostSchema.parse(input), 'Não foi possível publicar');
 export const updatePost = (id: string, input: UpdatePostInput) =>
-  callAction((contextId) =>
-    updatePostAction(contextId, postIdSchema.parse(id), updatePostSchema.parse(input))
+  callSigned<Post>(
+    `/api/posts/${postIdSchema.parse(id)}`,
+    updatePostSchema.parse(input),
+    'Não foi possível salvar a postagem',
+    { method: 'PATCH' }
   );
 /** Likes (`true`) or unlikes a post; resolves to the new state. */
 export const setPostLike = (id: string, like: boolean) => {
@@ -53,20 +55,25 @@ export const setPostLike = (id: string, like: boolean) => {
   );
 };
 export const deletePost = (id: string) =>
-  callAction((contextId) => deletePostAction(contextId, postIdSchema.parse(id)));
+  callSigned<{ id: string }>(
+    `/api/posts/${postIdSchema.parse(id)}`,
+    {},
+    'Não foi possível excluir a postagem',
+    { method: 'DELETE' }
+  );
 
 /** Keep this progress on retry: a confirmed asset must never be uploaded again. */
 export type PostUploadProgress = { assetId?: string; uploaded?: boolean; confirmed?: boolean };
 export async function uploadPostImage(file: File, progress: PostUploadProgress) {
   const input = postUploadSchema.parse({ mimeType: file.type, fileSizeBytes: file.size });
   if (!progress.uploaded) {
-    const ticket = await callAction((contextId) => requestPostImageUploadAction(contextId, input));
+    const ticket = await requestMediaUpload('POST_IMAGE', input);
     await uploadMediaFile(file, ticket);
     progress.assetId = ticket.mediaAsset.id;
     progress.uploaded = true;
   }
   if (!progress.confirmed) {
-    await callAction((contextId) => completeMediaUploadAction(contextId, progress.assetId!));
+    await completeMediaUpload(progress.assetId!);
     progress.confirmed = true;
   }
   return progress.assetId!;

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
 import { forgetSession } from '@/lib/server/sessionTokens';
-import { withSignedSession } from '@/lib/server/signedRoute';
+import { nothing, withSignedSession } from '@/lib/server/signedRoute';
 
 const route = {
-  schema: z.strictObject({}),
+  schema: nothing,
   tag: 'api/auth/end-sessions',
   fallback: 'Não foi possível encerrar as sessões',
 };

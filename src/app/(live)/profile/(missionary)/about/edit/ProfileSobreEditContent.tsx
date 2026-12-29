@@ -22,8 +22,9 @@ export default function ProfileSobreEditContent() {
           saved ? 'Sobre atualizado com sucesso.' : 'Nenhuma alteração para salvar.',
           saved ? 'success' : 'info'
         );
-        // The save action already re-rendered the profile with the new data (ADR-0006).
         router.push(ABOUT_HREF);
+        // Brings the saved data; after leaving, or the navigation would discard it.
+        if (saved) router.refresh();
       }}
       backHref={ABOUT_HREF}
       onDiscard={() => notify('Alterações descartadas.', 'info')}

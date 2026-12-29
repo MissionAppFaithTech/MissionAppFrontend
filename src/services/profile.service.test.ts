@@ -1,9 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateAccountProfileAction } from '@/app/actions/account';
-import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
-import { callSealed } from '@/lib/api/signedCall';
-import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
+import { callSealed, callSigned } from '@/lib/api/signedCall';
 import type { AccountProfilePayload, BackendUser } from '@/types/backend';
 import {
   changeAccountEmail,
@@ -18,12 +15,7 @@ import {
   updatePublicContacts,
 } from './profile.service';
 
-vi.mock('@/app/actions/account', () => ({ updateAccountProfileAction: vi.fn() }));
-vi.mock('@/lib/api/signedCall', () => ({ callSealed: vi.fn() }));
-vi.mock('@/app/actions/missionary', () => ({
-  updateAboutAction: vi.fn(),
-  updatePublicContactsAction: vi.fn(),
-}));
+vi.mock('@/lib/api/signedCall', () => ({ callSealed: vi.fn(), callSigned: vi.fn() }));
 
 import { publicMissionaryPayload } from '@/test/publicProfile';
 
@@ -286,104 +278,71 @@ describe('mapAccountProfile', () => {
   });
 });
 
-describe('profile.service saves (Server Actions)', () => {
-  let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
+describe('profile.service saves', () => {
+  beforeEach(() => void vi.clearAllMocks());
 
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    envelopeHelper = await mockEnvelopeKeyFetch();
+  it('updateHeader sends the payload (null clears the bio) and returns the user', async () => {
+    vi.mocked(callSigned).mockResolvedValue({ user });
+    const payload = { fullName: 'Pastor Elias', biography: null };
+    await expect(updateHeader(payload)).resolves.toEqual(user);
+    expect(callSigned).toHaveBeenCalledExactlyOnceWith(
+      '/api/account/profile',
+      payload,
+      'Não foi possível salvar o perfil',
+      { method: 'PATCH' }
+    );
   });
 
-  afterEach(() => {
-    envelopeHelper?.restore();
-    envelopeHelper = null;
-  });
-
-  describe('updateHeader', () => {
-    it('sends the payload (null clears the bio) and returns the user', async () => {
-      vi.mocked(updateAccountProfileAction).mockResolvedValue({ ok: true, data: { user } });
-
-      await expect(updateHeader({ fullName: 'Pastor Elias', biography: null })).resolves.toEqual(
-        user
-      );
-      expect(updateAccountProfileAction).toHaveBeenCalledWith(null, {
-        fullName: 'Pastor Elias',
-        biography: null,
-      });
+  it('updateHeader surfaces the field errors', async () => {
+    const refusal = new ApiError('Revise', 422, {
+      username: 'Este nome de usuário já está em uso',
     });
-
-    it('surfaces field errors', async () => {
-      vi.mocked(updateAccountProfileAction).mockResolvedValue({
-        ok: false,
-        status: 422,
-        message: 'Dados de perfil inválidos',
-        fieldErrors: { username: 'Este nome de usuário já está em uso' },
-      });
-
-      const error = await updateHeader({ username: 'usado' }).catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(ApiError);
-      expect(error).toMatchObject({
-        status: 422,
-        fieldErrors: { username: 'Este nome de usuário já está em uso' },
-      });
-    });
+    vi.mocked(callSigned).mockRejectedValue(refusal);
+    await expect(updateHeader({ username: 'usado' })).rejects.toBe(refusal);
   });
 
   it('updatePublicContacts returns the missionary', async () => {
     const missionary = { id: 'm-1', publicEmail: 'contato@missao.org' };
-    vi.mocked(updatePublicContactsAction).mockResolvedValue({ ok: true, data: { missionary } });
-
-    await expect(updatePublicContacts({ publicEmail: 'contato@missao.org' })).resolves.toEqual(
-      missionary
+    vi.mocked(callSigned).mockResolvedValue({ missionary });
+    const payload = { publicEmail: 'contato@missao.org' };
+    await expect(updatePublicContacts(payload)).resolves.toEqual(missionary);
+    expect(callSigned).toHaveBeenCalledExactlyOnceWith(
+      '/api/missionaries/profile',
+      payload,
+      'Não foi possível salvar os contatos públicos',
+      { method: 'PATCH' }
     );
-    expect(updatePublicContactsAction).toHaveBeenCalledWith(null, {
-      publicEmail: 'contato@missao.org',
-    });
   });
 
-  it('updateAbout seals workAddress.zip and district into encryptedEnvelope while sending public fields', async () => {
-    const workAddress = {
-      zip: '48900-000',
-      district: 'Centro',
-      city: 'Juazeiro',
-      state: 'BA',
-      country: 'Brasil',
-    };
-    const data = {
-      missionary: { id: 'm-1', lifeVerse: 'Fp 4:13' },
-      workAddress: { ...workAddress, zip: null, district: null },
-      missionaryAgency: { id: 'agency-2', name: 'JOCUM' },
-      faithCommunity: null,
-    };
-    vi.mocked(updateAboutAction).mockResolvedValue({ ok: true, data });
+  it('updateAbout seals only the exact place, and only when there is one', async () => {
+    const about = [
+      '/api/missionaries/about',
+      'Não foi possível salvar o Sobre',
+      { method: 'PATCH' },
+    ] as const;
+    const [path, failed, method] = about;
+    const place = { city: 'Juazeiro', state: 'BA', country: 'Brasil' };
+    const saved = { missionary: { id: 'm-1' } };
+    vi.mocked(callSealed).mockResolvedValue(saved);
+    const texts = { lifeVerse: 'Fp 4:13', faithCommunityId: null };
 
     await expect(
-      updateAbout({
-        lifeVerse: 'Fp 4:13',
-        missionaryAgencyId: 'agency-2',
-        faithCommunityId: null,
-        workAddress,
-      })
-    ).resolves.toEqual(data);
-
-    expect(updateAboutAction).toHaveBeenCalledTimes(1);
-    const sent = vi.mocked(updateAboutAction).mock.calls[0][1] as Record<string, unknown>;
-    expect(sent).toMatchObject({
-      lifeVerse: 'Fp 4:13',
-      missionaryAgencyId: 'agency-2',
-      faithCommunityId: null,
-      workAddress: { city: 'Juazeiro', state: 'BA', country: 'Brasil' },
-    });
-    expect((sent.workAddress as Record<string, unknown>).zip).toBeUndefined();
-    expect((sent.workAddress as Record<string, unknown>).district).toBeUndefined();
-
-    const unsealed = await envelopeHelper!.unseal(
-      String(sent.encryptedEnvelope),
-      'missionary.about.update'
+      updateAbout({ ...texts, workAddress: { ...place, zip: '48900-000', district: 'Centro' } })
+    ).resolves.toEqual(saved);
+    expect(callSealed).toHaveBeenCalledExactlyOnceWith(
+      path,
+      {
+        purpose: 'missionary.about.update',
+        publicFields: { ...texts, workAddress: place },
+        confidential: { workAddress: { zip: '48900-000', district: 'Centro' } },
+      },
+      failed,
+      method
     );
-    expect(unsealed).toEqual({
-      workAddress: { zip: '48900-000', district: 'Centro' },
-    });
+    expect(callSigned).not.toHaveBeenCalled();
+
+    await updateAbout(texts);
+    expect(callSigned).toHaveBeenCalledExactlyOnceWith(path, texts, failed, method);
   });
 
   it.each([
