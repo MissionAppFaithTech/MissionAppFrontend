@@ -10,9 +10,9 @@ type JsonLdProps = {
  * Injeta dados estruturados (Schema.org JSON-LD) de forma segura para motores de busca e IAs.
  */
 export default function JsonLd({ data }: JsonLdProps): ReactElement {
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  // `\u003c` is the same character to a JSON reader, and never markup to the browser.
+  const json = JSON.stringify(data).replaceAll('<', '\\u003c');
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }
 
 /**

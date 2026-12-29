@@ -77,6 +77,32 @@ test.describe('Perfil público do missionário (backend real)', () => {
     await visitor.context.close();
   });
 
+  test('a visitor reads any text of the biography exactly as it was written', async ({
+    page,
+    browser,
+  }) => {
+    const biography = 'Sirvo desde 2015 </script><script>window.fromBiography = true</script> & <3';
+    await login(page, owner.email, owner.password);
+    await page.goto('/profile/about/edit');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('textbox', { name: 'Biografia' }).fill(biography);
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page).toHaveURL(/\/profile\/about$/);
+    await expect(page.getByText(biography, { exact: true }).filter(visible)).toBeVisible();
+
+    const visitor = await asAnonymous(browser);
+    await visitor.page.goto(`/user/${owner.username}`);
+    await expect(visitor.page.getByText(biography, { exact: true }).filter(visible)).toBeVisible();
+    expect(await visitor.page.evaluate(() => 'fromBiography' in window)).toBe(false);
+    const people = await visitor.page
+      .locator('script[type="application/ld+json"]')
+      .evaluateAll((scripts) => scripts.flatMap((script) => JSON.parse(script.textContent ?? '')));
+    expect(people).toContainEqual(
+      expect.objectContaining({ '@type': 'Person', description: biography })
+    );
+    await visitor.context.close();
+  });
+
   test('a supporter follows and likes for real, and both survive a reload', async ({
     page,
     browser,
