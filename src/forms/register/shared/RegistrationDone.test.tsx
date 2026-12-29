@@ -1,9 +1,26 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { ComponentProps } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { useMissionaryRegisterStore } from '@/stores/missionaryRegisterStore';
 import { useSupporterRegisterStore } from '@/stores/supporterRegisterStore';
 import { REGISTER_STEP_HEADING_ID } from './RegisterStepForm';
 import { MissionaryRegistrationDone, SupporterRegistrationDone } from './RegistrationDone';
+
+// Outside a Next.js build `next/link` is the one of the Pages Router, without `onNavigate`.
+vi.mock('next/link', () => ({
+  default: ({ onNavigate, onClick, ...anchor }: ComponentProps<typeof Link>) => (
+    <a
+      {...(anchor as ComponentProps<'a'>)}
+      onClick={(event) => {
+        onClick?.(event);
+        event.preventDefault();
+        onNavigate?.({ preventDefault: () => {} });
+      }}
+    />
+  ),
+}));
 
 describe('SupporterRegistrationDone', () => {
   it('says the account is ready and leads to the profile or to the home page', () => {
@@ -15,6 +32,25 @@ describe('SupporterRegistrationDone', () => {
       '/profile/supporter',
     ]);
     expect(screen.queryByText(/confirme seu e-mail|aprovação/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('leaving the supporter sign-up', () => {
+  it.each([
+    ['Ir para início', '/'],
+    ['Ir para meu perfil', '/profile/supporter'],
+  ])('"%s" draws the next page for who has just signed in', (name, href) => {
+    const { push, refresh } = vi.mocked(useRouter());
+    push.mockClear();
+    refresh.mockClear();
+    render(<SupporterRegistrationDone />);
+
+    fireEvent.click(screen.getByRole('link', { name }));
+
+    expect(push).toHaveBeenCalledExactlyOnceWith(href);
+    // After the navigation: Next.js throws away a refresh that a navigation interrupts.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(push.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]);
   });
 });
 

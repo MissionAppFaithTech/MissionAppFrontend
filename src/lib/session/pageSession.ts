@@ -57,7 +57,7 @@ let page: Promise<PageSession | null> = Promise.resolve(null);
 
 /**
  * Ties this page to the session the server rendered it with. A page never moves to
- * another account by itself: only a new render changes it.
+ * another account by itself: only a new render or a sign-in made in it changes it.
  */
 export function bindPageSession(snapshot: Promise<SessionSnapshot>) {
   const previous = page;
@@ -75,6 +75,15 @@ export function bindPageSession(snapshot: Promise<SessionSnapshot>) {
     },
     () => null
   );
+}
+
+/**
+ * This page signed the person in itself, so its next request already belongs to the new
+ * session: the server draws the page with it only after a refresh.
+ */
+export function enterPageSession(session: PageSession) {
+  leaving = null;
+  page = Promise.resolve(session);
 }
 
 /** The session this page belongs to; `null` for a visitor. */

@@ -62,7 +62,8 @@ describe('POST /api/auth/login', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     const body = await response.json();
-    expect(body).toEqual({ data: { user, contextId: issued.session.contextId } });
+    const { contextId, accessExpiresAt } = issued.session;
+    expect(body).toEqual({ data: { user, contextId, accessExpiresAt } });
     const sent = sentTo('/auth/login');
     expect(sent).toMatchObject({ method: 'POST', body: { encryptedEnvelope } });
     expect(sent.signed?.browserKey).toBe(browserKey);
@@ -212,8 +213,9 @@ describe('POST /api/auth/signup', () => {
     const response = await signup(request);
 
     expect(response.status).toBe(201);
+    const { contextId, accessExpiresAt } = issued.session;
     await expect(response.json()).resolves.toEqual({
-      data: { user, contextId: issued.session.contextId },
+      data: { user, contextId, accessExpiresAt },
     });
     expect(sentTo('/accounts')).toMatchObject({ body: input, signed: { browserKey } });
     expect(Object.keys((sentTo('/accounts') as unknown as { body: object }).body)).toEqual(

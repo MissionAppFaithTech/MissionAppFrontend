@@ -4,6 +4,7 @@ import { sendSigned } from '@/lib/api/signedCall';
 import { clearEnvelopeKeyCache, sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
 import { REFUSED_ENVELOPE, SUBMIT_AGAIN } from '@/lib/crypto/sealedClient';
 import { readLocalState } from '@/lib/session/localState';
+import { enterPageSession } from '@/lib/session/pageSession';
 import { exclusively } from '@/lib/session/renewSession';
 import { settleAll } from '@/lib/settleAll';
 import {
@@ -24,6 +25,8 @@ type Entry = {
   publicFields?: Record<string, unknown>;
   fallbackMessage: string;
 };
+
+type Entered = { user: AuthUser; contextId: string; accessExpiresAt: number };
 
 /** Signed sign-out of the session this browser has now, which the new one replaces. */
 async function farewell() {
@@ -47,13 +50,14 @@ async function enter({ path, purpose, confidential, publicFields, fallbackMessag
     ...(leaving ? { farewell: leaving } : {}),
   };
   try {
-    const entered = await sendSigned<{ user: AuthUser; contextId: string }>(
+    const { user, ...session } = await sendSigned<Entered>(
       path,
       { key, contextId: BOOTSTRAP, data },
       fallbackMessage
     );
     await keepOnlyBrowserKey(key.thumbprint);
-    return { user: entered.user };
+    enterPageSession({ ...session, browserKey: key.thumbprint });
+    return { user };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     // Refused for certain: there is no session for this key.

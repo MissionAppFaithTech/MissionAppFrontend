@@ -1,5 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANONYMOUS_SESSION } from '@/lib/auth/session';
+import { bindPageSession, ensureSession, pageSession } from '@/lib/session/pageSession';
 import { browserKeyOf, createBrowserKey, type BrowserKey } from '@/lib/signature/browserKeys';
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import { enterSigned } from './enter';
@@ -29,7 +31,8 @@ const sent: { url: string; body: Record<string, string>; headers: Record<string,
 beforeEach(async () => {
   sent.length = 0;
   localState = { state: 'absent' };
-  answer = () => Response.json({ data: { user, contextId: CONTEXT } });
+  bindPageSession(Promise.resolve(ANONYMOUS_SESSION));
+  answer = () => Response.json({ data: { user, contextId: CONTEXT, accessExpiresAt: 9e9 } });
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/auth/local-state') return Response.json(localState);
@@ -87,6 +90,19 @@ describe('enterSigned', () => {
     );
   });
 
+  it('the page belongs to the new session at once, before the server draws it again', async () => {
+    await enterSigned(ENTRY);
+    const session = { contextId: CONTEXT, browserKey: sent[0].headers.by, accessExpiresAt: 9e9 };
+    expect(await pageSession()).toEqual(session);
+    expect(await ensureSession()).toBe(CONTEXT);
+  });
+
+  it('a refused sign-in leaves the page as it was', async () => {
+    answer = () => Response.json({ message: 'x' }, { status: 400 });
+    await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 400 });
+    expect(await pageSession()).toBeNull();
+  });
+
   it('asks for the end of the session it replaces, with that session’s own key', async () => {
     const old = await createBrowserKey();
     localState = { state: 'active', contextId: CONTEXT, browserKey: old.thumbprint };
@@ -142,6 +158,21 @@ describe('enterSigned', () => {
       'Por segurança, este envio expirou. Confira os dados e envie de novo.'
     );
     expect(sent).toHaveLength(1);
+  });
+
+  it('after a refused envelope, the next try asks for the encryption key again', async () => {
+    const asked = vi.spyOn(globalThis, 'fetch');
+    const keyRequests = () =>
+      asked.mock.calls.filter(([url]) => String(url).includes('/envelope-key')).length;
+    await enterSigned(ENTRY);
+    await enterSigned(ENTRY);
+    expect(keyRequests()).toBe(1);
+
+    answer = () =>
+      Response.json({ message: 'x', code: 'E_INVALID_ENCRYPTED_ENVELOPE' }, { status: 400 });
+    await expect(enterSigned(ENTRY)).rejects.toThrow();
+    await expect(enterSigned(ENTRY)).rejects.toThrow();
+    expect(keyRequests()).toBe(2);
   });
 
   it('sends nothing from a browser that cannot keep a key', async () => {

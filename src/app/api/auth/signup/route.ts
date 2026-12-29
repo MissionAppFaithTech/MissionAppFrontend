@@ -17,11 +17,11 @@ export function POST(request: Request) {
   };
   return withSignedEntry(request, route, async (signed, input) => {
     const { publicKey: _publicKey, farewell, ...body } = input;
-    const { data, contextId } = await openSessionWith<{ user: AuthUser }>(signed, {
+    const { data, ...session } = await openSessionWith<{ user: AuthUser }>(signed, {
       path: '/accounts',
       body,
       farewell,
     });
-    return NextResponse.json({ data: { user: data.user, contextId } }, { status: 201 });
+    return NextResponse.json({ data: { user: data.user, ...session } }, { status: 201 });
   });
 }

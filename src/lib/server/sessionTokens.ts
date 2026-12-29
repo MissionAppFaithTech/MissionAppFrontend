@@ -71,7 +71,7 @@ export async function openSessionWith<T>(
     body,
     farewell,
   }: { path: '/auth/login' | '/accounts'; body: unknown; farewell?: Farewell }
-): Promise<{ data: T; contextId: string }> {
+): Promise<{ data: T; contextId: string; accessExpiresAt: number }> {
   const previous = await readRequestSession();
   const store = await cookies();
   const keys = sessionKeys();
@@ -96,7 +96,8 @@ export async function openSessionWith<T>(
   writeCookies(store, installed);
 
   if (previous.kind === 'session' && farewell) await takeLeave(previous.session, farewell);
-  return { data, contextId: contents.contextId };
+  const { contextId, accessExpiresAt } = contents;
+  return { data, contextId, accessExpiresAt };
 }
 
 /**

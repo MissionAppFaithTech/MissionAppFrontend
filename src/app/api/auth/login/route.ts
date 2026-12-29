@@ -13,11 +13,11 @@ export function POST(request: Request) {
     invalidMessage: 'Dados de login inválidos',
   };
   return withSignedEntry(request, route, async (signed, { encryptedEnvelope, farewell }) => {
-    const { data, contextId } = await openSessionWith<{ user: AuthUser }>(signed, {
+    const { data, ...session } = await openSessionWith<{ user: AuthUser }>(signed, {
       path: '/auth/login',
       body: { encryptedEnvelope },
       farewell,
     });
-    return NextResponse.json({ data: { user: data.user, contextId } });
+    return NextResponse.json({ data: { user: data.user, ...session } });
   });
 }
