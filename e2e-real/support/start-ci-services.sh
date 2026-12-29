@@ -20,6 +20,7 @@ s3_secret=$(random)
   echo "S3_SECRET_KEY=$s3_secret"
   echo "REFRESH_WRITER_PASSWORD=$writer_password"
   echo "JWT_KEYS_JSON={\"k1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}"
+  echo "REFRESH_RECOVERY_KEYS_JSON={\"r1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}"
 } >>.env
 
 docker run -d --name e2e-postgres -p 5432:5432 \

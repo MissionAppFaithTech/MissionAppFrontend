@@ -1,15 +1,15 @@
 import { CompactEncrypt, compactDecrypt, errors } from 'jose';
 import { z } from 'zod';
 import { CANONICAL_UUID } from '@/lib/session/names';
+import { publicKeySchema, thirtyTwoBytes } from '@/lib/signature/publicKey';
 
-const VERSION = 7;
+/** 8: tied to a browser key. An older package opens nothing: the person signs in again. */
+const VERSION = 8;
 const AUDIENCE = 'missionapp-bff';
 const KEY_BYTES = 32;
 
 const uuid = z.string().regex(CANONICAL_UUID);
 const seconds = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-/** 32 bytes in base64url. */
-const secret = z.string().regex(/^[\w-]{43}$/);
 
 /**
  * Contents of a token cookie. Everything the server knows about the session without
@@ -26,14 +26,19 @@ const sealedSessionSchema = z.strictObject({
   generation: z.number().int().nonnegative().max(2_147_483_646),
   /** Second of the sign-in; no renewal changes it. */
   loginAt: seconds,
-  proofDigest: secret,
+  proofDigest: thirtyTwoBytes,
+  /** Key that signs this session's requests, fixed at the sign-in, and its thumbprint. */
+  browserJwk: publicKeySchema,
+  browserKey: thirtyTwoBytes,
   accessToken: z.string().min(1),
-  refreshToken: secret,
+  refreshToken: thirtyTwoBytes,
   accessExpiresAt: seconds,
   idleExpiresAt: seconds,
   /** Absolute end of the session, 90 days after the sign-in. */
   exp: seconds,
 });
+
+const outdatedSchema = z.looseObject({ v: z.number().lt(VERSION), aud: z.literal(AUDIENCE) });
 
 export type SealedSession = z.output<typeof sealedSessionSchema>;
 
@@ -92,11 +97,15 @@ export async function sealSession(contents: SessionContents, keys: SessionKeys):
 
 /**
  * Opens a token cookie. `null` when this server did not seal it or its contents are
- * malformed. It says nothing about the deadlines.
+ * malformed, and `outdated` when an older version of the site sealed it. It says nothing
+ * about the deadlines.
  *
  * @throws {SessionKeyUnavailableError} Sealed with a key this server does not have.
  */
-export async function openSession(value: string, keys: SessionKeys): Promise<SealedSession | null> {
+export async function openSession(
+  value: string,
+  keys: SessionKeys
+): Promise<SealedSession | 'outdated' | null> {
   try {
     const { plaintext } = await compactDecrypt(
       value,
@@ -107,7 +116,9 @@ export async function openSession(value: string, keys: SessionKeys): Promise<Sea
       },
       { keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'] }
     );
-    const parsed = sealedSessionSchema.safeParse(JSON.parse(new TextDecoder().decode(plaintext)));
+    const contents: unknown = JSON.parse(new TextDecoder().decode(plaintext));
+    if (outdatedSchema.safeParse(contents).success) return 'outdated';
+    const parsed = sealedSessionSchema.safeParse(contents);
     return parsed.success ? parsed.data : null;
   } catch (error) {
     if (error instanceof errors.JOSEError || error instanceof SyntaxError) return null;

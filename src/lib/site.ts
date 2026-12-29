@@ -13,6 +13,12 @@ export function getSiteUrl(): string {
   return 'http://localhost:3000';
 }
 
+/**
+ * Origin that people see in the address bar, which every signed request must name
+ * (ADR-0012). `SITE_ORIGIN` only when it differs from the address in {@link getSiteUrl}.
+ */
+export const publicOrigin = () => new URL(process.env.SITE_ORIGIN || getSiteUrl()).origin;
+
 export const siteConfig = {
   name: 'Mission App',
   shortName: 'Mission App',

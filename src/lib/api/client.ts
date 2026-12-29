@@ -4,6 +4,9 @@ import { announceSessionEnd, ensureSession, type SessionEnd } from '@/lib/sessio
 
 export { ApiError };
 
+export const CONNECTION_ERROR =
+  'Não foi possível conectar. Verifique sua internet e tente novamente.';
+
 /** Codes that end the page's session; other 401s (an access that just ended) do not. */
 const ENDED_CODES: Record<string, SessionEnd> = {
   E_SESSION_ENDED: 'expired',
@@ -31,7 +34,7 @@ type BffRequestOptions = {
  */
 export async function bffRequest<T>(path: string, options: BffRequestOptions): Promise<T> {
   const { method = 'GET', body, fallbackMessage } = options;
-  const contextId = await ensureSession();
+  const contextId = await ensureSession({ byPerson: method !== 'GET' });
 
   let response: Response;
   try {
@@ -47,9 +50,13 @@ export async function bffRequest<T>(path: string, options: BffRequestOptions): P
       credentials: 'same-origin',
     });
   } catch {
-    throw new ApiError('Não foi possível conectar. Verifique sua internet e tente novamente.', 0);
+    throw new ApiError(CONNECTION_ERROR, 0);
   }
+  return readAnswer<T>(response, fallbackMessage);
+}
 
+/** The JSON body of an answer, or the refusal as an {@link ApiError} for the form. */
+export async function readAnswer<T>(response: Response, fallbackMessage: string): Promise<T> {
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {

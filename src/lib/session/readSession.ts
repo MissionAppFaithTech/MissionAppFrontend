@@ -13,7 +13,7 @@ const MAX_SESSION_COOKIES = 12;
 const CLOCK_SKEW_SECONDS = 5;
 
 /** Fields that must be the same in both packages of one session. */
-const IDENTITY = ['sub', 'fid', 'writerEpoch', 'loginAt', 'exp'] as const;
+const IDENTITY = ['sub', 'fid', 'writerEpoch', 'loginAt', 'exp', 'browserKey'] as const;
 
 /**
  * What the browser sent. Only `session` may reach the API.
@@ -102,6 +102,8 @@ async function readContext(
   const sessions: SealedSession[] = [];
   for (const { slot, value } of packages) {
     const session = await openSession(value, keys);
+    // Only a new sign-in opens a session of the current version.
+    if (session === 'outdated') return 'leftover';
     if (!session || !belongsTo(session, { contextId, slot, digest })) return 'conflict';
     sessions.push(session);
   }

@@ -13,6 +13,7 @@ export default function SupportersStep2() {
       onBack={goBack}
       submitLabel="Finalizar cadastro"
       progress={{ step: 2, total: 2 }}
+      signsIn
     />
   );
 }

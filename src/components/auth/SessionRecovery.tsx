@@ -40,7 +40,10 @@ function Screen({ children }: { children: ReactNode }) {
 
 /** What the person has to be told when renewing did not simply work. */
 type Problem =
-  { kind: 'unavailable'; retryAfterSeconds: number } | { kind: 'conflict' } | { kind: 'changed' };
+  | { kind: 'unavailable'; retryAfterSeconds: number }
+  | { kind: 'waiting'; retryAfterSeconds?: number }
+  | { kind: 'conflict' }
+  | { kind: 'changed' };
 
 /**
  * Shown by a private page whose access ended while the person was away (ADR-0010). A
@@ -81,6 +84,9 @@ export function SessionResume({ contextId }: { contextId: string }) {
 
   if (problem?.kind === 'conflict') return <SessionConflict />;
   if (problem?.kind === 'changed') return <SessionChanged />;
+  if (problem?.kind === 'waiting') {
+    return <SessionWaiting contextId={contextId} problem={problem} onResult={conclude} />;
+  }
   if (problem) {
     return (
       <SessionUnavailable
@@ -96,6 +102,60 @@ export function SessionResume({ contextId }: { contextId: string }) {
     <Screen>
       <CircularProgress aria-hidden size={32} />
       <Typography role="status">{SESSION_TEXT.resuming}</Typography>
+    </Screen>
+  );
+}
+
+/**
+ * The answer of a renewal was lost and the automatic retry was used (ADR-0012). Only the
+ * person tries again; when the connection returns, it just asks what happened.
+ */
+function SessionWaiting({
+  contextId,
+  problem,
+  onResult,
+}: {
+  contextId: string;
+  problem: { retryAfterSeconds?: number };
+  onResult: (result: RenewalResult) => void;
+}) {
+  const [trying, setTrying] = useState(false);
+  const wait = useRetryWait();
+  const { start } = wait;
+
+  // Each refusal is another `problem`, even with the same wait.
+  useEffect(() => {
+    start(new ApiError(SESSION_TEXT.waiting, 503, {}, undefined, problem.retryAfterSeconds));
+  }, [start, problem]);
+
+  const attempt = useCallback(
+    async (byPerson: boolean) => {
+      setTrying(true);
+      onResult(await renewSession(contextId, { byPerson }));
+      setTrying(false);
+    },
+    [contextId, onResult]
+  );
+
+  useEffect(() => {
+    const onOnline = () => void attempt(false);
+    window.addEventListener('online', onOnline, { once: true });
+    return () => window.removeEventListener('online', onOnline);
+  }, [attempt]);
+
+  return (
+    <Screen>
+      <Typography role="status">{SESSION_TEXT.waiting}</Typography>
+      <PillButton
+        tone="cta"
+        loading={trying}
+        disabled={wait.waiting}
+        onClick={() => void attempt(true)}
+        sx={BUTTON_SX}
+      >
+        {wait.label ?? 'Tentar novamente'}
+      </PillButton>
+      <RetryWaitStatus wait={wait} />
     </Screen>
   );
 }

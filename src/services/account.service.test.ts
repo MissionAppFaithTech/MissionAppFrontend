@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerAccountAction, registerMissionaryAction } from '@/app/actions/account';
-import { ApiError } from '@/lib/api/client';
+import { registerMissionaryAction } from '@/app/actions/account';
+import { enterSigned } from '@/lib/session/enter';
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import {
   registerAccount,
@@ -11,9 +11,10 @@ import {
 } from './account.service';
 
 vi.mock('@/app/actions/account', () => ({
-  registerAccountAction: vi.fn(),
   registerMissionaryAction: vi.fn(),
 }));
+
+vi.mock('@/lib/session/enter', () => ({ enterSigned: vi.fn() }));
 
 describe('account.service', () => {
   let envelopeHelper: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>> | null = null;
@@ -101,74 +102,25 @@ describe('account.service', () => {
     });
   });
 
-  it('registers a supporter account sealing email, phone and password into encryptedEnvelope', async () => {
-    vi.mocked(registerAccountAction).mockResolvedValue({
-      ok: true,
-      data: { user: { id: '1', fullName: 'Ana', email: null } as never },
-    });
-
-    const result = await registerAccount({
-      fullName: 'Ana',
-      username: 'ana',
-      phoneNumber: '+5511999998888',
-      gender: 'FEMALE',
-      email: 'ana@example.com',
-      password: 'Senha@123',
-      passwordConfirmation: 'Senha@123',
-    });
-
-    expect(result.user.id).toBe('1');
-    const sent = vi.mocked(registerAccountAction).mock.calls[0][0] as Record<string, unknown>;
-    expect(sent.fullName).toBe('Ana');
-    expect(sent.username).toBe('ana');
-    expect(sent.gender).toBe('FEMALE');
-    expect(sent.email).toBeUndefined();
-    expect(sent.phoneNumber).toBeUndefined();
-    expect(sent.password).toBeUndefined();
-    expect(sent.passwordConfirmation).toBeUndefined();
-
-    const unsealed = await envelopeHelper!.unseal(String(sent.encryptedEnvelope), 'account.signup');
-    expect(unsealed).toEqual({
+  it('signs up a supporter with a signature, and seals everything confidential', async () => {
+    const user = { id: '1', fullName: 'Ana', email: null } as never;
+    vi.mocked(enterSigned).mockResolvedValue({ user });
+    const confidential = {
       email: 'ana@example.com',
       phoneNumber: '+5511999998888',
       password: 'Senha@123',
       passwordConfirmation: 'Senha@123',
-    });
-  });
+    };
+    const publicFields = { fullName: 'Ana', username: 'ana', gender: 'FEMALE' as const };
 
-  it('passes on the pt-BR message and field errors the action built from the backend code', async () => {
-    vi.mocked(registerAccountAction).mockResolvedValue({
-      ok: false,
-      status: 422,
-      message: 'Este e-mail já está em uso',
-      fieldErrors: { email: 'Este e-mail já está em uso' },
-      code: 'E_VALIDATION_ERROR',
-    });
+    await expect(registerAccount({ ...publicFields, ...confidential })).resolves.toEqual({ user });
 
-    const failure = registerAccount({
-      fullName: 'Ana',
-      username: 'ana',
-      phoneNumber: '+5511999998888',
-      gender: 'FEMALE',
-      email: 'ana@example.com',
-      password: 'Senha@123',
-      passwordConfirmation: 'Senha@123',
+    expect(enterSigned).toHaveBeenCalledExactlyOnceWith({
+      path: '/api/auth/signup',
+      purpose: 'account.signup',
+      publicFields,
+      confidential,
+      fallbackMessage: expect.any(String),
     });
-    await expect(failure).rejects.toBeInstanceOf(ApiError);
-    await expect(failure).rejects.toMatchObject({
-      fieldErrors: { email: 'Este e-mail já está em uso' },
-    });
-
-    await expect(
-      registerAccount({
-        fullName: 'Ana',
-        username: 'ana',
-        phoneNumber: '+5511999998888',
-        gender: 'FEMALE',
-        email: 'ana@example.com',
-        password: 'Senha@123',
-        passwordConfirmation: 'Senha@123',
-      })
-    ).rejects.toThrow('Este e-mail já está em uso');
   });
 });

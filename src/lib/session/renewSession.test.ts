@@ -1,11 +1,25 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LocalState } from './renewSession';
+import type { BrowserKey } from '@/lib/signature/browserKeys';
+import type { ActiveState, LocalState } from './localState';
+
+vi.mock('@/lib/signature/signRequest', () => ({
+  signRequest: async (
+    key: BrowserKey,
+    { contextId, data }: { contextId: string; data: unknown }
+  ) => ({ body: JSON.stringify(data), headers: { by: key.thumbprint, context: contextId } }),
+}));
 
 const CONTEXT = '0190a1b2-0000-7000-8000-000000000001';
 const OTHER = '0190a1b2-0000-7000-8000-000000000002';
+const REFRESH = '/api/auth/refresh';
+const CHECK = '/api/auth/refresh/check';
+const RESUME = '/api/auth/refresh/resume';
 const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + seconds;
 
-const fresh = { kind: 'fresh', accessExpiresAt: expect.any(Number) };
+const FRESH = { kind: 'fresh', accessExpiresAt: expect.any(Number) };
+const EXPIRED = { kind: 'ended', reason: 'expired' };
+const WAITING = { kind: 'waiting' };
 
 /** Exclusive lock shared by the tabs, like the browser's. */
 function sharedLocks() {
@@ -22,54 +36,82 @@ function sharedLocks() {
   };
 }
 
-type Answer = { status?: number; body?: object } | 'lost' | 'arrives late' | 'signed out';
+type Outcome = {
+  status?: number;
+  body?: object;
+  /** The new package reaches the cookies. */
+  arrives?: boolean;
+  /** The connection drops before the answer. */
+  lost?: boolean;
+};
+const DONE: Outcome = { arrives: true };
+const LOST: Outcome = { lost: true };
+const state = (name: string): Outcome => ({ body: { data: { state: name } } });
 
-/** The BFF of one browser: every tab sees the same cookies. */
-function fakeServer(start: LocalState, answer: Answer = {}) {
-  let state = start;
-  const renewals: unknown[] = [];
-  const advance = () => {
-    if (state.state !== 'active') return;
-    state = { ...state, generation: state.generation + 1, accessExpiresAt: inSeconds(5400) };
-  };
+/** The site of one browser: every tab sees the same cookies. Answers follow the scripts. */
+function fakeSite(start: LocalState, scripts: Record<string, Outcome[]> = {}) {
+  let cookies = start;
+  const sent: { path: string; init: RequestInit }[] = [];
+  const next = { [REFRESH]: [DONE], [CHECK]: [], [RESUME]: [], ...scripts } as Record<
+    string,
+    Outcome[]
+  >;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === '/api/auth/local-state') return Response.json(state);
-    renewals.push(JSON.parse(String(init?.body)));
-    if (answer === 'arrives late') advance();
-    if (answer === 'signed out') state = { state: 'absent' };
-    if (typeof answer === 'string') throw new TypeError('network error');
-    if ((answer.status ?? 200) === 200) advance();
-    return Response.json(answer.body ?? {}, { status: answer.status ?? 200 });
+    const path = url.replace(location.origin, '');
+    if (path === '/api/auth/local-state') return Response.json(cookies);
+    sent.push({ path, init: init! });
+    const { status = 200, body = {}, arrives, lost } = next[path].shift() ?? DONE;
+    if (arrives && cookies.state === 'active') {
+      const generation = cookies.generation + 1;
+      cookies = { ...cookies, generation, accessExpiresAt: inSeconds(5400) };
+    }
+    if (lost) throw new TypeError('network error');
+    return Response.json(body, { status });
   });
   vi.stubGlobal('fetch', fetchMock);
-  return { fetchMock, renewals, set: (next: LocalState) => (state = next) };
+  return {
+    fetchMock,
+    sent,
+    paths: () => sent.map(({ path }) => path),
+    then: (path: string, ...outcomes: Outcome[]) => (next[path] = outcomes),
+    set: (value: LocalState) => (cookies = value),
+  };
 }
 
-const expired = (generation = 0): LocalState => ({
+let browserKey: string;
+const active = (changes: Partial<ActiveState> = {}): ActiveState => ({
   state: 'active',
   contextId: CONTEXT,
-  generation,
+  generation: 0,
   accessExpiresAt: inSeconds(-1),
+  browserKey,
+  ...changes,
 });
 
-/** A tab has its own copy of the module and shares locks, storage and cookies. */
+/** A tab has its own copy of the module and shares locks, storage, keys and cookies. */
 async function openTab() {
   vi.resetModules();
   return import('./renewSession');
 }
 
-describe('renewing the session', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    vi.stubGlobal('navigator', { locks: sharedLocks() });
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+const mark = () => JSON.parse(localStorage.getItem('ma:renewal-attempt') ?? 'null');
 
+beforeEach(async () => {
+  localStorage.clear();
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('navigator', { locks: sharedLocks() });
+  const { createBrowserKey } = await import('@/lib/signature/browserKeys');
+  browserKey = (await createBrowserKey()).thumbprint;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('renewing the session', () => {
   it('five tabs opened together renew once and all of them continue', async () => {
-    const server = fakeServer(expired());
+    const site = fakeSite(active());
     const tabs = [];
     for (let index = 0; index < 5; index++) tabs.push(await openTab());
 
@@ -77,120 +119,91 @@ describe('renewing the session', () => {
     const running = tabs.map((tab) => tab.renewSession(CONTEXT));
     for (const renewal of running) results.push(await renewal);
 
-    expect(results).toEqual(Array(5).fill(fresh));
-    expect(server.renewals).toEqual([{ expectedContextId: CONTEXT }]);
+    expect(results).toEqual(Array(5).fill(FRESH));
+    expect(site.paths()).toEqual([REFRESH]);
   });
 
   it('several requests of one tab share the same renewal', async () => {
-    const server = fakeServer(expired());
+    const site = fakeSite(active());
     const { renewSession } = await openTab();
 
     expect(renewSession(CONTEXT)).toBe(renewSession(CONTEXT));
     await renewSession(CONTEXT);
-    expect(server.renewals).toHaveLength(1);
+    expect(site.paths()).toEqual([REFRESH]);
   });
 
-  it('does nothing while the access is valid, and renews a little before it ends', async () => {
-    const server = fakeServer({ ...expired(), accessExpiresAt: inSeconds(47) } as LocalState);
-    const { renewSession } = await openTab();
-
-    expect(await renewSession(CONTEXT)).toEqual(fresh);
-    expect(server.renewals).toHaveLength(0);
-
-    server.set({ ...expired(), accessExpiresAt: inSeconds(13) } as LocalState);
-    expect(await renewSession(CONTEXT)).toEqual(fresh);
-    expect(server.renewals).toHaveLength(1);
-  });
-
-  it('never sends the same token twice after a lost answer, in any tab', async () => {
-    const server = fakeServer(expired(), 'lost');
-    const ended = { kind: 'ended', reason: 'expired' };
-
-    const first = await openTab();
-    expect(await first.renewSession(CONTEXT)).toEqual(ended);
-    expect(await first.renewSession(CONTEXT)).toEqual(ended);
-    const second = await openTab();
-    expect(await second.renewSession(CONTEXT)).toEqual(ended);
-
-    expect(server.renewals).toHaveLength(1);
-  });
-
-  it('uses the new package when only the answer was lost', async () => {
-    const server = fakeServer(expired(), 'arrives late');
-    const { renewSession } = await openTab();
-
-    expect(await renewSession(CONTEXT)).toEqual(fresh);
-    server.set(expired(1));
-    expect(await renewSession(CONTEXT)).toEqual(fresh);
-    expect(server.renewals).toHaveLength(2);
-  });
-
-  it('ends when the answer was lost and the cookies are gone', async () => {
-    fakeServer(expired(), 'signed out');
-    const { renewSession } = await openTab();
-    expect(await renewSession(CONTEXT)).toEqual({ kind: 'ended', reason: 'expired' });
-  });
-
-  it('holds one lock for the whole site and never waits forever for an answer', async () => {
+  it('signs with the key of the session and says which generation it saw', async () => {
     const locks = sharedLocks();
     vi.stubGlobal('navigator', { locks });
-    const { fetchMock } = fakeServer(expired());
+    const site = fakeSite(active({ generation: 4 }));
     const { renewSession } = await openTab();
 
     await renewSession(CONTEXT);
 
     expect(locks.requested).toEqual([['ma:auth', { mode: 'exclusive' }]]);
-    const [read, renewal, confirmation] = fetchMock.mock.calls;
-    for (const reading of [read, confirmation]) {
-      expect(reading).toEqual([
-        '/api/auth/local-state',
-        { cache: 'no-store', signal: expect.any(AbortSignal) },
-      ]);
-    }
-    expect(renewal).toEqual([
-      '/api/auth/refresh',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expectedContextId: CONTEXT }),
-        cache: 'no-store',
-        signal: expect.any(AbortSignal),
-      },
+    expect(site.sent[0].init).toMatchObject({
+      method: 'POST',
+      body: '{"generation":4}',
+      headers: { by: browserKey, context: CONTEXT },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: expect.any(AbortSignal),
+    });
+    expect(site.fetchMock.mock.calls[0]).toEqual([
+      '/api/auth/local-state',
+      { cache: 'no-store', signal: expect.any(AbortSignal) },
     ]);
   });
 
-  it('leaves no mark behind once the result is known', async () => {
-    fakeServer(expired());
-    const known = await openTab();
-    await known.renewSession(CONTEXT);
-    expect(localStorage).toHaveLength(0);
+  it('does nothing while the access is valid, and renews a little before it ends', async () => {
+    const site = fakeSite(active({ accessExpiresAt: inSeconds(47) }));
+    const { renewSession } = await openTab();
 
-    fakeServer(expired(), 'arrives late');
-    const recovered = await openTab();
-    await recovered.renewSession(CONTEXT);
-    expect(localStorage).toHaveLength(0);
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+    expect(site.sent).toEqual([]);
 
-    fakeServer(expired(), 'lost');
-    const uncertain = await openTab();
-    await uncertain.renewSession(CONTEXT);
-    expect(localStorage.getItem('ma:renewal-attempt')).toBe(`${CONTEXT}:0`);
+    site.set(active({ accessExpiresAt: inSeconds(13) }));
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+    expect(site.paths()).toEqual([REFRESH]);
   });
 
   it('chooses the moment once per generation, between 15 and 45 seconds before the end', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    const server = fakeServer({ ...expired(), accessExpiresAt: inSeconds(33) } as LocalState);
+    const site = fakeSite(active({ accessExpiresAt: inSeconds(33) }));
     const { renewSession } = await openTab();
 
     await renewSession(CONTEXT);
-    expect(server.renewals).toHaveLength(0);
     // Checking again must not draw a new moment
     random.mockReturnValue(0.99);
     await renewSession(CONTEXT);
-    expect(server.renewals).toHaveLength(0);
+    expect(site.sent).toEqual([]);
 
-    server.set({ ...expired(), accessExpiresAt: inSeconds(28) } as LocalState);
+    site.set(active({ accessExpiresAt: inSeconds(28) }));
     await renewSession(CONTEXT);
-    expect(server.renewals).toHaveLength(1);
+    expect(site.paths()).toEqual([REFRESH]);
+  });
+
+  it('trusts the clock of the server when the phone is wrong', async () => {
+    const site = fakeSite(active({ accessExpiresAt: inSeconds(600) }));
+    const { renewSession } = await openTab();
+    vi.useFakeTimers({ now: Date.now() + 3_600_000, toFake: ['Date'] });
+    const answer = site.fetchMock.getMockImplementation()!;
+    const serverDate = new Date(Date.now() - 3_600_000).toUTCString();
+    site.fetchMock.mockImplementation(async (...call) => {
+      const response = await answer(...call);
+      response.headers.set('date', serverDate);
+      return response;
+    });
+
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+    expect(site.sent).toEqual([]);
+  });
+
+  it('without the key only a new sign-in works, and nothing is sent', async () => {
+    const site = fakeSite(active({ browserKey: 'A'.repeat(43) }));
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(EXPIRED);
+    expect(site.sent).toEqual([]);
   });
 
   it.each([
@@ -198,66 +211,50 @@ describe('renewing the session', () => {
     [429, { code: 'E_TOO_MANY_REQUESTS', retryAfterSeconds: 12 }, 12],
     [503, { code: 'E_REVOCATION_PENDING' }, 5],
     [503, { code: 'E_COOKIE_KEY_UNAVAILABLE' }, 5],
+    [403, { code: 'E_INVALID_SIGNATURE' }, 5],
+    [409, { code: 'E_REFRESH_NOT_DUE' }, 5],
   ])(
     'a refusal before the token is used (%s %o) can be tried again',
     async (status, body, wait) => {
-      const server = fakeServer(expired(), { status, body });
+      const site = fakeSite(active(), { [REFRESH]: [{ status, body }, DONE] });
       const { renewSession } = await openTab();
 
       const waiting = { kind: 'unavailable', retryAfterSeconds: wait };
       expect(await renewSession(CONTEXT)).toEqual(waiting);
-      expect(await renewSession(CONTEXT)).toEqual(waiting);
-      expect(server.renewals).toHaveLength(2);
+      expect(mark()).toBeNull();
+      expect(await renewSession(CONTEXT)).toEqual(FRESH);
+      expect(site.paths()).toEqual([REFRESH, REFRESH]);
     }
   );
 
   it.each([
-    [401, { code: 'E_SESSION_ENDED' }, { kind: 'ended', reason: 'expired' }],
+    [401, { code: 'E_SESSION_ENDED' }, EXPIRED],
     [401, { code: 'E_REFRESH_REUSED' }, { kind: 'ended', reason: 'security' }],
     [409, { code: 'E_SESSION_CONFLICT' }, { kind: 'conflict' }],
     [409, { code: 'E_CONTEXT_CHANGED' }, { kind: 'changed' }],
   ])('a %s %o is final', async (status, body, result) => {
-    fakeServer(expired(), { status, body });
+    fakeSite(active(), { [REFRESH]: [{ status, body }] });
     const { renewSession } = await openTab();
     expect(await renewSession(CONTEXT)).toEqual(result);
-  });
-
-  it.each([
-    [503, { code: 'E_REFRESH_UNCERTAIN' }],
-    [502, {}],
-    [500, { code: 'E_INTERNAL_SERVER_ERROR' }],
-  ])('a %s %o may have used the token, so it is not sent again', async (status, body) => {
-    const server = fakeServer(expired(), { status, body });
-    const { renewSession } = await openTab();
-
-    await renewSession(CONTEXT);
-    expect(await renewSession(CONTEXT)).toEqual({ kind: 'ended', reason: 'expired' });
-    expect(server.renewals).toHaveLength(1);
+    expect(mark()).toBeNull();
   });
 
   it.each<[LocalState, object]>([
-    [{ state: 'absent' }, { kind: 'ended', reason: 'expired' }],
+    [{ state: 'absent' }, EXPIRED],
     [{ state: 'conflict' }, { kind: 'conflict' }],
     [{ state: 'unavailable' }, { kind: 'unavailable', retryAfterSeconds: 5 }],
-  ])('with cookies %o there is nothing to send', async (state, result) => {
-    const server = fakeServer(state);
+  ])('with cookies %o there is nothing to send', async (cookies, result) => {
+    const site = fakeSite(cookies);
     const { renewSession } = await openTab();
     expect(await renewSession(CONTEXT)).toEqual(result);
-    expect(server.renewals).toHaveLength(0);
+    expect(site.sent).toEqual([]);
   });
 
   it('never renews the session of another account that signed in meanwhile', async () => {
-    const server = fakeServer({ ...expired(), contextId: OTHER } as LocalState);
+    const site = fakeSite(active({ contextId: OTHER }));
     const { renewSession } = await openTab();
     expect(await renewSession(CONTEXT)).toEqual({ kind: 'changed' });
-    expect(server.renewals).toHaveLength(0);
-  });
-
-  it('tells until when the new access is valid', async () => {
-    fakeServer(expired());
-    const { renewSession } = await openTab();
-    const result = await renewSession(CONTEXT);
-    expect(result.kind === 'fresh' && result.accessExpiresAt).toBeGreaterThan(inSeconds(5000));
+    expect(site.sent).toEqual([]);
   });
 
   it('waits when this server does not answer', async () => {
@@ -271,22 +268,173 @@ describe('renewing the session', () => {
 
   it('without Web Locks nothing is sent', async () => {
     vi.stubGlobal('navigator', {});
-    const server = fakeServer(expired());
+    const site = fakeSite(active());
     const { renewSession } = await openTab();
     expect(await renewSession(CONTEXT)).toEqual({ kind: 'unsupported' });
-    expect(server.renewals).toHaveLength(0);
+    expect(site.sent).toEqual([]);
+  });
+});
+
+describe('a renewal without an answer', () => {
+  it('uses the new package when only the answer was lost', async () => {
+    const site = fakeSite(active(), { [REFRESH]: [{ arrives: true, lost: true }] });
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+    expect(site.paths()).toEqual([REFRESH]);
+    expect(mark()).toBeNull();
   });
 
-  it('with blocked storage a tab still sends each token once', async () => {
+  it.each([
+    ['current', LOST],
+    ['recoverable', LOST],
+    ['recoverable', { status: 503, body: { code: 'E_REFRESH_UNCERTAIN' } }],
+    ['recoverable', { status: 502 }],
+    ['recoverable', { status: 500, body: { code: 'E_INTERNAL_SERVER_ERROR' } }],
+    ['recoverable', { status: 409, body: { code: 'E_GENERATION_CHANGED' } }],
+  ])('asks what happened (%s, %o) and then recovers by itself, once', async (found, first) => {
+    const site = fakeSite(active(), {
+      [REFRESH]: [first],
+      [CHECK]: [state(found)],
+      [RESUME]: [DONE],
+    });
+    const { renewSession } = await openTab();
+
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+
+    expect(site.paths()).toEqual([REFRESH, CHECK, RESUME]);
+    expect(mark()).toBeNull();
+  });
+
+  it('signs in again, only here, when the token was used long ago', async () => {
+    const site = fakeSite(active(), { [REFRESH]: [LOST], [CHECK]: [state('old')] });
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(EXPIRED);
+    expect(site.paths()).toEqual([REFRESH, CHECK]);
+    expect(mark()).toBeNull();
+  });
+
+  it.each([
+    ['check', { [CHECK]: [{ status: 401, body: { code: 'E_SESSION_ENDED' } }] }],
+    [
+      'resume',
+      {
+        [CHECK]: [state('recoverable')],
+        [RESUME]: [{ status: 409, body: { code: 'E_REFRESH_RECOVERY_EXPIRED' } }],
+      },
+    ],
+  ])('ends when the %s says that the session is over', async (_step, scripts) => {
+    fakeSite(active(), { [REFRESH]: [LOST], ...scripts });
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(EXPIRED);
+    expect(mark()).toBeNull();
+  });
+
+  it('retries by itself only once, whatever the tab and after a reload', async () => {
+    const site = fakeSite(active(), {
+      [REFRESH]: [LOST],
+      [CHECK]: Array(4).fill(state('current')),
+      [RESUME]: [LOST],
+    });
+    const first = await openTab();
+    expect(await first.renewSession(CONTEXT)).toEqual(WAITING);
+    expect(mark()).toEqual({
+      contextId: CONTEXT,
+      generation: 0,
+      start: expect.any(Number),
+      pending: true,
+      retryUsed: true,
+    });
+
+    const reloaded = await openTab();
+    expect(await reloaded.renewSession(CONTEXT)).toEqual(WAITING);
+    expect(await reloaded.renewSession(CONTEXT)).toEqual(WAITING);
+    expect(site.paths()).toEqual([REFRESH, CHECK, RESUME, CHECK]);
+
+    site.then(RESUME, DONE);
+    expect(await reloaded.renewSession(CONTEXT, { byPerson: true })).toEqual(FRESH);
+    expect(mark()).toBeNull();
+    // The dangerous route was used exactly once.
+    expect(site.paths().filter((path) => path === REFRESH)).toHaveLength(1);
+  });
+
+  it('a refused retry waits what the API asks, and the next one does not ask twice', async () => {
+    const limited = { status: 429, body: { code: 'E_TOO_MANY_REQUESTS', retryAfterSeconds: 6 } };
+    const site = fakeSite(active(), {
+      [REFRESH]: [LOST],
+      [CHECK]: Array(3).fill(state('current')),
+      [RESUME]: [limited, limited, DONE],
+    });
+    const { renewSession } = await openTab();
+    const waiting = { kind: 'waiting', retryAfterSeconds: 6 };
+    expect(await renewSession(CONTEXT)).toEqual(waiting);
+    expect(await renewSession(CONTEXT, { byPerson: true })).toEqual(waiting);
+    // Half a minute later the answer is old: it asks again before repeating.
+    vi.useFakeTimers({ now: Date.now() + 31_000, toFake: ['Date'] });
+    expect(await renewSession(CONTEXT, { byPerson: true })).toEqual(FRESH);
+    expect(site.paths()).toEqual([REFRESH, CHECK, RESUME, RESUME, CHECK, RESUME]);
+  });
+
+  it.each([LOST, { status: 429, body: { code: 'E_TOO_MANY_REQUESTS' } }, { status: 503 }])(
+    'keeps the doubt when nobody can tell (%o)',
+    async (answer) => {
+      const site = fakeSite(active(), { [REFRESH]: [LOST], [CHECK]: [answer] });
+      const { renewSession } = await openTab();
+      expect(await renewSession(CONTEXT)).toEqual(WAITING);
+      expect(site.paths()).toEqual([REFRESH, CHECK]);
+      expect(mark()).toMatchObject({ retryUsed: false });
+    }
+  );
+
+  it('ends when the cookies are gone, and waits when they cannot be read', async () => {
+    const site = fakeSite(active(), { [REFRESH]: [LOST] });
+    const answer = site.fetchMock.getMockImplementation()!;
+    const cookiesAfter = async (cookies: LocalState) => {
+      site.set(active());
+      site.then(REFRESH, LOST);
+      localStorage.clear();
+      site.fetchMock.mockImplementation(async (...call) => {
+        if (call[0].endsWith(REFRESH)) site.set(cookies);
+        return answer(...call);
+      });
+      return (await openTab()).renewSession(CONTEXT);
+    };
+    expect(await cookiesAfter({ state: 'absent' })).toEqual(EXPIRED);
+    expect(await cookiesAfter({ state: 'unavailable' })).toEqual(WAITING);
+    expect(await cookiesAfter(active({ contextId: OTHER }))).toEqual({ kind: 'changed' });
+  });
+
+  it('asks first when the cookies went back to a generation it had left', async () => {
+    const site = fakeSite(active({ generation: 1 }), { [CHECK]: [state('old')] });
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+
+    site.set(active({ generation: 1 }));
+    // A confirmed renewal is written to the key; the old cookies must not reach `refresh`.
+    expect(await renewSession(CONTEXT)).toEqual(EXPIRED);
+    expect(site.paths()).toEqual([REFRESH, CHECK]);
+  });
+
+  it('with blocked storage a tab still uses the dangerous route once', async () => {
     const blocked = () => {
       throw new DOMException('blocked', 'SecurityError');
     };
     vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
-    const server = fakeServer(expired(), 'lost');
+    const site = fakeSite(active(), { [REFRESH]: [LOST], [CHECK]: [LOST, LOST] });
     const { renewSession } = await openTab();
 
     await renewSession(CONTEXT);
     await renewSession(CONTEXT);
-    expect(server.renewals).toHaveLength(1);
+    expect(site.paths()).toEqual([REFRESH, CHECK, CHECK]);
+  });
+
+  it('ignores a note from an older version or another session', async () => {
+    const notes = [`${CONTEXT}:0`, JSON.stringify({ contextId: OTHER, pending: true })];
+    for (const [generation, left] of notes.entries()) {
+      localStorage.setItem('ma:renewal-attempt', left);
+      const site = fakeSite(active({ generation }));
+      const { renewSession } = await openTab();
+      expect(await renewSession(CONTEXT)).toEqual(FRESH);
+      expect(site.paths()).toEqual([REFRESH]);
+    }
   });
 });

@@ -21,11 +21,12 @@ beforeEach(() => {
   resetActionHarness();
 });
 
-const memberOf = ({ sub, role, contextId, accessExpiresAt }: typeof SESSION) => ({
+const memberOf = ({ sub, role, contextId, browserKey, accessExpiresAt }: typeof SESSION) => ({
   status: 'authenticated',
   userId: sub,
   role,
   contextId,
+  browserKey,
   accessExpiresAt,
 });
 

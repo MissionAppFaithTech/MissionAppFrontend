@@ -13,6 +13,7 @@ export function authenticatedSession(role: BackendRole | null, userId = 'user-1'
     userId,
     role,
     contextId: `context-of-${userId}`,
+    browserKey: `key-of-${userId}`,
     accessExpiresAt: Math.floor(Date.now() / 1000) + 5400,
   };
 }

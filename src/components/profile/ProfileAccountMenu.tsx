@@ -62,9 +62,9 @@ export default function ProfileAccountMenu({
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      await logout();
+      const { confirmed } = await logout();
       setAnchorElement(null);
-      router.replace('/login');
+      router.replace(confirmed ? '/login' : '/login?reason=unconfirmed');
       router.refresh();
     } catch {
       // Cookies may still be set: stay here and let the user retry.

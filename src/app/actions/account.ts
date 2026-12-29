@@ -2,18 +2,16 @@
 
 import { updateTag } from 'next/cache';
 import { cookies } from 'next/headers';
-import type { AuthUser } from '@/lib/api/auth-response';
 import { backendFetch } from '@/lib/api/backend';
 import { catalogTag } from '@/lib/cache/tags';
 import { browserHeaders } from '@/lib/auth/browserId';
 import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
 import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
 import { opaqueEnvelopeSchema } from '@/lib/server/sealedBff';
-import { forgetSession, openSessionWith } from '@/lib/server/sessionTokens';
+import { forgetSession } from '@/lib/server/sessionTokens';
 import {
   closeAccountEnvelopeInputSchema,
   missionarySignupInputSchema,
-  signupInputSchema,
   updateAccountProfileInputSchema,
 } from '@/schemas/actions.schema';
 import type { BackendUser } from '@/types/backend';
@@ -70,28 +68,6 @@ export type SealedMissionarySignupInput = SealedSignupInput & {
 };
 
 const SIGNUP_FALLBACK = 'Não foi possível conectar ao servidor de cadastro';
-
-/**
- * Creates a supporter, who is signed in right away: the account and its first session
- * are created together.
- */
-export async function registerAccountAction(
-  input: SealedSignupInput
-): Promise<ActionResult<{ user: AuthUser }>> {
-  const parsed = parseInput(signupInputSchema, input, 'Dados de cadastro inválidos');
-  if (!parsed.ok) return parsed;
-
-  try {
-    const { user } = await openSessionWith<{ user: AuthUser }>(
-      '/accounts',
-      parsed.data,
-      browserHeaders(await cookies())
-    );
-    return { ok: true, data: { user } };
-  } catch (error) {
-    return actionFailure(error, SIGNUP_FALLBACK, 'actions/accounts');
-  }
-}
 
 /**
  * Signs up a missionary in one request (`POST /accounts/missionaries`).

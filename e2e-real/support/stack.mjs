@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { STORAGE_HTTPS_PORT, WRITER_PROXY_PORT } from './faults.mjs';
+import { REPLAY_PROXY_PORT, STORAGE_HTTPS_PORT, WRITER_PROXY_PORT } from './faults.mjs';
 import { certificateFile } from './https-proxy.mjs';
 
 // NOTE: relative to the frontend root (Playwright and `pnpm` run from there);
@@ -68,9 +68,43 @@ export function storageAddress() {
   return { host: hostname, port: Number(port || 80) };
 }
 
+const setting = (name, fallback) => process.env[name] ?? backendEnvFile()[name] ?? fallback;
+
+/** Where the main Dragonfly listens. */
+export function mainStoreAddress() {
+  return {
+    host: setting('REDIS_HOST', '127.0.0.1'),
+    port: Number(setting('REDIS_PORT', '6379')),
+  };
+}
+
+const REPLAY_USER = 'e2e-site';
+
+/** Address of the one-time numbers, for a user that can do nothing else (ADR-0012). */
+export const replayStoreUrl = (password) =>
+  `redis://${REPLAY_USER}:${password}@127.0.0.1:${REPLAY_PROXY_PORT}`;
+
+function mainStoreAcl(...command) {
+  const REDISCLI_AUTH = setting('REDIS_PASSWORD', '');
+  // This `redis-cli` exits with 0 even when the command is refused.
+  return execFileSync(
+    'docker',
+    ['exec', '-e', 'REDISCLI_AUTH', REDIS_CONTAINER, 'redis-cli', 'ACL', ...command],
+    { encoding: 'utf8', env: { ...process.env, REDISCLI_AUTH } }
+  ).trim();
+}
+
+export const dropReplayUser = () => mainStoreAcl('DELUSER', REPLAY_USER);
+
+export function createReplayUser(password) {
+  dropReplayUser();
+  const rules = ['ON', `>${password}`, '~ma:replay:*', '+SET'];
+  const answer = mainStoreAcl('SETUSER', REPLAY_USER, ...rules);
+  if (answer !== 'OK') throw new Error(`main Dragonfly refused the site's user: ${answer}`);
+}
+
 /** Where the real session writer listens. */
 export function writerAddress() {
-  const setting = (name, fallback) => process.env[name] ?? backendEnvFile()[name] ?? fallback;
   return {
     host: setting('REFRESH_WRITER_HOST', '127.0.0.1'),
     port: Number(setting('REFRESH_WRITER_PORT', '6380')),

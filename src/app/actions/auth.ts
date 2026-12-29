@@ -1,65 +1,16 @@
 'use server';
 
 import { cookies } from 'next/headers';
-import type { AuthUser } from '@/lib/api/auth-response';
 import { BackendApiError, backendFetch } from '@/lib/api/backend';
 import { toBffError } from '@/lib/api/errors';
 import { browserHeaders } from '@/lib/auth/browserId';
-import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
-import { readRequestSession } from '@/lib/server/requestSession';
-import { endRemotely, forgetSession, openSessionWith } from '@/lib/server/sessionTokens';
-import {
-  forgotPasswordInputSchema,
-  loginInputSchema,
-  resetPasswordInputSchema,
-} from '@/schemas/actions.schema';
+import { actionFailure, parseInput, type ActionResult } from '@/lib/server/action';
+import { forgotPasswordInputSchema, resetPasswordInputSchema } from '@/schemas/actions.schema';
 
-/** Authentication mutations (ADR-0006 & Zero-Trust BFF ADR-0046). */
+/** Password recovery (ADR-0006 & Zero-Trust BFF ADR-0046), for whoever has no session. */
 
 const FORGOT_PASSWORD_SENT =
   'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.';
-
-export async function loginAction(input: {
-  encryptedEnvelope: string;
-}): Promise<ActionResult<{ user: AuthUser }>> {
-  const parsed = parseInput(loginInputSchema, input, 'Dados de login inválidos');
-  if (!parsed.ok) return parsed;
-
-  try {
-    const { user } = await openSessionWith<{ user: AuthUser }>(
-      '/auth/login',
-      parsed.data,
-      browserHeaders(await cookies())
-    );
-    return { ok: true, data: { user } };
-  } catch (error) {
-    return actionFailure(
-      error,
-      'Não foi possível conectar ao servidor de autenticação',
-      'actions/login'
-    );
-  }
-}
-
-/**
- * Ends the page's session. This browser is always logged out, even when the API does not
- * confirm; another session, started in another tab, is left as it is.
- */
-export async function logoutAction(
-  contextId: string | null
-): Promise<ActionResult<{ message: string }>> {
-  const reading = await readRequestSession();
-  if (reading.kind === 'session') {
-    const { session } = reading;
-    if (session.contextId !== contextId) {
-      const changed = new BackendApiError('Context changed', 409, { code: 'E_CONTEXT_CHANGED' });
-      return actionFailure(changed, 'Não foi possível sair', 'actions/logout');
-    }
-    await endRemotely(session);
-  }
-  if (contextId) await forgetSession(contextId);
-  return { ok: true, data: { message: 'Você saiu da sua conta.' } };
-}
 
 export async function requestPasswordResetAction(input: {
   encryptedEnvelope: string;
@@ -120,20 +71,4 @@ export async function resetPasswordAction(input: {
     }
     return actionFailure(error, 'Não foi possível redefinir a senha', 'actions/reset-password');
   }
-}
-
-/** Ends every session, including this one, so the auth cookies are cleared too. */
-export async function endAllSessionsAction(
-  contextId: string | null
-): Promise<ActionResult<{ message: string }>> {
-  return runWithSession(
-    contextId,
-    'actions/end-all-sessions',
-    'Não foi possível encerrar as sessões',
-    async (session) => {
-      await backendFetch('/auth/sessions', { method: 'DELETE', session });
-      await forgetSession(session.contextId);
-      return { message: 'Todas as sessões foram encerradas.' };
-    }
-  );
 }

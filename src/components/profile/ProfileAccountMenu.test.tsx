@@ -104,7 +104,7 @@ describe('ProfileAccountMenu', () => {
   });
 
   it('logs out and goes to the login page', async () => {
-    vi.mocked(logout).mockResolvedValue(undefined);
+    vi.mocked(logout).mockResolvedValue({ confirmed: true });
     const user = await openMenu();
 
     await user.click(screen.getByRole('button', { name: /sair da conta/i }));
@@ -112,6 +112,13 @@ describe('ProfileAccountMenu', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
     expect(logout).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it('says at the login page when the server did not confirm', async () => {
+    vi.mocked(logout).mockResolvedValue({ confirmed: false });
+    const user = await openMenu();
+    await user.click(screen.getByRole('button', { name: /sair da conta/i }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?reason=unconfirmed'));
   });
 
   it('stays on the page and explains when logout fails', async () => {

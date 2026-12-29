@@ -2,7 +2,9 @@ import { expect, vi } from 'vitest';
 import { isSessionCookie } from '@/lib/session/names';
 import { sessionKeys, type SessionContents } from '@/lib/session/sealedSession';
 import { cookiesForSignIn } from '@/lib/session/sessionCookies';
-import { randomKey, testKeys, testSession } from '@/test/sealedSession';
+import type { ReplayStore } from '@/lib/signature/verifyRequest';
+import { signRequest } from '@/lib/signature/signRequest';
+import { randomKey, testBrowserKey, testKeys, testSession } from '@/test/sealedSession';
 
 /**
  * Test doubles for Server Actions (ADR-0006). Wire them in a test file with:
@@ -10,6 +12,10 @@ import { randomKey, testKeys, testSession } from '@/test/sealedSession';
  *   vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
  *   vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
  *   vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
+ *
+ * and, for the signed routes (which run in `@vitest-environment node`):
+ *
+ *   vi.mock('@/lib/server/replayStore', async () => (await import('@/test/actionHarness')).replayMock);
  *
  * This module never imports the real backend client, so the mocks stay isolated.
  */
@@ -29,6 +35,11 @@ export const backendMock = {
   backendFetch: vi.fn(),
   BackendApiError,
 };
+
+const usedNumbers = new Set<string>();
+const reserve = vi.fn<ReplayStore['reserve']>();
+/** Accepts each one-time number once. */
+export const replayMock = { replayStore: (): ReplayStore => ({ reserve }), reserve };
 
 export const cacheMock = {
   io: vi.fn(async () => undefined),
@@ -63,7 +74,7 @@ export const headersMock = {
   headers: vi.fn(async () => new Headers(jar.size > 0 ? { cookie: cookieHeader() } : {})),
 };
 
-const { contents, proof } = testSession({ role: 'MISSIONARY' });
+const { contents, proof, privateJwk } = testSession({ role: 'MISSIONARY' });
 /** The signed-in session of the harness. */
 export const SESSION = contents;
 /** The session a page opened by this browser sends back. */
@@ -121,6 +132,54 @@ export function pageRequest(
   return new Request(new URL(path, 'http://localhost:3000'), { ...init, headers });
 }
 
+/** Private keys of the harness's sessions, which only their browsers have. */
+const browserKeys = new Map<string, JsonWebKey>([
+  [contents.contextId, privateJwk],
+  [lapsed.contents.contextId, lapsed.privateJwk],
+]);
+
+type SignedParts = {
+  /** Session that signs; `null` signs an entry with the new key in `data`. */
+  session?: SessionContents;
+  contextId?: string;
+  data?: Record<string, unknown>;
+  privateJwk?: JsonWebKey;
+};
+
+/** A request signed as the session's own browser signs it. */
+export async function signedParts(
+  path: string,
+  {
+    session = SESSION,
+    contextId = session.contextId,
+    data = {},
+    privateJwk: other,
+  }: SignedParts = {}
+) {
+  const jwk = other ?? browserKeys.get(session.contextId)!;
+  const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
+  const privateKey = await crypto.subtle.importKey('jwk', jwk, algorithm, false, ['sign']);
+  const url = `http://localhost:3000${path}`;
+  const key = { privateKey, thumbprint: session.browserKey };
+  return signRequest(key, { method: 'POST', url, contextId, data });
+}
+
+export async function signedRequest(path: string, parts?: SignedParts) {
+  return pageRequest(path, { method: 'POST', ...(await signedParts(path, parts)) }, null);
+}
+
+/** A sign-in or sign-up signed with the new key it presents. */
+export async function signedEntry(path: string, data: Record<string, unknown>) {
+  const { browserJwk, browserKey, privateJwk: own } = testBrowserKey();
+  const request = await signedRequest(path, {
+    session: { ...SESSION, browserKey },
+    contextId: 'bootstrap',
+    data: { ...data, publicKey: browserJwk },
+    privateJwk: own,
+  });
+  return { request, browserJwk, browserKey };
+}
+
 export const sessionCookieNames = () => [...jar.keys()].filter(isSessionCookie);
 
 /** What the API answers to a sign-in, for the browser proof it received. */
@@ -128,6 +187,8 @@ export function issuedSession(overrides: Partial<SessionContents> = {}) {
   const {
     exp,
     proofDigest: _digest,
+    browserJwk: _jwk,
+    browserKey: _key,
     accessToken,
     refreshToken,
     ...session
@@ -165,5 +226,12 @@ export function resetActionHarness() {
   cacheMock.updateTag.mockReset();
   cacheMock.revalidateTag.mockReset();
   cacheMock.refresh.mockReset();
+  usedNumbers.clear();
+  reserve.mockReset().mockImplementation(async (key, nonce) => {
+    const name = `${key}:${nonce}`;
+    if (usedNumbers.has(name)) return 'repeated';
+    usedNumbers.add(name);
+    return 'reserved';
+  });
   signIn();
 }

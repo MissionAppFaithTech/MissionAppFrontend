@@ -9,6 +9,7 @@ const webUrl = process.env.BASE_URL || `http://localhost:${webPort}`;
 
 const mockApiPort = process.env.E2E_MOCK_API_PORT || '3335';
 const mockApiUrl = `http://localhost:${mockApiPort}`;
+const replayStorePort = String(Number(mockApiPort) + 10);
 
 export default defineConfig({
   testDir: './e2e',
@@ -47,7 +48,7 @@ export default defineConfig({
       url: `${mockApiUrl}/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 30 * 1000,
-      env: { E2E_MOCK_API_PORT: mockApiPort },
+      env: { E2E_MOCK_API_PORT: mockApiPort, E2E_REPLAY_STORE_PORT: replayStorePort },
     },
     {
       command: `pnpm start -p ${webPort}`,
@@ -61,6 +62,8 @@ export default defineConfig({
         MEDIA_ORIGINS: `http://localhost:${mockApiPort} https://storage.e2e.test`,
         SESSION_COOKIE_KEYS_JSON,
         SESSION_COOKIE_ACTIVE_KID,
+        REPLAY_STORE_URL: `redis://127.0.0.1:${replayStorePort}`,
+        SITE_ORIGIN: webUrl,
       },
     },
   ],

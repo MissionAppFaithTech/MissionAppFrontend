@@ -8,8 +8,8 @@ import {
   unsealPiiEnvelope,
 } from '@/lib/crypto/piiEnvelope';
 
-const REFUSED_ENVELOPE = 'E_INVALID_ENCRYPTED_ENVELOPE';
-const SUBMIT_AGAIN = 'Por segurança, este envio expirou. Confira os dados e envie de novo.';
+export const REFUSED_ENVELOPE = 'E_INVALID_ENCRYPTED_ENVELOPE';
+export const SUBMIT_AGAIN = 'Por segurança, este envio expirou. Confira os dados e envie de novo.';
 
 /**
  * Executa uma Server Action BFF enviando `confidential` exclusivamente dentro

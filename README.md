@@ -165,6 +165,7 @@ O front é **server-first**: os dados chegam prontos no HTML, e o navegador só 
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | **Server Components + Cache Components** | Sessão e perfil do dono são lidos no servidor. Páginas públicas usam `'use cache'` com tag por entidade (ex.: `profile:<username>`, 5 min).              | 0005, 0004 |
 | **Sessão**                               | Tokens num cookie httpOnly cifrado. Uma aba renova por todas, e cada página só age pela sessão que a abriu.                                              | 0010       |
+| **Pedidos assinados**                    | Entrar, renovar e sair levam a assinatura de uma chave que não sai do navegador. Cookies copiados não servem em outro.                                   | 0012       |
 | **Server Actions**                       | Todas as mutações. Validam a entrada com Zod, chamam a API e devolvem a página já atualizada (`updateTag` + `refresh`).                                  | 0006       |
 | **TanStack Query**                       | Só nas "ilhas": trechos interativos que buscam dados no navegador (username disponível, listas do cadastro).                                             | 0002       |
 | **Zustand**                              | Só estado que existe no navegador (rascunho do cadastro, preferências de acessibilidade, avisos). Código de servidor não importa stores (regra de lint). | 0003       |
@@ -237,11 +238,12 @@ corepack enable   # passa a usar o pnpm fixado em packageManager
    cp .env.example .env.local
    ```
 
-   | Variável               | Para que serve                                                                                                              |
-   | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_SITE_URL` | URL pública do site (links canônicos e SEO). Padrão `http://localhost:3000`.                                                |
-   | `API_URL`              | URL da API (sem `/api/v1`). Padrão `http://localhost:3333`.                                                                 |
-   | `BFF_SHARED_SECRET`    | Opcional. Mesmo valor da API: repassa o IP real do usuário para os rate limits (ADR-0032 do backend). Nunca `NEXT_PUBLIC_`. |
+   | Variável               | Para que serve                                                                                                                               |
+   | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `NEXT_PUBLIC_SITE_URL` | URL pública do site (links canônicos e SEO). Padrão `http://localhost:3000`.                                                                 |
+   | `API_URL`              | URL da API (sem `/api/v1`). Padrão `http://localhost:3333`.                                                                                  |
+   | `BFF_SHARED_SECRET`    | Obrigatória para entrar. Mesmo valor da API: prova que o pedido vem do site e repassa o IP real do usuário (ADR-0012). Nunca `NEXT_PUBLIC_`. |
+   | `REPLAY_STORE_URL`     | Obrigatória para entrar. Dragonfly principal da API, onde ficam os números de uso único dos pedidos assinados (ADR-0012).                    |
 
    Para usar o site de verdade, suba também o [backend](https://github.com/MissionAppFaithTech/MissionAppBackend) na porta `3333`.
 

@@ -1,0 +1,165 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { browserKeyOf, createBrowserKey, type BrowserKey } from '@/lib/signature/browserKeys';
+import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
+import { enterSigned } from './enter';
+
+type Parts = { url: string; contextId: string; data: Record<string, unknown> };
+vi.mock('@/lib/signature/signRequest', () => ({
+  signRequest: async (key: BrowserKey, { url, contextId, data }: Parts) => ({
+    body: JSON.stringify(data),
+    headers: { by: key.thumbprint, url, context: contextId },
+  }),
+}));
+
+const CONTEXT = '0190a1b2-0000-7000-8000-000000000001';
+const user = { id: '1', fullName: 'Ana', email: null };
+const ENTRY = {
+  path: '/api/auth/login',
+  purpose: 'auth.login',
+  confidential: { login: 'ana@example.com', password: 'Password123!' },
+  fallbackMessage: 'Sem servidor',
+} as const;
+
+let envelope: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>>;
+let localState: object;
+let answer: () => Response | Promise<Response>;
+const sent: { url: string; body: Record<string, string>; headers: Record<string, string> }[] = [];
+
+beforeEach(async () => {
+  sent.length = 0;
+  localState = { state: 'absent' };
+  answer = () => Response.json({ data: { user, contextId: CONTEXT } });
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url === '/api/auth/local-state') return Response.json(localState);
+    sent.push({
+      url,
+      body: JSON.parse(String(init.body)),
+      headers: init.headers as Record<string, string>,
+    });
+    return answer();
+  });
+  envelope = await mockEnvelopeKeyFetch();
+});
+afterEach(() => {
+  envelope.restore();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const storedKeys = async () => {
+  const kept = [];
+  for (const { headers } of sent) kept.push((await browserKeyOf(headers.by)) !== null);
+  return kept;
+};
+/** What the API reads inside the envelope, besides the person's data. */
+async function boundTo(jwe: string) {
+  const { unsealed } = await openClaims(jwe);
+  return unsealed.boundTo;
+}
+async function openClaims(jwe: string) {
+  const [header, key, iv, ciphertext, tag] = jwe.split('.');
+  const bytes = (value: string) => new Uint8Array(Buffer.from(value, 'base64url'));
+  const cek = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, envelope.privateKey, bytes(key));
+  const aes = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: bytes(iv), additionalData: new TextEncoder().encode(header) },
+    aes,
+    new Uint8Array([...bytes(ciphertext), ...bytes(tag)])
+  );
+  return { unsealed: JSON.parse(new TextDecoder().decode(plain)) as { boundTo: string } };
+}
+
+describe('enterSigned', () => {
+  it('sends the new public key, and its thumbprint inside the sealed password', async () => {
+    await expect(enterSigned(ENTRY)).resolves.toEqual({ user });
+
+    const [{ url, body, headers }] = sent;
+    expect(url).toBe(`${location.origin}/api/auth/login`);
+    expect(headers.context).toBe('bootstrap');
+    expect(Object.keys(body).sort()).toEqual(['encryptedEnvelope', 'publicKey']);
+    expect(await boundTo(body.encryptedEnvelope)).toBe(headers.by);
+    const kept = await browserKeyOf(headers.by);
+    expect(kept?.publicJwk).toEqual(body.publicKey);
+    await expect(envelope.unseal(body.encryptedEnvelope, 'auth.login')).resolves.toEqual(
+      ENTRY.confidential
+    );
+  });
+
+  it('asks for the end of the session it replaces, with that session’s own key', async () => {
+    const old = await createBrowserKey();
+    localState = { state: 'active', contextId: CONTEXT, browserKey: old.thumbprint };
+
+    await enterSigned({ ...ENTRY, path: '/api/auth/signup', publicFields: { username: 'ana' } });
+
+    expect(sent[0].body).toMatchObject({
+      username: 'ana',
+      farewell: {
+        body: '{}',
+        headers: {
+          by: old.thumbprint,
+          url: `${location.origin}/api/auth/logout`,
+          context: CONTEXT,
+        },
+      },
+    });
+    expect(await browserKeyOf(old.thumbprint)).toBeNull();
+  });
+
+  it('a refused password keeps the session and the key the browser had', async () => {
+    const old = await createBrowserKey();
+    localState = { state: 'active', contextId: CONTEXT, browserKey: old.thumbprint };
+    answer = () =>
+      Response.json(
+        { message: 'E-mail ou senha incorretos.', code: 'E_INVALID_CREDENTIALS' },
+        { status: 400 }
+      );
+
+    await expect(enterSigned(ENTRY)).rejects.toMatchObject({
+      message: 'E-mail ou senha incorretos.',
+      status: 400,
+    });
+
+    expect(await browserKeyOf(old.thumbprint)).not.toBeNull();
+    expect(await storedKeys()).toEqual([false]);
+  });
+
+  it('keeps the new key when nobody knows whether the session was opened', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    answer = () => Promise.reject(new TypeError('network error'));
+    await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 0 });
+    answer = () => Response.json({ message: 'Sem servidor' }, { status: 502 });
+    await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 502 });
+    expect(await storedKeys()).toEqual([true, true]);
+  });
+
+  it('never sends a refused envelope again by itself', async () => {
+    answer = () =>
+      Response.json({ message: 'x', code: 'E_INVALID_ENCRYPTED_ENVELOPE' }, { status: 400 });
+    await expect(enterSigned(ENTRY)).rejects.toThrow(
+      'Por segurança, este envio expirou. Confira os dados e envie de novo.'
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it('sends nothing from a browser that cannot keep a key', async () => {
+    vi.stubGlobal('indexedDB', {
+      open() {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+    await expect(enterSigned(ENTRY)).rejects.toThrow(
+      'Este navegador não permite entrar com segurança. Atualize-o ou saia do modo privado e tente de novo.'
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it('says that the connection failed when the encryption key cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    envelope.restore();
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 500 }));
+    await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 0 });
+    expect(sent).toEqual([]);
+  });
+});

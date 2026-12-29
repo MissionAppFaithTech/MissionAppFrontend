@@ -1,6 +1,7 @@
 import { forwardedClientHeaders } from '@/lib/api/clientIp';
 import { getBackendApiBase } from '@/lib/api/config';
 import type { SealedSession } from '@/lib/session/sealedSession';
+import type { VerifiedBrowserRequest } from '@/lib/signature/verifyRequest';
 
 export class BackendApiError extends Error {
   constructor(
@@ -24,11 +25,16 @@ function sessionHeaders(session: SessionCredentials): Record<string, string> {
   };
 }
 
+/** Must match the backend (`app/utils/browser_binding.ts`). */
+const BROWSER_KEY_HEADER = 'x-missionapp-browser-key';
+
 type BackendFetchOptions = {
   method?: string;
   body?: unknown;
   /** Session making the request: its access token, browser proof and context. */
   session?: SessionCredentials;
+  /** Request of the page, once its signature was verified: the API then knows which key signed. */
+  signed?: VerifiedBrowserRequest;
   headers?: HeadersInit;
 };
 
@@ -36,7 +42,7 @@ type BackendFetchOptions = {
  * Chamada server-to-server para a API Adonis (BFF → backend).
  */
 export async function backendFetch<T>(path: string, options: BackendFetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, session, headers } = options;
+  const { method = 'GET', body, session, signed, headers } = options;
   const url = `${getBackendApiBase()}${path.startsWith('/') ? path : `/${path}`}`;
 
   const response = await fetch(url, {
@@ -47,6 +53,7 @@ export async function backendFetch<T>(path: string, options: BackendFetchOptions
       'x-client-type': 'web',
       ...(await forwardedClientHeaders()),
       ...(session ? sessionHeaders(session) : {}),
+      ...(signed ? { [BROWSER_KEY_HEADER]: signed.browserKey } : {}),
       ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),

@@ -20,8 +20,7 @@ import {
 test.describe.configure({ mode: 'default' });
 
 test.afterEach(async () => {
-  await fault('writer', 'restore');
-  await fault('api', 'restore');
+  for (const service of ['writer', 'api', 'replay'] as const) await fault(service, 'restore');
 });
 
 const retry = (page: Page) => visible(page.getByRole('button', { name: 'Tentar novamente' }));
@@ -88,7 +87,38 @@ test('without the session writer, signing in waits, keeps the form and then work
   await phone.close();
 });
 
-for (const service of ['writer', 'api'] as const) {
+for (const [service, where] of [
+  ['writer', 'the session writer and the API'],
+  ['api', 'the API and the site'],
+] as const) {
+  test(`an answer lost between ${where} is recovered without a password`, async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const account = await signedInMissionary(page);
+    const before = await endAccess(context);
+    const renewals = countRenewals(context);
+    // The renewal is the first request that needs either of them.
+    await page.route('**/api/auth/refresh', async (route) => {
+      await fault(service, 'lose');
+      await route.continue();
+    });
+
+    await openSettings(page);
+
+    expect(renewals).toEqual(['refresh', 'refresh/check', 'refresh/resume']);
+    expect(await currentSession(context)).toMatchObject({
+      contextId: before.contextId,
+      generation: before.generation + 1,
+      loginAt: before.loginAt,
+      exp: before.exp,
+    });
+    expect(openSessions(account)).toBe(1);
+  });
+}
+
+for (const service of ['writer', 'api', 'replay'] as const) {
   test(`an access that ends without the ${service} waits, and resumes without a password`, async ({
     page,
     context,
@@ -158,8 +188,49 @@ test('without the API, signing out still cleans this browser', async ({ page, co
   await visible(page.getByRole('button', { name: 'Abrir menu do perfil' })).click();
   await page.getByRole('button', { name: 'Sair da conta' }).click();
 
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?reason=unconfirmed$/);
+  await expect(
+    visible(
+      page.getByText(
+        'Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor.'
+      )
+    )
+  ).toBeVisible();
+  await expectAccessible(page);
   expect(await sessionCookies(context)).toEqual([]);
+});
+
+test('without the one-time numbers, reading continues and signing in waits', async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const account = await signedInMissionary(page);
+  await fault('replay', 'refuse');
+
+  await openSettings(page);
+  const visitor = await browser.newContext();
+  const form = await visitor.newPage();
+  await form.goto(`/user/${account.username}`);
+  await expect(visible(form.getByText(`@${account.username}`)).first()).toBeVisible();
+
+  await form.goto('/login');
+  await form.waitForLoadState('networkidle');
+  const email = visible(form.getByRole('textbox', { name: 'E-mail' }));
+  await email.fill(account.email);
+  await visible(form.getByRole('textbox', { name: 'Senha' })).fill(account.password);
+  await visible(form.getByRole('button', { name: 'Entrar' })).click();
+  await expect(
+    visible(form.getByRole('alert')).filter({ hasText: /tente novamente em instantes/i })
+  ).toBeVisible();
+  await expect(email).toHaveValue(account.email);
+  expect(openSessions(account)).toBe(1);
+
+  await fault('replay', 'restore');
+  await expect(async () => {
+    await login(form, account.email, account.password);
+  }).toPass({ timeout: 30_000 });
+  await visitor.close();
 });
 
 test('without the session writer, "Encerrar todas" says it failed and ends nothing', async ({

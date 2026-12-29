@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTEXT,
@@ -7,6 +8,8 @@ import {
   backendMock,
   issuedSession,
   mockBackend,
+  replayMock,
+  signedRequest,
   pageRequest,
   resetActionHarness,
   sessionCookieNames,
@@ -19,13 +22,20 @@ import {
 } from '@/test/actionHarness';
 import { POST as clearLocal } from './clear-local/route';
 import { GET as localState } from './local-state/route';
+import { POST as check } from './refresh/check/route';
+import { POST as resume } from './refresh/resume/route';
 import { POST as refresh } from './refresh/route';
+import { testBrowserKey } from '@/test/sealedSession';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('@/lib/api/backend', async () => (await import('@/test/actionHarness')).backendMock);
+vi.mock('@/lib/server/replayStore', async () => (await import('@/test/actionHarness')).replayMock);
 
 const post = (body: unknown) => pageRequest('/', { method: 'POST', body: JSON.stringify(body) });
-const renew = (expectedContextId = LAPSED.contextId) => refresh(post({ expectedContextId }));
+const REFRESH = '/api/auth/refresh';
+const signed = (session = LAPSED, path = REFRESH, data: object = { generation: 0 }) =>
+  signedRequest(path, { session, data: { ...data } });
+const renew = async (session = LAPSED) => refresh(await signed(session));
 /** The API's answer to a renewal of the lapsed session. */
 const nextSession = (overrides = {}) => ({
   data: issuedSession({
@@ -51,6 +61,7 @@ describe('GET /api/auth/local-state', () => {
       contextId: CONTEXT,
       generation: 0,
       accessExpiresAt: SESSION.accessExpiresAt,
+      browserKey: SESSION.browserKey,
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
@@ -82,6 +93,7 @@ describe('POST /api/auth/refresh', () => {
         generation: 0,
         refreshToken: LAPSED.refreshToken,
       },
+      signed: expect.objectContaining({ browserKey: LAPSED.browserKey }),
       headers: {
         'x-missionapp-browser-binding': LAPSED.proofDigest,
         'x-missionapp-context': LAPSED.contextId,
@@ -104,7 +116,7 @@ describe('POST /api/auth/refresh', () => {
 
   it('spends no token when another tab has just renewed', async () => {
     signIn();
-    const response = await renew(CONTEXT);
+    const response = await renew(SESSION);
     expect(response.status).toBe(200);
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
     expect(setCookies(response)).toEqual([]);
@@ -125,12 +137,18 @@ describe('POST /api/auth/refresh', () => {
   });
 
   it('refuses another site and a body it does not know', async () => {
-    const foreign = post({ expectedContextId: LAPSED.contextId });
+    const foreign = await signed();
     foreign.headers.set('origin', 'https://evil.example');
     expect((await refresh(foreign)).status).toBe(403);
-    expect((await refresh(post({ expectedContextId: LAPSED.contextId, more: 1 }))).status).toBe(
-      422
-    );
+    const more = await signed(LAPSED, REFRESH, { generation: 0, more: 1 });
+    expect((await refresh(more)).status).toBe(422);
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
+  it('never spends the token of a renewal that another tab already received', async () => {
+    const response = await refresh(await signed(LAPSED, REFRESH, { generation: 1 }));
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: 'E_GENERATION_CHANGED' });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
@@ -228,5 +246,74 @@ describe('POST /api/auth/clear-local', () => {
     });
     expect(cleared(refused)).toEqual([]);
     expect((await clearLocal(post({ contextId: 'x' }))).status).toBe(422);
+  });
+});
+
+describe('a renewal whose answer was lost', () => {
+  const CHECK = '/api/auth/refresh/check';
+  const RESUME = '/api/auth/refresh/resume';
+  beforeEach(() => signInLapsed());
+
+  it.each(['current', 'recoverable', 'old'])(
+    'check tells %s and touches nothing',
+    async (state) => {
+      mockBackend({ 'POST /auth/refresh/check': () => ({ data: { state } }) });
+      const response = await check(await signed(LAPSED, CHECK));
+      await expect(response.json()).resolves.toEqual({ data: { state } });
+      expect(setCookies(response)).toEqual([]);
+    }
+  );
+
+  it('an unknown state is not an answer', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockBackend({ 'POST /auth/refresh/check': () => ({ data: { state: 'x' } }) });
+    expect((await check(await signed(LAPSED, CHECK))).status).toBe(502);
+    consoleError.mockRestore();
+  });
+
+  it('resume brings the renewed package like the renewal would', async () => {
+    mockBackend({ 'POST /auth/refresh/resume': () => nextSession() });
+    const response = await resume(await signed(LAPSED, RESUME));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { generation: 1 } });
+    expect(setCookies(response)).toHaveLength(2);
+  });
+
+  it('a late resume is refused without touching the cookies', async () => {
+    mockBackend({
+      'POST /auth/refresh/resume': () => {
+        const code = 'E_REFRESH_RECOVERY_EXPIRED';
+        throw backendError(409, { message: 'late', code });
+      },
+    });
+    const response = await resume(await signed(LAPSED, RESUME));
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: 'E_REFRESH_RECOVERY_EXPIRED' });
+    expect(setCookies(response)).toEqual([]);
+  });
+
+  it.each([
+    ['renewal', REFRESH, refresh],
+    ['check', CHECK, check],
+    ['resume', RESUME, resume],
+  ])('cookies copied to another browser get no %s', async (_name, path, route) => {
+    const { privateJwk } = testBrowserKey();
+    const data = { generation: 0 };
+    const response = await route(await signedRequest(path, { session: LAPSED, data, privateJwk }));
+    expect(response.status).toBe(403);
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+    expect(setCookies(response)).toEqual([]);
+  });
+
+  it('a request copied on the way works once, on one route only', async () => {
+    mockBackend({ 'POST /auth/refresh/check': () => ({ data: { state: 'current' } }) });
+    const request = await signed(LAPSED, CHECK);
+    const [copy, elsewhere] = [request.clone(), request.clone()];
+    expect((await check(request)).status).toBe(200);
+    expect((await check(copy)).status).toBe(409);
+    expect((await refresh(new Request(`http://localhost:3000${REFRESH}`, elsewhere))).status).toBe(
+      403
+    );
+    expect(replayMock.reserve).toHaveBeenCalledTimes(2);
   });
 });

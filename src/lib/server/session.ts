@@ -14,8 +14,8 @@ import type { SealedSession } from '@/lib/session/sealedSession';
 export async function getCurrentUser(): Promise<SessionSnapshot> {
   const reading = await readRequestSession();
   if (reading.kind !== 'session') return ANONYMOUS_SESSION;
-  const { sub, role, contextId, accessExpiresAt } = reading.session;
-  return { status: 'authenticated', userId: sub, role, contextId, accessExpiresAt };
+  const { sub, role, contextId, browserKey, accessExpiresAt } = reading.session;
+  return { status: 'authenticated', userId: sub, role, contextId, browserKey, accessExpiresAt };
 }
 
 /** Whether a private page can be rendered now, and why not. */

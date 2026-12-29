@@ -2,7 +2,12 @@ import { defineConfig, devices } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { API_PROXY_PORT, STORAGE_HTTPS_PORT } from './e2e-real/support/faults.mjs';
 import { certificateFile, makeCertificate } from './e2e-real/support/https-proxy.mjs';
-import { BACKEND_PORT, FRONTEND_PORT, backendEnvFile } from './e2e-real/support/stack.mjs';
+import {
+  BACKEND_PORT,
+  FRONTEND_PORT,
+  backendEnvFile,
+  replayStoreUrl,
+} from './e2e-real/support/stack.mjs';
 
 /**
  * E2E against the REAL backend and database (`pnpm test:e2e:real`): an isolated
@@ -45,6 +50,7 @@ process.env.E2E_COOKIE_KEY ??= randomBytes(32).toString('base64url');
 process.env.SESSION_COOKIE_KEYS_JSON = JSON.stringify({ e2e: process.env.E2E_COOKIE_KEY });
 process.env.SESSION_COOKIE_ACTIVE_KID = 'e2e';
 process.env.E2E_CERTIFICATE_DIR ??= makeCertificate();
+process.env.E2E_REPLAY_PASSWORD ??= randomBytes(24).toString('hex');
 
 export default defineConfig({
   testDir: './e2e-real',
@@ -97,6 +103,8 @@ export default defineConfig({
         MEDIA_ORIGINS: `https://localhost:${STORAGE_HTTPS_PORT}`,
         SESSION_COOKIE_KEYS_JSON: process.env.SESSION_COOKIE_KEYS_JSON,
         SESSION_COOKIE_ACTIVE_KID: process.env.SESSION_COOKIE_ACTIVE_KID,
+        REPLAY_STORE_URL: replayStoreUrl(process.env.E2E_REPLAY_PASSWORD),
+        SITE_ORIGIN: siteUrl,
       },
     },
     {

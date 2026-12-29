@@ -26,8 +26,18 @@ function signupHeaders(): Record<string, string> {
   return secret ? { 'x-missionapp-bff-secret': secret, 'x-missionapp-client-ip': ip } : {};
 }
 
-/** Digest of a browser's proof (backend ADR-0049); the API only compares it. */
-const randomBinding = () => randomBytes(32).toString('base64url');
+/** Digest of a browser's proof or key (backend ADR-0050); the API only compares them. */
+const randomDigest = () => randomBytes(32).toString('base64url');
+
+/** What the site tells the API about a browser whose signature it verified. */
+function signedBrowser() {
+  const key = randomDigest();
+  const headers = {
+    'x-missionapp-browser-binding': randomDigest(),
+    'x-missionapp-browser-key': key,
+  };
+  return { key, headers };
+}
 
 let sequence = 0;
 function unique(prefix: string) {
@@ -70,6 +80,7 @@ async function getBackendEnvelopeKey(
 export async function createSupporter(request: APIRequestContext): Promise<TestAccount> {
   const fields = accountFields('sup');
   const envelopeKey = await getBackendEnvelopeKey(request);
+  const browser = signedBrowser();
   const encryptedEnvelope = await sealPiiEnvelope(
     envelopeKey,
     'account.signup',
@@ -80,7 +91,7 @@ export async function createSupporter(request: APIRequestContext): Promise<TestA
       passwordConfirmation: fields.passwordConfirmation,
     },
     [],
-    { requirePins: false }
+    { requirePins: false, boundTo: browser.key }
   );
   const response = await request.post(`${API}/accounts`, {
     data: {
@@ -89,7 +100,7 @@ export async function createSupporter(request: APIRequestContext): Promise<TestA
       gender: fields.gender,
       encryptedEnvelope,
     },
-    headers: { ...signupHeaders(), 'x-missionapp-browser-binding': randomBinding() },
+    headers: { ...signupHeaders(), ...browser.headers },
   });
   expect(response.ok(), await response.text()).toBe(true);
   return { email: fields.email, username: fields.username, password: ACCOUNT_PASSWORD };
@@ -170,17 +181,17 @@ let workerAdmin: Promise<Record<string, string>> | null = null;
  */
 function adminHeaders(request: APIRequestContext): Promise<Record<string, string>> {
   workerAdmin ??= (async () => {
-    const binding = randomBinding();
+    const browser = signedBrowser();
     const admin = await createAdmin(request);
     const encryptedEnvelope = await sealPiiEnvelope(
       await getBackendEnvelopeKey(request),
       'auth.login',
       { login: admin.email, password: admin.password },
       [],
-      { requirePins: false }
+      { requirePins: false, boundTo: browser.key }
     );
     const response = await request.post(`${API}/auth/login`, {
-      headers: { ...signupHeaders(), 'x-missionapp-browser-binding': binding },
+      headers: { ...signupHeaders(), ...browser.headers },
       data: { encryptedEnvelope },
     });
     expect(response.ok(), await response.text()).toBe(true);
@@ -190,7 +201,7 @@ function adminHeaders(request: APIRequestContext): Promise<Record<string, string
     return {
       ...signupHeaders(),
       authorization: `Bearer ${data.accessToken}`,
-      'x-missionapp-browser-binding': binding,
+      ...browser.headers,
       'x-missionapp-context': data.session.contextId,
     };
   })();

@@ -1,10 +1,12 @@
 import { ApiError } from '@/lib/api/apiError';
 import type { SessionSnapshot } from '@/lib/auth/session';
+import { serverNow } from '@/lib/session/clock';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
 
 /** Texts of ADR-0010, shared by the forms and the screens. */
 export const SESSION_TEXT = {
   resuming: 'Retomando sua sessão…',
+  waiting: 'Aguardando conexão',
   unavailable: 'Estamos restabelecendo o acesso. Tente novamente em instantes.',
   changed: 'A conta mudou em outra aba. Reabra a página.',
   conflict:
@@ -46,7 +48,7 @@ export async function leaveOnPurpose<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-type PageSession = { contextId: string; accessExpiresAt: number };
+type PageSession = { contextId: string; browserKey: string; accessExpiresAt: number };
 
 /** Renews before the access ends, so that a request in flight does not outlive it. */
 const EARLY_SECONDS = 15;
@@ -60,8 +62,8 @@ let page: Promise<PageSession | null> = Promise.resolve(null);
 export function bindPageSession(snapshot: Promise<SessionSnapshot>) {
   const previous = page;
   page = Promise.resolve(snapshot).then(
-    async ({ contextId, accessExpiresAt }) => {
-      if (!contextId || accessExpiresAt === null) return null;
+    async ({ contextId, browserKey, accessExpiresAt }) => {
+      if (!contextId || !browserKey || accessExpiresAt === null) return null;
       const known = await previous;
       // The layout's snapshot may be older than a renewal made by this page.
       const sameSession = known?.contextId === contextId;
@@ -69,7 +71,7 @@ export function bindPageSession(snapshot: Promise<SessionSnapshot>) {
       const newest = sameSession
         ? Math.max(known.accessExpiresAt, accessExpiresAt)
         : accessExpiresAt;
-      return { contextId, accessExpiresAt: newest };
+      return { contextId, browserKey, accessExpiresAt: newest };
     },
     () => null
   );
@@ -80,12 +82,19 @@ export async function pageContextId(): Promise<string | null> {
   return (await page)?.contextId ?? null;
 }
 
+/** The page's session and the key that signs for it; `null` for a visitor. */
+export async function pageSession(): Promise<Pick<PageSession, 'contextId' | 'browserKey'> | null> {
+  return page;
+}
+
 function failure(result: Exclude<RenewalResult, { kind: 'fresh' }>): ApiError {
   switch (result.kind) {
     case 'changed':
       return new ApiError(SESSION_TEXT.changed, 409, {}, 'E_CONTEXT_CHANGED');
     case 'conflict':
       return new ApiError(SESSION_TEXT.conflict, 409, {}, 'E_SESSION_CONFLICT');
+    case 'waiting':
+      return new ApiError(SESSION_TEXT.unavailable, 503, {}, 'E_REFRESH_UNCERTAIN');
     case 'unavailable':
       return new ApiError(
         SESSION_TEXT.unavailable,
@@ -107,16 +116,18 @@ function failure(result: Exclude<RenewalResult, { kind: 'fresh' }>): ApiError {
  * Call before a private request: renews an access that is ending, then answers with the
  * context to send. The request itself is then sent once and never repeated.
  *
+ * @param options.byPerson The person pressed something, which allows one more retry of a
+ *   renewal without an answer.
  * @returns The page's context, or `null` for a visitor.
  * @throws {ApiError} The session ended, changed or cannot be renewed now.
  */
-export async function ensureSession(): Promise<string | null> {
+export async function ensureSession(options?: { byPerson: boolean }): Promise<string | null> {
   const session = await page;
   if (!session) return null;
-  const remaining = session.accessExpiresAt - Date.now() / 1000;
+  const remaining = session.accessExpiresAt - serverNow();
   if (remaining > EARLY_SECONDS) return session.contextId;
 
-  const result = await renewSession(session.contextId);
+  const result = await renewSession(session.contextId, options);
   if (result.kind === 'fresh') {
     session.accessExpiresAt = result.accessExpiresAt;
     return session.contextId;

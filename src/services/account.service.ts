@@ -1,12 +1,9 @@
 import type { AuthUser } from '@/lib/api/auth-response';
 import type { Gender } from '@/forms/register/types';
-import {
-  registerAccountAction,
-  registerMissionaryAction,
-  type MissionarySignupInput,
-} from '@/app/actions/account';
+import { registerMissionaryAction, type MissionarySignupInput } from '@/app/actions/account';
 import { callPublicAction } from '@/lib/api/callAction';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
+import { enterSigned } from '@/lib/session/enter';
 
 export type SignupPayload = {
   fullName: string;
@@ -46,14 +43,13 @@ export function toApiGender(gender: Gender | '' | undefined): 'MALE' | 'FEMALE' 
 export async function registerAccount(payload: SignupPayload): Promise<{ user: AuthUser }> {
   const { fullName, username, gender, email, phoneNumber, password, passwordConfirmation } =
     payload;
-  return callPublicAction(() =>
-    callSealedAction({
-      purpose: 'account.signup',
-      publicFields: { fullName, username, gender },
-      confidential: { email, phoneNumber, password, passwordConfirmation },
-      action: registerAccountAction,
-    })
-  );
+  return enterSigned({
+    path: '/api/auth/signup',
+    purpose: 'account.signup',
+    publicFields: { fullName, username, gender },
+    confidential: { email, phoneNumber, password, passwordConfirmation },
+    fallbackMessage: 'Não foi possível conectar ao servidor de cadastro',
+  });
 }
 
 /**
