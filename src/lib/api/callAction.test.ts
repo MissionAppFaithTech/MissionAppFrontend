@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import { SESSION_EXPIRED_EVENT, bindPageSession } from '@/lib/session/pageSession';
 import { authenticatedSession } from '@/test/session';
-import { callAction, tryAction } from './callAction';
+import { asResult, callAction } from './callAction';
 
 describe('callAction', () => {
   afterEach(() => {
@@ -100,14 +100,26 @@ describe('callAction', () => {
   });
 });
 
-describe('tryAction', () => {
-  it('returns the success or the failure instead of throwing', async () => {
-    const failure = { ok: false, status: 409, message: 'Mudou', code: 'E_STALE' } as const;
+describe('asResult', () => {
+  it('returns the success or the refusal instead of throwing', async () => {
+    const refusal = { status: 409, message: 'Mudou', code: 'E_STALE', retryAfterSeconds: 2 };
+    const { status, message, code, retryAfterSeconds } = refusal;
+    const refuse = async () => {
+      throw new ApiError(message, status, { name: 'x' }, code, retryAfterSeconds);
+    };
 
-    await expect(tryAction(async () => ({ ok: true, data: 1 }))).resolves.toEqual({
-      ok: true,
-      data: 1,
+    await expect(asResult(async () => 1)).resolves.toEqual({ ok: true, data: 1 });
+    await expect(asResult(refuse)).resolves.toEqual({
+      ok: false,
+      ...refusal,
+      fieldErrors: { name: 'x' },
     });
-    await expect(tryAction(async () => failure)).resolves.toMatchObject(failure);
+  });
+
+  it('still throws what is not an answer', async () => {
+    const broken = async () => {
+      throw new TypeError('bug');
+    };
+    await expect(asResult(broken)).rejects.toThrow(TypeError);
   });
 });

@@ -35,8 +35,6 @@ import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { updateDonationSettingsAction } from '@/app/actions/donation';
-import { tryAction } from '@/lib/api/callAction';
 import PasswordField from '@/components/common/PasswordField';
 import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
@@ -45,7 +43,6 @@ import StyledTextArea from '@/components/common/StyledTextArea';
 import SiteForm from '@/components/common/SiteForm';
 import DonationModal from '@/components/profile/DonationModal';
 import { useOwnerProfile } from '@/components/profile/OwnerProfileProvider';
-import { callSealedAction } from '@/lib/crypto/sealedClient';
 import { muiInput } from '@/lib/formValidation';
 import {
   financialSettingsSchema,
@@ -57,6 +54,7 @@ import {
   isBankTransferConfigured,
   isPixConfigured,
   maskHolderDocument,
+  saveDonationSettings,
   toUpdateDonationSettingsPayload,
 } from '@/services/donation.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
@@ -238,36 +236,7 @@ export default function FinancialSettingsForm({
         currentPassword: password,
       });
 
-      const hasConfidentialChanges =
-        payload.currentPassword !== undefined ||
-        payload.pix !== undefined ||
-        payload.bankTransfer !== undefined;
-
-      const publicFields = {
-        revision: savedRevision,
-        ...(payload.donationMessage !== undefined
-          ? { donationMessage: payload.donationMessage }
-          : {}),
-      };
-
-      const result = hasConfidentialChanges
-        ? await tryAction((contextId) =>
-            callSealedAction({
-              purpose: 'missionary.donation_settings.update',
-              publicFields,
-              confidential: {
-                ...(payload.currentPassword !== undefined
-                  ? { currentPassword: payload.currentPassword }
-                  : {}),
-                ...(payload.pix !== undefined ? { pix: payload.pix } : {}),
-                ...(payload.bankTransfer !== undefined
-                  ? { bankTransfer: payload.bankTransfer }
-                  : {}),
-              },
-              action: (input) => updateDonationSettingsAction(contextId, input),
-            })
-          )
-        : await tryAction((contextId) => updateDonationSettingsAction(contextId, publicFields));
+      const result = await saveDonationSettings(savedRevision, payload);
       if (!result.ok) {
         wait.start(result);
         if (result.fieldErrors?.currentPassword) {

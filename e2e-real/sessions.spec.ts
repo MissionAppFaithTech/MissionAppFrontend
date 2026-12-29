@@ -128,7 +128,7 @@ test.describe('Renovação da sessão', () => {
     await page.clock.setFixedTime(Date.now() + 91 * 60_000);
     let submissions = 0;
     page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().endsWith('/financial-settings')) {
+      if (request.method() === 'POST' && request.url().endsWith('/donation-settings')) {
         submissions += 1;
       }
     });

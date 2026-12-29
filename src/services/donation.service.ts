@@ -1,3 +1,6 @@
+import type { ActionResult } from '@/lib/api/actionResult';
+import { asResult } from '@/lib/api/callAction';
+import { callSealed } from '@/lib/api/signedCall';
 import type { FinancialSettingsFormData } from '@/schemas/financial.schema';
 import type {
   BackendBankAccountType,
@@ -265,6 +268,34 @@ export function mapDonationFieldErrors(
     if (!mapped[formField]) mapped[formField] = message;
   }
   return mapped;
+}
+
+export type SavedDonationSettings = { financial: FinancialConfigData; revision: number };
+
+/**
+ * Saves what changed, in a request signed by this browser (ADR-0012). The version the form
+ * was loaded with is sealed too, so a captured form is worth nothing over newer data. A
+ * refusal comes back with the field names of the form.
+ */
+export async function saveDonationSettings(
+  revision: number,
+  { donationMessage, ...confidential }: UpdateDonationSettingsBackendPayload
+): Promise<ActionResult<SavedDonationSettings>> {
+  const form = {
+    purpose: 'missionary.donation_settings.update',
+    publicFields: donationMessage === undefined ? {} : { donationMessage },
+    confidential: { revision, ...confidential },
+  };
+  const result = await asResult(() =>
+    callSealed<SavedDonationSettings>(
+      '/api/missionaries/donation-settings',
+      form,
+      'Não foi possível salvar suas configurações de doação.'
+    )
+  );
+  return result.ok
+    ? result
+    : { ...result, fieldErrors: mapDonationFieldErrors(result.fieldErrors) };
 }
 
 /**

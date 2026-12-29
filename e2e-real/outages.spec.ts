@@ -233,6 +233,35 @@ test('without the one-time numbers, reading continues and signing in waits', asy
   await visitor.close();
 });
 
+test('without the one-time numbers, a change pauses, keeps the text and then works', async ({
+  page,
+}) => {
+  test.slow();
+  const account = await signedInMissionary(page);
+  await page.goto('/profile/financial-settings');
+  const message = page.getByLabel(/mensagem de gratidão e direcionamento/i);
+  const save = page.getByRole('button', { name: /salvar configurações/i });
+  await message.fill('Escrito durante a pausa');
+  await fault('replay', 'refuse');
+
+  await save.click();
+
+  const paused =
+    'Esta alteração está temporariamente indisponível. Nada foi alterado. Tente novamente em instantes.';
+  await expect(visible(page.getByText(paused)).first()).toBeVisible();
+  await expect(message).toHaveValue('Escrito durante a pausa');
+  expect(donationMessageOf(account)).not.toBe('Escrito durante a pausa');
+
+  await fault('replay', 'restore');
+  await expect(async () => {
+    await save.click();
+    await expect(
+      visible(page.getByText('Configurações financeiras salvas com sucesso!')).first()
+    ).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  expect(donationMessageOf(account)).toBe('Escrito durante a pausa');
+});
+
 test('without the session writer, "Encerrar todas" says it failed and ends nothing', async ({
   page,
   context,

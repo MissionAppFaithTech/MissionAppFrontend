@@ -41,14 +41,12 @@ export async function callAction<T>(
 }
 
 /**
- * {@link callAction} for a form that reads the failure itself instead of catching it.
+ * Turns the refusal of a call into a value, for a form that reads it instead of catching it.
  * Errors that are not an answer still throw.
  */
-export async function tryAction<T>(
-  run: (contextId: string | null) => Promise<ActionResult<T>>
-): Promise<ActionResult<T>> {
+export async function asResult<T>(call: () => Promise<T>): Promise<ActionResult<T>> {
   try {
-    return { ok: true, data: await callAction(run) };
+    return { ok: true, data: await call() };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     const { status, message, fieldErrors, code, retryAfterSeconds } = error;

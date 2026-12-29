@@ -15,7 +15,7 @@ import { signedFetch } from '@/lib/signature/signedFetch';
 const AUTH_LOCK = 'ma:auth';
 /** Renews this long before the access expires; varies so that people do not renew together. */
 const EARLY_SECONDS = { min: 15, max: 45 };
-const DEFAULT_RETRY_SECONDS = 5;
+export const DEFAULT_RETRY_SECONDS = 5;
 /** Leaves time to recover before the API's copy of the token expires. */
 const RENEWAL_TIMEOUT_MS = 12_000;
 const CHECK_TIMEOUT_MS = 5_000;

@@ -77,6 +77,18 @@ describe('GET /api/auth/local-state', () => {
 });
 
 describe('POST /api/auth/refresh', () => {
+  it('waits, without speaking of a change, when nobody can tell whether it is repeated', async () => {
+    signInLapsed();
+    replayMock.reserve.mockResolvedValue('unknown');
+    const response = await renew();
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      code: 'E_AUTH_UNAVAILABLE',
+      message: 'Estamos restabelecendo o acesso. Tente novamente em instantes.',
+    });
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => signInLapsed());
 
   it('exchanges the token and replaces the package in the same response', async () => {

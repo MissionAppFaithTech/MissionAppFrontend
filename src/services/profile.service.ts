@@ -1,12 +1,7 @@
-import {
-  changeEmailAction,
-  changePasswordAction,
-  closeAccountAction,
-  updateAccountProfileAction,
-  type AccountClosure,
-} from '@/app/actions/account';
+import { updateAccountProfileAction } from '@/app/actions/account';
 import { updateAboutAction, updatePublicContactsAction } from '@/app/actions/missionary';
 import { callAction } from '@/lib/api/callAction';
+import { callSealed } from '@/lib/api/signedCall';
 import { leaveOnPurpose } from '@/lib/session/pageSession';
 import { callSealedAction } from '@/lib/crypto/sealedClient';
 import type {
@@ -17,6 +12,7 @@ import type {
   MissionaryProfilePayload,
   PublicMissionaryProfile,
 } from '@/types/backend';
+import type { AccountClosure } from '@/types/account';
 import type { ProfileData, WorkAddressData } from '@/types/profile';
 
 /**
@@ -245,22 +241,14 @@ export type ChangeAccountEmailPayload = {
 
 /**
  * Updates the login email after verifying the current password (`PATCH /account/email`).
- * Sela `{ email, currentPassword }` em JWE (`RSA-OAEP-256` + `A256GCM`) no browser
- * para que o BFF Next.js nunca leia credenciais/e-mail em claro (backend ADR-0046).
+ * Both fields travel sealed for the API, in a request signed by this browser (ADR-0012).
  * The backend ends every session afterwards; the caller must send the user to login.
  */
 export async function changeAccountEmail(payload: ChangeAccountEmailPayload): Promise<void> {
+  const { email, currentPassword } = payload;
+  const form = { purpose: 'account.email.update', confidential: { email, currentPassword } };
   await leaveOnPurpose(() =>
-    callAction((contextId) =>
-      callSealedAction({
-        purpose: 'account.email.update',
-        confidential: {
-          email: payload.email,
-          currentPassword: payload.currentPassword,
-        },
-        action: (input) => changeEmailAction(contextId, input),
-      })
-    )
+    callSealed('/api/account/email', form, 'Não foi possível alterar o e-mail')
   );
 }
 
@@ -272,18 +260,13 @@ export type ChangeAccountPasswordPayload = {
 
 /** The backend ends every session afterwards; the caller must send the user to login. */
 export async function changeAccountPassword(payload: ChangeAccountPasswordPayload): Promise<void> {
+  const { currentPassword, newPassword, newPasswordConfirmation } = payload;
+  const form = {
+    purpose: 'account.password.update',
+    confidential: { currentPassword, newPassword, newPasswordConfirmation },
+  };
   await leaveOnPurpose(() =>
-    callAction((contextId) =>
-      callSealedAction({
-        purpose: 'account.password.update',
-        confidential: {
-          currentPassword: payload.currentPassword,
-          newPassword: payload.newPassword,
-          newPasswordConfirmation: payload.newPasswordConfirmation,
-        },
-        action: (input) => changePasswordAction(contextId, input),
-      })
-    )
+    callSealed('/api/account/password', form, 'Não foi possível alterar a senha')
   );
 }
 
@@ -299,19 +282,17 @@ export type CloseAccountPayload = {
  * deleted. The session ends either way; the caller sends the user away.
  */
 export async function closeAccount(payload: CloseAccountPayload): Promise<AccountClosure> {
+  const { role, currentPassword, confirmation } = payload;
+  const form = {
+    purpose: 'account.close',
+    publicFields: { role, ...(confirmation === undefined ? {} : { confirmation }) },
+    confidential: { currentPassword },
+  };
   const { closure } = await leaveOnPurpose(() =>
-    callAction((contextId) =>
-      callSealedAction({
-        purpose: 'account.close',
-        publicFields: {
-          role: payload.role,
-          ...(payload.confirmation !== undefined ? { confirmation: payload.confirmation } : {}),
-        },
-        confidential: {
-          currentPassword: payload.currentPassword,
-        },
-        action: (input) => closeAccountAction(contextId, input),
-      })
+    callSealed<{ closure: AccountClosure }>(
+      '/api/account/closure',
+      form,
+      'Não foi possível encerrar a conta'
     )
   );
   return closure;

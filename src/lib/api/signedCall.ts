@@ -1,10 +1,9 @@
 import { ApiError, CONNECTION_ERROR, readAnswer } from '@/lib/api/client';
-import {
-  announceSessionEnd,
-  ensureSession,
-  pageSession,
-  SESSION_TEXT,
-} from '@/lib/session/pageSession';
+import { sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
+import { explainRefusedEnvelope } from '@/lib/crypto/sealedClient';
+import { readLocalState } from '@/lib/session/localState';
+import { ensureSession, pageSession, sessionFailure } from '@/lib/session/pageSession';
+import { DEFAULT_RETRY_SECONDS } from '@/lib/session/renewSession';
 import { browserKeyOf } from '@/lib/signature/browserKeys';
 import { signedFetch, type SignedSend } from '@/lib/signature/signedFetch';
 
@@ -33,13 +32,54 @@ export async function callSigned<T>(
   data: Record<string, unknown>,
   fallbackMessage: string
 ): Promise<T> {
+  return sendSigned<T>(path, { ...(await signer()), data }, fallbackMessage);
+}
+
+type SealedForm = {
+  /** What the sealed fields are for, checked by the API. */
+  purpose: string;
+  confidential: Record<string, unknown>;
+  publicFields?: Record<string, unknown>;
+};
+
+/**
+ * {@link callSigned} for a form with private fields: only the API can open them, and only
+ * for this session, so a captured form is useless anywhere else.
+ */
+export async function callSealed<T>(
+  path: string,
+  { purpose, confidential, publicFields }: SealedForm,
+  fallbackMessage: string
+): Promise<T> {
+  const { key, contextId } = await signer();
+  const encryptedEnvelope = await sealConfidentialFields(purpose, confidential, contextId);
+  const data = { ...publicFields, encryptedEnvelope };
+  try {
+    return await sendSigned<T>(path, { key, contextId, data }, fallbackMessage);
+  } catch (error) {
+    throw explainRefusedEnvelope(error);
+  }
+}
+
+/** Session and key of this page, with an access that lasts long enough for one request. */
+async function signer(): Promise<Pick<SignedSend, 'key' | 'contextId'>> {
   await ensureSession({ byPerson: true });
   const session = await pageSession();
   const key = session && (await browserKeyOf(session.browserKey));
-  if (!key) {
-    // Without its key a session can change nothing: only a new sign-in makes another.
-    announceSessionEnd('expired');
-    throw new ApiError(SESSION_TEXT.expired, 401, {}, 'E_SESSION_ENDED');
+  if (!key) throw sessionFailure(await whyNoKey(session?.contextId));
+  return { key, contextId: session.contextId };
+}
+
+/**
+ * Without its key a session can change nothing, and only a new sign-in makes another. But
+ * the key also goes away when someone else signs in from another tab.
+ */
+async function whyNoKey(contextId?: string): Promise<Parameters<typeof sessionFailure>[0]> {
+  const now = contextId ? await readLocalState() : null;
+  if (now?.state === 'conflict') return { kind: 'conflict' };
+  if (now?.state === 'unavailable') {
+    return { kind: 'unavailable', retryAfterSeconds: DEFAULT_RETRY_SECONDS };
   }
-  return sendSigned<T>(path, { key, contextId: session.contextId, data }, fallbackMessage);
+  if (now?.state === 'active' && now.contextId !== contextId) return { kind: 'changed' };
+  return { kind: 'ended', reason: 'expired' };
 }

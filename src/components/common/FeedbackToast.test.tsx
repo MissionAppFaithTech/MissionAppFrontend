@@ -130,4 +130,58 @@ describe('FeedbackToast', () => {
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
   });
+
+  describe('over the button that was just pressed (WCAG 2.4.11)', () => {
+    const page = document.documentElement;
+    /** Presses a button at `top`, then shows a message from 500 to 600 px. */
+    async function pressThenNotify(top: number, severity: 'error' | 'success' = 'error', left = 0) {
+      const user = userEvent.setup();
+      render(
+        <>
+          <button type="button">Salvar</button>
+          <FeedbackToast />
+        </>
+      );
+      const button = screen.getByRole('button', { name: 'Salvar' });
+      const scrolled = vi.fn();
+      button.scrollIntoView = scrolled;
+      vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, top, 300, 40));
+      vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(400, 500, 300, 100)
+      );
+      vi.stubGlobal('innerHeight', 700);
+      await user.click(button);
+      act(() => useFeedbackStore.getState().notify('Falhou.', severity));
+      return scrolled;
+    }
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('moves the button out from under an error, and frees the space when it is closed', async () => {
+      const scrolled = await pressThenNotify(550, 'error', 400);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(page.style.scrollPaddingBottom).toBe('216px');
+      expect(page.style.paddingBottom).toBe('216px');
+
+      act(() => useFeedbackStore.getState().dismiss());
+      expect(page.style.scrollPaddingBottom).toBe('');
+      expect(page.style.paddingBottom).toBe('');
+    });
+
+    it.each([
+      ['just above it', 460, 400],
+      ['just below it', 600, 400],
+      ['just to its left', 550, 100],
+      ['just to its right', 550, 700],
+    ])('leaves the page still with the button %s', async (_where, top, left) => {
+      expect(await pressThenNotify(top, 'error', left)).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing for a message that leaves by itself', async () => {
+      expect(await pressThenNotify(550, 'success', 400)).not.toHaveBeenCalled();
+      expect(page.style.paddingBottom).toBe('');
+    });
+  });
 });

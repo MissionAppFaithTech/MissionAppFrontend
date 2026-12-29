@@ -96,7 +96,8 @@ export async function pageSession(): Promise<Pick<PageSession, 'contextId' | 'br
   return page;
 }
 
-function failure(result: Exclude<RenewalResult, { kind: 'fresh' }>): ApiError {
+/** What to tell the person; a session that is over is announced to the whole page. */
+export function sessionFailure(result: Exclude<RenewalResult, { kind: 'fresh' }>): ApiError {
   switch (result.kind) {
     case 'changed':
       return new ApiError(SESSION_TEXT.changed, 409, {}, 'E_CONTEXT_CHANGED');
@@ -143,7 +144,7 @@ export async function ensureSession(options?: { byPerson: boolean }): Promise<st
   }
   // Without tab coordination the access just runs until it ends.
   if (result.kind === 'unsupported' && remaining > 0) return session.contextId;
-  throw failure(result);
+  throw sessionFailure(result);
 }
 
 /** Removes the page's ended session from this browser. Best effort. */

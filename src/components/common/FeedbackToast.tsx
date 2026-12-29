@@ -8,7 +8,8 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useClearOfToast } from '@/hooks/useClearOfToast';
 import { useFeedbackStore, type FeedbackSeverity } from '@/stores/feedbackStore';
 
 /**
@@ -51,8 +52,12 @@ export default function FeedbackToast() {
   const { title, icon } = SEVERITY[severity];
   const isError = severity === 'error';
 
+  const toast = useRef<HTMLDivElement>(null);
+  useClearOfToast(toast, isError ? current?.id : undefined);
+
   return (
     <Snackbar
+      ref={toast}
       key={current?.id}
       open={Boolean(current)}
       autoHideDuration={isError ? null : FEEDBACK_TOAST_DURATION_MS}

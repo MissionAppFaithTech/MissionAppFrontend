@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANONYMOUS_SESSION } from '@/lib/auth/session';
 import { SESSION_EXPIRED_EVENT, bindPageSession } from '@/lib/session/pageSession';
+import { readLocalState, type LocalState } from '@/lib/session/localState';
 import { renewSession } from '@/lib/session/renewSession';
 import { browserKeyOf, type BrowserKey } from '@/lib/signature/browserKeys';
 import { signedFetch } from '@/lib/signature/signedFetch';
 import { authenticatedSession } from '@/test/session';
-import { callSigned } from './signedCall';
+import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
+import { callSealed, callSigned } from './signedCall';
 
 vi.mock('@/lib/signature/browserKeys', () => ({ browserKeyOf: vi.fn() }));
-vi.mock('@/lib/session/renewSession', () => ({ renewSession: vi.fn() }));
+vi.mock('@/lib/session/localState', () => ({ readLocalState: vi.fn() }));
+vi.mock('@/lib/session/renewSession', async (importActual) => ({
+  ...(await importActual<typeof import('@/lib/session/renewSession')>()),
+  renewSession: vi.fn(),
+}));
 vi.mock('@/lib/signature/signedFetch', () => ({ signedFetch: vi.fn() }));
 
 const key = { thumbprint: 'key-of-ana' } as BrowserKey;
@@ -59,14 +65,78 @@ describe('callSigned', () => {
     vi.mocked(console.error).mockRestore();
   });
 
-  it.each([
-    ['the key is gone', () => vi.mocked(browserKeyOf).mockResolvedValue(null)],
-    ['nobody is signed in', () => bindPageSession(Promise.resolve(ANONYMOUS_SESSION))],
-  ])('asks for a new sign-in when %s', async (_when, prepare) => {
-    prepare();
+  it('asks for a new sign-in when nobody is signed in', async () => {
+    bindPageSession(Promise.resolve(ANONYMOUS_SESSION));
     await expect(call()).rejects.toMatchObject({ status: 401, code: 'E_SESSION_ENDED' });
-    expect(ended).toHaveBeenCalledTimes(1);
-    expect((ended.mock.calls[0][0] as CustomEvent).detail).toBe('expired');
+    expect(signedFetch).not.toHaveBeenCalled();
+  });
+
+  /** What the cookies hold now, when this page's key is gone. */
+  it.each([
+    ['only this session', { state: 'active', contextId: 'context-of-ana' }, 'E_SESSION_ENDED', 1],
+    ['nothing', { state: 'absent' }, 'E_SESSION_ENDED', 1],
+    ['another account', { state: 'active', contextId: 'bruno' }, 'E_CONTEXT_CHANGED', 0],
+    ['two sessions', { state: 'conflict' }, 'E_SESSION_CONFLICT', 0],
+    ['something this site cannot read now', { state: 'unavailable' }, 'E_AUTH_UNAVAILABLE', 0],
+  ])('without the key, and with %s in the browser', async (_what, state, code, ends) => {
+    vi.mocked(browserKeyOf).mockResolvedValue(null);
+    vi.mocked(readLocalState).mockResolvedValue(state as LocalState);
+    await expect(call()).rejects.toMatchObject({ code });
+    expect(ended).toHaveBeenCalledTimes(ends);
+    if (ends) expect((ended.mock.calls[0][0] as CustomEvent).detail).toBe('expired');
+    expect(signedFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('callSealed', () => {
+  let envelope: Awaited<ReturnType<typeof mockEnvelopeKeyFetch>>;
+  beforeEach(async () => {
+    envelope = await mockEnvelopeKeyFetch();
+  });
+  afterEach(() => envelope.restore());
+
+  const form = {
+    purpose: 'account.email.update',
+    confidential: { email: 'nova@example.com', currentPassword: 'Senha@123' },
+    publicFields: { note: 'aberto' },
+  };
+  const save = () => callSealed('/api/x', form, 'Não foi possível salvar');
+  const sent = () => vi.mocked(signedFetch).mock.calls.map(([, { data }]) => data);
+
+  it('seals the private fields for this session only, signs and sends once', async () => {
+    vi.mocked(signedFetch).mockResolvedValue(Response.json({ data: { saved: true } }));
+
+    await expect(save()).resolves.toEqual({ saved: true });
+
+    const [{ encryptedEnvelope, ...open }] = sent() as [Record<string, string>];
+    expect(open).toEqual({ note: 'aberto' });
+    expect(await envelope.unseal(encryptedEnvelope, form.purpose)).toEqual(form.confidential);
+    expect(await envelope.boundTo(encryptedEnvelope)).toBe('context-of-ana');
+  });
+
+  it('never sends a refused form again: the person checks it and sends a new one', async () => {
+    const refusal = { message: 'x', code: 'E_INVALID_ENCRYPTED_ENVELOPE' };
+    vi.mocked(signedFetch).mockImplementation(async () => Response.json(refusal, { status: 422 }));
+    const asked = vi.spyOn(globalThis, 'fetch');
+
+    await expect(save()).rejects.toMatchObject({
+      status: 422,
+      message: 'Por segurança, este envio expirou. Confira os dados e envie de novo.',
+    });
+    expect(signedFetch).toHaveBeenCalledTimes(1);
+
+    // The key may be the reason, so the next try reads it again.
+    asked.mockClear();
+    await expect(save()).rejects.toMatchObject({ status: 422 });
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('seals nothing without the key of the session', async () => {
+    vi.mocked(browserKeyOf).mockResolvedValue(null);
+    vi.mocked(readLocalState).mockResolvedValue({ state: 'absent' });
+    const asked = vi.spyOn(globalThis, 'fetch');
+    await expect(save()).rejects.toMatchObject({ code: 'E_SESSION_ENDED' });
+    expect(asked).not.toHaveBeenCalled();
     expect(signedFetch).not.toHaveBeenCalled();
   });
 });
