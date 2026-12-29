@@ -44,9 +44,9 @@ export async function contentDigest(body: Uint8Array<ArrayBuffer>): Promise<stri
 
 export function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
 }
 
 /** Identifies a public key (RFC 7638): SHA-256 of its members in alphabetical order. */

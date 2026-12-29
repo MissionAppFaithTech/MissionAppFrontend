@@ -8,6 +8,7 @@ import {
   forgetBrowserKey,
   keepOnlyBrowserKey,
 } from '@/lib/signature/browserKeys';
+import { publicKeySchema } from '@/lib/signature/publicKey';
 
 const UNKNOWN = 'A'.repeat(43);
 
@@ -66,18 +67,31 @@ describe('browser keys', () => {
     ).resolves.toBe('deleted');
   });
 
-  it('says so when the storage opens but refuses to write', async () => {
+  it.each<[string, (request: IDBRequest, abort: () => void) => void]>([
+    ['refuses the write', (_request, abort) => abort()],
+    [
+      'accepts the write and refuses to finish it',
+      (request, abort) => request.addEventListener('success', abort),
+    ],
+  ])('says so when the storage %s', async (_name, refuse) => {
+    const write = IDBObjectStore.prototype.put;
     const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
-      this: IDBObjectStore
+      this: IDBObjectStore,
+      ...sent
     ) {
-      this.transaction.abort();
-      return this.get('x');
+      const request = write.apply(this, sent);
+      refuse(request, () => this.transaction.abort());
+      return request;
     });
-    await expect(createBrowserKey()).rejects.toMatchObject({
-      name: 'BrowserKeyUnavailableError',
-      cause: expect.anything(),
-    });
+    const refusal = await createBrowserKey().catch((error) => error);
     put.mockRestore();
+    expect(refusal).toMatchObject({ name: 'BrowserKeyUnavailableError' });
+    expect(refusal.cause.message).toMatch(/\w/);
+  });
+
+  it('presents a public key of the only accepted kind', async () => {
+    const { publicJwk } = await createBrowserKey();
+    expect(publicKeySchema.safeParse(publicJwk).success).toBe(true);
   });
 
   it('says so when the browser cannot keep it, and never fails to forget', async () => {

@@ -27,10 +27,14 @@ export class BrowserKeyUnavailableError extends Error {
   }
 }
 
+/** An aborted operation may come without a reason. */
+const refusedBy = ({ error }: { error: DOMException | null }) =>
+  error ?? new Error('The browser refused to use its storage');
+
 const settled = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(refusedBy(request));
   });
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -49,7 +53,7 @@ async function inStore<T>(
     const transaction = database.transaction(STORE, mode);
     const finished = new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
+      transaction.onabort = () => reject(refusedBy(transaction));
     });
     // A refused write fails `work` first, and nobody would be waiting for this one.
     finished.catch(() => undefined);
