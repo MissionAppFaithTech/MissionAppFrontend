@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   browserKeyOf,
@@ -53,6 +53,31 @@ describe('browser keys', () => {
     await forgetBrowserKey(ended.thumbprint);
     expect(await browserKeyOf(ended.thumbprint)).toBeNull();
     expect(await browserKeyOf(other.thumbprint)).not.toBeNull();
+  });
+
+  it('leaves the storage free for the person to clean', async () => {
+    await createBrowserKey();
+    const deletion = indexedDB.deleteDatabase('ma-keys');
+    await expect(
+      new Promise((resolve) => {
+        deletion.onsuccess = () => resolve('deleted');
+        deletion.onblocked = () => resolve('blocked');
+      })
+    ).resolves.toBe('deleted');
+  });
+
+  it('says so when the storage opens but refuses to write', async () => {
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore
+    ) {
+      this.transaction.abort();
+      return this.get('x');
+    });
+    await expect(createBrowserKey()).rejects.toMatchObject({
+      name: 'BrowserKeyUnavailableError',
+      cause: expect.anything(),
+    });
+    put.mockRestore();
   });
 
   it('says so when the browser cannot keep it, and never fails to forget', async () => {

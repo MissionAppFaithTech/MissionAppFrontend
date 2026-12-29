@@ -143,6 +143,8 @@ describe('bindPageSession', () => {
 
   it('forgets the session after the sign-out, and when the snapshot fails', async () => {
     open(session('ana', 5000));
+    open({ ...session('ana', 0), browserKey: null });
+    await expect(ensureSession()).resolves.toBeNull();
     open(ANONYMOUS_SESSION);
     await expect(pageContextId()).resolves.toBeNull();
 

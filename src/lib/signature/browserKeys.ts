@@ -51,6 +51,8 @@ async function inStore<T>(
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
     });
+    // A refused write fails `work` first, and nobody would be waiting for this one.
+    finished.catch(() => undefined);
     const result = await work(transaction.objectStore(STORE));
     await finished;
     return result;

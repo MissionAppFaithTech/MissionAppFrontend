@@ -4,11 +4,11 @@ import { browserKeyOf, createBrowserKey, type BrowserKey } from '@/lib/signature
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
 import { enterSigned } from './enter';
 
-type Parts = { url: string; contextId: string; data: Record<string, unknown> };
+type Parts = { method: string; url: string; contextId: string; data: Record<string, unknown> };
 vi.mock('@/lib/signature/signRequest', () => ({
-  signRequest: async (key: BrowserKey, { url, contextId, data }: Parts) => ({
+  signRequest: async (key: BrowserKey, { method, url, contextId, data }: Parts) => ({
     body: JSON.stringify(data),
-    headers: { by: key.thumbprint, url, context: contextId },
+    headers: { by: key.thumbprint, method, url, context: contextId },
   }),
 }));
 
@@ -99,6 +99,7 @@ describe('enterSigned', () => {
         body: '{}',
         headers: {
           by: old.thumbprint,
+          method: 'POST',
           url: `${location.origin}/api/auth/logout`,
           context: CONTEXT,
         },
@@ -129,8 +130,8 @@ describe('enterSigned', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     answer = () => Promise.reject(new TypeError('network error'));
     await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 0 });
-    answer = () => Response.json({ message: 'Sem servidor' }, { status: 502 });
-    await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 502 });
+    answer = () => Response.json({ message: 'Sem servidor' }, { status: 500 });
+    await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 500 });
     expect(await storedKeys()).toEqual([true, true]);
   });
 

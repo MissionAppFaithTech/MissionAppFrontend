@@ -88,5 +88,6 @@ describe('logout', () => {
     bindPageSession(Promise.resolve(ANONYMOUS_SESSION));
     await expect(logout()).resolves.toEqual({ confirmed: true });
     expect(sendSigned).not.toHaveBeenCalled();
+    expect(step()).toBe(1);
   });
 });

@@ -139,7 +139,9 @@ describe('POST /api/auth/refresh', () => {
   it('refuses another site and a body it does not know', async () => {
     const foreign = await signed();
     foreign.headers.set('origin', 'https://evil.example');
-    expect((await refresh(foreign)).status).toBe(403);
+    const refused = await refresh(foreign);
+    expect(refused.status).toBe(403);
+    await expect(refused.json()).resolves.toMatchObject({ code: 'E_FORBIDDEN' });
     const more = await signed(LAPSED, REFRESH, { generation: 0, more: 1 });
     expect((await refresh(more)).status).toBe(422);
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
@@ -263,6 +265,12 @@ describe('a renewal whose answer was lost', () => {
       expect(setCookies(response)).toEqual([]);
     }
   );
+
+  it('check says nothing of a renewal that another tab already received', async () => {
+    const response = await check(await signed(LAPSED, CHECK, { generation: 1 }));
+    expect(response.status).toBe(409);
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
 
   it('an unknown state is not an answer', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});

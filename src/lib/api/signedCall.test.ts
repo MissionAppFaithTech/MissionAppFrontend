@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANONYMOUS_SESSION } from '@/lib/auth/session';
 import { SESSION_EXPIRED_EVENT, bindPageSession } from '@/lib/session/pageSession';
+import { renewSession } from '@/lib/session/renewSession';
 import { browserKeyOf, type BrowserKey } from '@/lib/signature/browserKeys';
 import { signedFetch } from '@/lib/signature/signedFetch';
 import { authenticatedSession } from '@/test/session';
 import { callSigned } from './signedCall';
 
 vi.mock('@/lib/signature/browserKeys', () => ({ browserKeyOf: vi.fn() }));
+vi.mock('@/lib/session/renewSession', () => ({ renewSession: vi.fn() }));
 vi.mock('@/lib/signature/signedFetch', () => ({ signedFetch: vi.fn() }));
 
 const key = { thumbprint: 'key-of-ana' } as BrowserKey;
@@ -32,6 +34,15 @@ describe('callSigned', () => {
     });
   });
 
+  it('a press of the person allows one more try of an uncertain renewal', async () => {
+    vi.mocked(renewSession).mockResolvedValue({ kind: 'waiting' });
+    const ending = { ...authenticatedSession('MISSIONARY', 'bia'), accessExpiresAt: 1 };
+    bindPageSession(Promise.resolve(ending));
+    await expect(call()).rejects.toMatchObject({ status: 503 });
+    expect(renewSession).toHaveBeenCalledExactlyOnceWith('context-of-bia', { byPerson: true });
+    expect(signedFetch).not.toHaveBeenCalled();
+  });
+
   it('shows the refusal on the form and is never sent again', async () => {
     const refusal = { message: 'Revise', code: 'E_VALIDATION_ERROR', fieldErrors: { name: 'x' } };
     vi.mocked(signedFetch).mockResolvedValue(Response.json(refusal, { status: 422 }));
@@ -55,6 +66,7 @@ describe('callSigned', () => {
     prepare();
     await expect(call()).rejects.toMatchObject({ status: 401, code: 'E_SESSION_ENDED' });
     expect(ended).toHaveBeenCalledTimes(1);
+    expect((ended.mock.calls[0][0] as CustomEvent).detail).toBe('expired');
     expect(signedFetch).not.toHaveBeenCalled();
   });
 });

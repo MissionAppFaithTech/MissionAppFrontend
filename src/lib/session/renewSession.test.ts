@@ -357,6 +357,27 @@ describe('a renewal without an answer', () => {
     expect(site.paths().filter((path) => path === REFRESH)).toHaveLength(1);
   });
 
+  it('asks again when the retry itself got no answer', async () => {
+    const site = fakeSite(active(), {
+      [REFRESH]: [LOST],
+      [CHECK]: [state('current'), state('old')],
+      [RESUME]: [LOST],
+    });
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(WAITING);
+    expect(await renewSession(CONTEXT, { byPerson: true })).toEqual(EXPIRED);
+    expect(site.paths()).toEqual([REFRESH, CHECK, RESUME, CHECK]);
+  });
+
+  it('an old note does not hold back the renewal of a later generation', async () => {
+    const old = { contextId: CONTEXT, generation: 0, start: 1, pending: true, retryUsed: true };
+    localStorage.setItem('ma:renewal-attempt', JSON.stringify(old));
+    const site = fakeSite(active({ generation: 1 }));
+    const { renewSession } = await openTab();
+    expect(await renewSession(CONTEXT)).toEqual(FRESH);
+    expect(site.paths()).toEqual([REFRESH]);
+  });
+
   it('a refused retry waits what the API asks, and the next one does not ask twice', async () => {
     const limited = { status: 429, body: { code: 'E_TOO_MANY_REQUESTS', retryAfterSeconds: 6 } };
     const site = fakeSite(active(), {

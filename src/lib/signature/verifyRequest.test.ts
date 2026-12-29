@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { createHash, generateKeyPairSync, sign as nodeSign } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { contentDigest, thumbprint, type PublicKeyJwk } from '@/lib/signature/profile';
+import { publicKeySchema } from '@/lib/signature/publicKey';
 import { signRequest } from '@/lib/signature/signRequest';
 import { SignatureRefusal, verifyRequest, type ReplayStore } from '@/lib/signature/verifyRequest';
 
@@ -230,7 +231,8 @@ describe('verifyRequest', () => {
   /** Signs with chosen times and number, which the real signer never does. */
   async function forged(
     parameters: { created: number; expires: number; nonce?: string },
-    text = JSON.stringify(DATA)
+    text = JSON.stringify(DATA),
+    contentType = 'application/json'
   ) {
     const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const { x, y } = pair.publicKey.export({ format: 'jwk' });
@@ -238,14 +240,14 @@ describe('verifyRequest', () => {
     const digest = `sha-256=:${createHash('sha256').update(text).digest('base64')}:`;
     const { created, expires, nonce = Buffer.alloc(16, 9).toString('base64url') } = parameters;
     const description = `("@method" "@target-uri" "x-ma-context" "content-type" "content-digest");created=${created};expires=${expires};nonce="${nonce}";alg="ecdsa-p256-sha256";keyid="${await thumbprint(publicJwk)}";tag="ma-web-v1"`;
-    const base = `"@method": POST\n"@target-uri": ${URL_SIGNED}\n"x-ma-context": ${CONTEXT}\n"content-type": application/json\n"content-digest": ${digest}\n"@signature-params": ${description}`;
+    const base = `"@method": POST\n"@target-uri": ${URL_SIGNED}\n"x-ma-context": ${CONTEXT}\n"content-type": ${contentType}\n"content-digest": ${digest}\n"@signature-params": ${description}`;
     const signature = nodeSign('sha256', Buffer.from(base), {
       key: pair.privateKey,
       dsaEncoding: 'ieee-p1363',
     });
     const headers = {
       'x-ma-context': CONTEXT,
-      'content-type': 'application/json',
+      'content-type': contentType,
       'content-digest': digest,
       'signature-input': `ma=${description}`,
       signature: `ma=:${signature.toString('base64')}:`,
@@ -263,6 +265,17 @@ describe('verifyRequest', () => {
     expect(await forged({ created: now(), expires: now() })).toBe('E_INVALID_SIGNATURE');
   });
 
+  it('is exact at the limits of time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 29) });
+    try {
+      expect(await forged({ created: now() + 5, expires: now() + 35 })).toBe('accepted');
+      expect(await forged({ created: now() + 6, expires: now() + 36 })).toBe('E_INVALID_SIGNATURE');
+      expect(await forged({ created: now() + 3, expires: now() + 3 })).toBe('E_INVALID_SIGNATURE');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses a one-time number outside its only form', async () => {
     const times = { created: now(), expires: now() + 30 };
     const canonical = Buffer.alloc(16).toString('base64url');
@@ -278,8 +291,24 @@ describe('verifyRequest', () => {
     }
   });
 
+  it('refuses another content type even when it is the one that was signed', async () => {
+    const times = { created: now(), expires: now() + 30 };
+    expect(await forged(times, undefined, 'text/plain')).toBe('E_INVALID_SIGNATURE');
+  });
+
   it('refuses a body above the limit before reading what it says', async () => {
     expect(await codeOf(receive(await signed(), { maxBytes: 20 }))).toBe('E_INVALID_SIGNATURE');
+  });
+
+  it('accepts a body of exactly the limit, and refuses one announced as larger', async () => {
+    const request = await signed();
+    const maxBytes = new TextEncoder().encode(request.body).length;
+    const announced = { ...request.headers, 'content-length': String(maxBytes + 1) };
+    expect(await codeOf(receive({ ...request, headers: announced }, { maxBytes }))).toBe(
+      'E_INVALID_SIGNATURE'
+    );
+    const exact = { ...request.headers, 'content-length': String(maxBytes) };
+    expect(await codeOf(receive({ ...request, headers: exact }, { maxBytes }))).toBe('accepted');
   });
 
   it('without an answer about the number, waits instead of accepting', async () => {
@@ -289,15 +318,20 @@ describe('verifyRequest', () => {
   });
 
   it('refuses a request that waited past its end for the number', async () => {
-    let clock = now();
-    const slow: ReplayStore = {
-      async reserve() {
-        clock += 31;
-        return 'reserved';
-      },
+    const request = await signed();
+    const end = Number(/expires=(\d+)/.exec(request.headers['Signature-Input'])![1]);
+    const heldUntil = (arrival: number) => {
+      let clock = now();
+      const slow: ReplayStore = {
+        async reserve() {
+          clock = arrival;
+          return 'reserved';
+        },
+      };
+      return codeOf(receive(request, { store: slow, now: () => clock }));
     };
-    const attempt = receive(await signed(), { store: slow, now: () => clock });
-    expect(await codeOf(attempt)).toBe('E_INVALID_SIGNATURE');
+    expect(await heldUntil(end - 1)).toBe('accepted');
+    expect(await heldUntil(end)).toBe('E_INVALID_SIGNATURE');
   });
 
   it.each<[string, (jwk: PublicKeyJwk) => unknown]>([
@@ -314,9 +348,20 @@ describe('verifyRequest', () => {
     ['a point outside the curve', (jwk) => ({ ...jwk, y: jwk.x })],
     ['a short coordinate', (jwk) => ({ ...jwk, x: jwk.x.slice(1) })],
     ['a second spelling', (jwk) => ({ ...jwk, x: `${jwk.x}=` })],
+    [
+      'the same bytes spelled another way',
+      ({ x, ...jwk }) => {
+        // The last character has two bits that mean nothing.
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+        const last = alphabet[alphabet.indexOf(x[42]) + 1];
+        return { ...jwk, x: `${x.slice(0, 42)}${last}` };
+      },
+    ],
     ['nothing', () => null],
-  ])('refuses a public key that is %s', async (_name, change) => {
+  ])('refuses a public key that is %s', async (name, change) => {
     const publicJwk = change(key.publicJwk) as PublicKeyJwk;
+    const wellFormed = name === 'a point outside the curve';
+    expect(publicKeySchema.safeParse(publicJwk).success).toBe(wellFormed);
     expect(await codeOf(receive(await signed(), { publicJwk }))).toBe('E_INVALID_SIGNATURE');
   });
 });
