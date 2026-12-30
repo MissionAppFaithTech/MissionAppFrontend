@@ -22,6 +22,7 @@ import RestoreIcon from '@mui/icons-material/Restore';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import LaptopIcon from '@mui/icons-material/Laptop';
 import PillButton from '@/components/common/PillButton';
+import { byScheme } from '@/theme/byScheme';
 
 export interface RichTextEditorProps {
   id?: string;
@@ -278,13 +279,12 @@ export default function RichTextEditor({
             p: { xs: 1.5, sm: 1.75 },
             borderRadius: 2.5,
             border: '1.5px solid',
-            borderColor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'var(--mui-palette-action2-borderStrong)'
-                : 'rgba(37, 99, 235, 0.25)',
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark' ? 'brandFill.main' : 'rgba(37, 99, 235, 0.05)',
-            boxShadow: (theme) => (theme.palette.mode === 'dark' ? 'var(--app-shadow-md)' : 'none'),
+            borderColor: byScheme(
+              'rgba(37, 99, 235, 0.25)',
+              'var(--mui-palette-action2-borderStrong)'
+            ),
+            bgcolor: byScheme('rgba(37, 99, 235, 0.05)', 'brandFill.main'),
+            boxShadow: byScheme('none', 'var(--app-shadow-md)'),
             display: 'flex',
             flexDirection: { xs: 'column', sm: 'row' },
             alignItems: { xs: 'stretch', sm: 'center' },
@@ -364,13 +364,11 @@ export default function RichTextEditor({
                 fontSize: { xs: '0.8125rem', sm: '0.875rem' },
                 textTransform: 'none',
                 borderRadius: 2,
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                bgcolor: byScheme('primary.main', 'connection.main'),
                 color: '#FFFFFF',
                 boxShadow: 'none',
                 '&:hover': {
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark' ? 'connection.light' : 'primary.dark',
+                  bgcolor: byScheme('primary.dark', 'connection.light'),
                   boxShadow: 'none',
                 },
               }}
@@ -408,14 +406,12 @@ export default function RichTextEditor({
           transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
           '&:focus-within': {
             borderColor: error ? 'error.main' : 'primary.main',
-            boxShadow: (theme) =>
-              error
-                ? '0 0 0 3px rgba(211, 47, 47, 0.2)'
-                : `0 0 0 3px ${
-                    theme.palette.mode === 'dark'
-                      ? 'var(--mui-palette-action2-secondaryHoverWash)'
-                      : 'rgba(13, 43, 92, 0.2)'
-                  }`,
+            boxShadow: error
+              ? '0 0 0 3px rgba(211, 47, 47, 0.2)'
+              : `0 0 0 3px ${byScheme(
+                  'rgba(13, 43, 92, 0.2)',
+                  'var(--mui-palette-action2-secondaryHoverWash)'
+                )}`,
           },
         }}
       >
@@ -432,10 +428,7 @@ export default function RichTextEditor({
             gap: { xs: 1, sm: 1.25 },
             px: { xs: 1.25, sm: 1.5 },
             py: { xs: 1, sm: 0.875 },
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'var(--mui-palette-action2-fieldBg)'
-                : 'rgba(13, 43, 92, 0.04)',
+            bgcolor: byScheme('rgba(13, 43, 92, 0.04)', 'var(--mui-palette-action2-fieldBg)'),
             borderBottom: '1px solid',
             borderColor: 'divider',
             borderTopLeftRadius: 'inherit',
@@ -469,28 +462,19 @@ export default function RichTextEditor({
                 fontWeight: 600,
                 textTransform: 'none',
                 borderColor: canUndo
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--mui-palette-action2-borderStrong)'
-                        : 'rgba(13, 43, 92, 0.35)'
+                  ? byScheme('rgba(13, 43, 92, 0.35)', 'var(--mui-palette-action2-borderStrong)')
                   : 'divider',
-                color: canUndo
-                  ? (theme) => (theme.palette.mode === 'dark' ? 'text.primary' : 'primary.main')
-                  : 'text.disabled',
+                color: canUndo ? byScheme('primary.main', 'text.primary') : 'text.disabled',
                 bgcolor: canUndo
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--mui-palette-action2-secondaryHoverWash)'
-                        : 'rgba(255, 255, 255, 0.95)'
+                  ? byScheme(
+                      'rgba(255, 255, 255, 0.95)',
+                      'var(--mui-palette-action2-secondaryHoverWash)'
+                    )
                   : 'transparent',
                 boxShadow: canUndo ? '0 1px 3px rgba(13, 43, 92, 0.08)' : 'none',
                 '&:hover': {
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'var(--app-chip-info-bg)'
-                      : 'rgba(13, 43, 92, 0.08)',
-                  borderColor: (theme) =>
-                    theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                  bgcolor: byScheme('rgba(13, 43, 92, 0.08)', 'var(--app-chip-info-bg)'),
+                  borderColor: byScheme('primary.main', 'connection.main'),
                 },
                 '&:active': {
                   transform: 'scale(0.97)',
@@ -523,28 +507,19 @@ export default function RichTextEditor({
                 fontWeight: 600,
                 textTransform: 'none',
                 borderColor: canRedo
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--mui-palette-action2-borderStrong)'
-                        : 'rgba(13, 43, 92, 0.35)'
+                  ? byScheme('rgba(13, 43, 92, 0.35)', 'var(--mui-palette-action2-borderStrong)')
                   : 'divider',
-                color: canRedo
-                  ? (theme) => (theme.palette.mode === 'dark' ? 'text.primary' : 'primary.main')
-                  : 'text.disabled',
+                color: canRedo ? byScheme('primary.main', 'text.primary') : 'text.disabled',
                 bgcolor: canRedo
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--mui-palette-action2-secondaryHoverWash)'
-                        : 'rgba(255, 255, 255, 0.95)'
+                  ? byScheme(
+                      'rgba(255, 255, 255, 0.95)',
+                      'var(--mui-palette-action2-secondaryHoverWash)'
+                    )
                   : 'transparent',
                 boxShadow: canRedo ? '0 1px 3px rgba(13, 43, 92, 0.08)' : 'none',
                 '&:hover': {
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'var(--app-chip-info-bg)'
-                      : 'rgba(13, 43, 92, 0.08)',
-                  borderColor: (theme) =>
-                    theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                  bgcolor: byScheme('rgba(13, 43, 92, 0.08)', 'var(--app-chip-info-bg)'),
+                  borderColor: byScheme('primary.main', 'connection.main'),
                 },
                 '&:active': {
                   transform: 'scale(0.97)',
@@ -614,17 +589,13 @@ export default function RichTextEditor({
                   minWidth: 44,
                   minHeight: 44,
                   borderRadius: '9999px',
-                  color: (theme) =>
-                    theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'var(--mui-palette-action2-fieldBg)'
-                      : 'rgba(13, 43, 92, 0.05)',
+                  color: byScheme('primary.main', 'connection.main'),
+                  bgcolor: byScheme('rgba(13, 43, 92, 0.05)', 'var(--mui-palette-action2-fieldBg)'),
                   '&:hover': {
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--mui-palette-action2-secondaryHoverWash)'
-                        : 'rgba(13, 43, 92, 0.12)',
+                    bgcolor: byScheme(
+                      'rgba(13, 43, 92, 0.12)',
+                      'var(--mui-palette-action2-secondaryHoverWash)'
+                    ),
                   },
                 }}
               >
@@ -725,10 +696,7 @@ export default function RichTextEditor({
               sx={{
                 p: 2,
                 borderRadius: 2.5,
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'var(--mui-palette-action2-fieldBg)'
-                    : 'rgba(13, 43, 92, 0.04)',
+                bgcolor: byScheme('rgba(13, 43, 92, 0.04)', 'var(--mui-palette-action2-fieldBg)'),
                 border: '1px solid',
                 borderColor: 'divider',
               }}
@@ -758,8 +726,7 @@ export default function RichTextEditor({
                     borderColor: 'divider',
                     fontSize: '0.8125rem',
                     fontWeight: 600,
-                    color: (theme) =>
-                      theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                    color: byScheme('primary.main', 'connection.main'),
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 0.5,
@@ -777,8 +744,7 @@ export default function RichTextEditor({
                     borderColor: 'divider',
                     fontSize: '0.8125rem',
                     fontWeight: 600,
-                    color: (theme) =>
-                      theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                    color: byScheme('primary.main', 'connection.main'),
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 0.5,
@@ -794,10 +760,7 @@ export default function RichTextEditor({
               sx={{
                 p: 2,
                 borderRadius: 2.5,
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'var(--mui-palette-action2-fieldBg)'
-                    : 'rgba(13, 43, 92, 0.04)',
+                bgcolor: byScheme('rgba(13, 43, 92, 0.04)', 'var(--mui-palette-action2-fieldBg)'),
                 border: '1px solid',
                 borderColor: 'divider',
               }}
@@ -836,8 +799,7 @@ export default function RichTextEditor({
                         fontFamily: 'monospace',
                         fontSize: '0.8rem',
                         fontWeight: 700,
-                        color: (theme) =>
-                          theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                        color: byScheme('primary.main', 'connection.main'),
                         minWidth: 72,
                         textAlign: 'center',
                       }}

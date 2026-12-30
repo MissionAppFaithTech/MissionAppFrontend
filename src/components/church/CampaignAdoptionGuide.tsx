@@ -18,6 +18,7 @@ import PillButton from '@/components/common/PillButton';
 import BringMissionAppButton from '@/components/church/BringMissionAppButton';
 import { campaignPath } from '@/lib/campaigns/featured';
 import type { CampaignData } from '@/types/campaign';
+import { byScheme } from '@/theme/byScheme';
 
 /** Items of the mission service media kit. `href` stays empty until the files exist. */
 export const MEDIA_KIT_ITEMS = [
@@ -84,12 +85,11 @@ const cardSx = {
   p: { xs: 2.5, sm: 3 },
   borderRadius: 3,
   bgcolor: 'background.paper',
-  border: (theme: { palette: { mode: string } }) =>
-    theme.palette.mode === 'dark'
-      ? '1px solid var(--mui-palette-action2-borderSubtle)'
-      : '1px solid var(--mui-palette-divider)',
-  boxShadow: (theme: { palette: { mode: string } }) =>
-    theme.palette.mode === 'dark' ? 'none' : '0 2px 12px rgba(13, 43, 92, 0.05)',
+  border: byScheme(
+    '1px solid var(--mui-palette-divider)',
+    '1px solid var(--mui-palette-action2-borderSubtle)'
+  ),
+  boxShadow: byScheme('0 2px 12px rgba(13, 43, 92, 0.05)', 'none'),
   height: '100%',
 } as const;
 
@@ -197,7 +197,7 @@ export default function CampaignAdoptionGuide({
             fontSize: { xs: '1.5rem', sm: '1.85rem', md: '2.1rem' },
             fontWeight: 800,
             lineHeight: 1.25,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           Como a igreja adota as campanhas recorrentes do Mission App

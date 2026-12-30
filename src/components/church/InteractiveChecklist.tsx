@@ -19,6 +19,7 @@ import {
   getChecklistProgressStatus,
 } from '@/stores/churchChecklistStore';
 import { CHECKLIST_PHASES, type ChecklistPhase } from './churchGuideData';
+import { byScheme } from '@/theme/byScheme';
 
 export default function InteractiveChecklist() {
   const hasMounted = useHasMounted();
@@ -50,12 +51,11 @@ export default function InteractiveChecklist() {
           mb: 4,
           borderRadius: 3,
           bgcolor: 'background.paper',
-          border: (theme) =>
-            theme.palette.mode === 'dark'
-              ? '1px solid var(--mui-palette-action2-borderSubtle)'
-              : '1px solid var(--mui-palette-divider)',
-          boxShadow: (theme) =>
-            theme.palette.mode === 'dark' ? 'none' : '0 4px 20px rgba(13, 43, 92, 0.06)',
+          border: byScheme(
+            '1px solid var(--mui-palette-divider)',
+            '1px solid var(--mui-palette-action2-borderSubtle)'
+          ),
+          boxShadow: byScheme('0 4px 20px rgba(13, 43, 92, 0.06)', 'none'),
         }}
       >
         <Stack
@@ -74,7 +74,7 @@ export default function InteractiveChecklist() {
               sx={{
                 fontSize: { xs: '1.25rem', md: '1.5rem' },
                 fontWeight: 700,
-                color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                color: byScheme('primary.main', 'common.white'),
               }}
             >
               Progresso de Implantação do Conselho Missionário
@@ -124,10 +124,7 @@ export default function InteractiveChecklist() {
             sx={{
               height: 10,
               borderRadius: 5,
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.12)'
-                  : 'rgba(13, 43, 92, 0.08)',
+              bgcolor: byScheme('rgba(13, 43, 92, 0.08)', 'rgba(255, 255, 255, 0.12)'),
               '& .MuiLinearProgress-bar': {
                 borderRadius: 5,
                 bgcolor: progressPercentage === 100 ? 'success.main' : 'accent.main',
@@ -152,17 +149,14 @@ export default function InteractiveChecklist() {
                 p: { xs: 2.5, sm: 3 },
                 borderRadius: 3,
                 bgcolor: isCompleted
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(21, 128, 61, 0.12)'
-                        : 'rgba(21, 128, 61, 0.04)'
+                  ? byScheme('rgba(21, 128, 61, 0.04)', 'rgba(21, 128, 61, 0.12)')
                   : 'background.paper',
-                border: (theme) =>
-                  isCompleted
-                    ? `2px solid ${theme.palette.success.main}`
-                    : theme.palette.mode === 'dark'
-                      ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                      : '1px solid var(--mui-palette-divider)',
+                border: isCompleted
+                  ? '2px solid var(--mui-palette-success-main)'
+                  : byScheme(
+                      '1px solid var(--mui-palette-divider)',
+                      '1px solid var(--mui-palette-action2-borderSubtle)'
+                    ),
                 transition: 'all 0.25s ease',
                 '&:hover': {
                   borderColor: isCompleted ? 'success.main' : 'primary.main',
@@ -183,8 +177,7 @@ export default function InteractiveChecklist() {
                     <RadioButtonUncheckedIcon
                       sx={{
                         fontSize: 28,
-                        color: (t) =>
-                          t.palette.mode === 'dark' ? 'text.secondary' : 'primary.main',
+                        color: byScheme('primary.main', 'text.secondary'),
                       }}
                     />
                   }
@@ -209,7 +202,7 @@ export default function InteractiveChecklist() {
                       textDecoration: isCompleted ? 'line-through' : 'none',
                       color: isCompleted
                         ? 'text.secondary'
-                        : (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                        : byScheme('primary.main', 'common.white'),
                       transition: 'color 0.2s ease',
                     }}
                   >
@@ -221,7 +214,7 @@ export default function InteractiveChecklist() {
                       variant="body2"
                       sx={{
                         fontWeight: 700,
-                        color: (t) => (t.palette.mode === 'dark' ? 'accent.light' : 'accent.main'),
+                        color: byScheme('accent.main', 'accent.light'),
                         mb: 0.5,
                       }}
                     >
@@ -239,10 +232,7 @@ export default function InteractiveChecklist() {
                       sx={{
                         p: 1.5,
                         borderRadius: 2,
-                        bgcolor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.04)'
-                            : 'rgba(13, 43, 92, 0.04)',
+                        bgcolor: byScheme('rgba(13, 43, 92, 0.04)', 'rgba(255, 255, 255, 0.04)'),
                         borderLeft: '4px solid',
                         borderColor: 'primary.main',
                       }}
@@ -252,8 +242,7 @@ export default function InteractiveChecklist() {
                         sx={{
                           display: 'block',
                           fontWeight: 700,
-                          color: (t) =>
-                            t.palette.mode === 'dark' ? 'primary.light' : 'primary.main',
+                          color: byScheme('primary.main', 'primary.light'),
                           textTransform: 'uppercase',
                           letterSpacing: '0.05em',
                           mb: 0.5,

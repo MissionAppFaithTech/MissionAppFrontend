@@ -14,6 +14,7 @@ import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PhotoLightbox from '@/components/common/PhotoLightbox';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
+import { byScheme } from '@/theme/byScheme';
 
 type CampaignMediaCarouselProps = {
   images: string[];
@@ -275,12 +276,8 @@ export default function CampaignMediaCarousel({
                   width: idx === activeIndex ? 22 : 8,
                   height: 8,
                   borderRadius: 4,
-                  bgcolor: (theme) =>
-                    idx === activeIndex
-                      ? theme.palette.mode === 'dark'
-                        ? 'accent.light'
-                        : 'mission.main'
-                      : 'divider',
+                  bgcolor:
+                    idx === activeIndex ? byScheme('mission.main', 'accent.light') : 'divider',
                   transition: 'all 0.3s ease',
                 }}
               />

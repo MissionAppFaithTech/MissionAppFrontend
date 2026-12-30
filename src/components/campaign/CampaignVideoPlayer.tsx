@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { getVideoEmbedUrl, getYouTubeEmbedUrl } from '@/lib/youtube';
+import { byScheme } from '@/theme/byScheme';
 
 type CampaignVideoPlayerProps = {
   videoUrl?: string;
@@ -30,7 +31,7 @@ export default function CampaignVideoPlayer({
         <PlayCircleOutlinedIcon
           aria-hidden
           sx={{
-            color: (theme) => (theme.palette.mode === 'dark' ? 'accent.light' : 'mission.main'),
+            color: byScheme('mission.main', 'accent.light'),
             fontSize: 20,
           }}
         />

@@ -12,6 +12,7 @@ import AboutMissionAppSection from './AboutMissionAppSection';
 import CampaignAdoptionGuide from './CampaignAdoptionGuide';
 import MobilizersCallout from './MobilizersCallout';
 import { scrollToSection } from '@/lib/a11y';
+import { byScheme } from '@/theme/byScheme';
 
 const sectionSx = { scrollMarginTop: { xs: '88px', md: '104px' } } as const;
 
@@ -36,14 +37,14 @@ export default function BringMissionAppView() {
             p: { xs: 3, sm: 5, md: 6 },
             mb: { xs: 4, md: 6 },
             borderRadius: 4,
-            background: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(255, 255, 255, 0.03)'
-                : 'linear-gradient(135deg, rgba(13, 43, 92, 0.04) 0%, rgba(194, 65, 12, 0.06) 100%)',
-            border: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                : '1px solid var(--mui-palette-divider)',
+            background: byScheme(
+              'linear-gradient(135deg, rgba(13, 43, 92, 0.04) 0%, rgba(194, 65, 12, 0.06) 100%)',
+              'rgba(255, 255, 255, 0.03)'
+            ),
+            border: byScheme(
+              '1px solid var(--mui-palette-divider)',
+              '1px solid var(--mui-palette-action2-borderSubtle)'
+            ),
           }}
         >
           <Typography
@@ -64,7 +65,7 @@ export default function BringMissionAppView() {
               fontWeight: 800,
               lineHeight: 1.18,
               letterSpacing: '-0.02em',
-              color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+              color: byScheme('primary.main', 'common.white'),
               mb: 2,
             }}
           >

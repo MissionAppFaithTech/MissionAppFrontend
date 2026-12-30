@@ -22,6 +22,7 @@ import MaterialsHub from './MaterialsHub';
 import CopyableTemplatesSection from './CopyableTemplatesSection';
 import ChurchVideoPlaylistSection from './ChurchVideoPlaylistSection';
 import { scrollToSection } from '@/lib/a11y';
+import { byScheme } from '@/theme/byScheme';
 
 const guideSections = [
   {
@@ -83,14 +84,11 @@ export default function ChurchGuideView() {
             p: { xs: 3, sm: 5, md: 6 },
             mb: { xs: 4, md: 6 },
             borderRadius: 4,
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(255, 255, 255, 0.03)'
-                : 'linear-gradient(135deg, rgba(13, 43, 92, 0.04) 0%, rgba(194, 65, 12, 0.06) 100%)',
-            border: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                : '1px solid var(--mui-palette-divider)',
+            bgcolor: byScheme('background.paper', 'rgba(255, 255, 255, 0.03)'),
+            border: byScheme(
+              '1px solid var(--mui-palette-divider)',
+              '1px solid var(--mui-palette-action2-borderSubtle)'
+            ),
             position: 'relative',
             overflow: 'hidden',
           }}
@@ -102,10 +100,7 @@ export default function ChurchGuideView() {
               py: 0.5,
               mb: 2,
               borderRadius: 2,
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(194, 65, 12, 0.2)'
-                  : 'rgba(194, 65, 12, 0.06)',
+              bgcolor: byScheme('rgba(194, 65, 12, 0.06)', 'rgba(194, 65, 12, 0.2)'),
               color: 'accent.main',
               fontWeight: 700,
               fontSize: '0.8125rem',
@@ -123,7 +118,7 @@ export default function ChurchGuideView() {
               fontWeight: 800,
               lineHeight: 1.18,
               letterSpacing: '-0.02em',
-              color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+              color: byScheme('primary.main', 'common.white'),
               mb: 2,
             }}
           >
@@ -260,7 +255,7 @@ export default function ChurchGuideView() {
                         whiteSpace: 'nowrap',
                         textDecoration: 'none',
                         color: isActive
-                          ? (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main')
+                          ? byScheme('primary.main', 'common.white')
                           : 'text.secondary',
                         // The bar marks the current section besides the color (WCAG 1.4.1).
                         borderBottom: '3px solid',
@@ -332,12 +327,11 @@ export default function ChurchGuideView() {
               p: { xs: 3.5, sm: 5 },
               borderRadius: 4,
               bgcolor: 'background.paper',
-              border: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                  : '1px solid var(--mui-palette-divider)',
-              boxShadow: (theme) =>
-                theme.palette.mode === 'dark' ? 'none' : '0 8px 30px rgba(13, 43, 92, 0.08)',
+              border: byScheme(
+                '1px solid var(--mui-palette-divider)',
+                '1px solid var(--mui-palette-action2-borderSubtle)'
+              ),
+              boxShadow: byScheme('0 8px 30px rgba(13, 43, 92, 0.08)', 'none'),
               textAlign: 'center',
             }}
           >
@@ -346,7 +340,7 @@ export default function ChurchGuideView() {
               sx={{
                 fontSize: { xs: '1.35rem', md: '1.75rem' },
                 fontWeight: 700,
-                color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                color: byScheme('primary.main', 'common.white'),
                 mb: 1.5,
               }}
             >

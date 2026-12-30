@@ -12,6 +12,7 @@ import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import VolunteerActivismIcon from '@mui/icons-material/VolunteerActivism';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import { COUNCIL_ROLES, type CouncilRole } from './churchGuideData';
+import { byScheme } from '@/theme/byScheme';
 
 const roleIcons: Record<CouncilRole['iconName'], React.ReactNode> = {
   coordinator: <GroupsIcon sx={{ fontSize: 32 }} />,
@@ -31,7 +32,7 @@ export default function CouncilRolesGrid() {
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           Estrutura e Atribuições do Conselho Missionário (5 Funções Essenciais)
@@ -60,19 +61,18 @@ export default function CouncilRolesGrid() {
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  border: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                      : '1px solid var(--mui-palette-divider)',
-                  boxShadow: (theme) =>
-                    theme.palette.mode === 'dark' ? 'none' : '0 2px 12px rgba(13, 43, 92, 0.05)',
+                  border: byScheme(
+                    '1px solid var(--mui-palette-divider)',
+                    '1px solid var(--mui-palette-action2-borderSubtle)'
+                  ),
+                  boxShadow: byScheme('0 2px 12px rgba(13, 43, 92, 0.05)', 'none'),
                   transition: 'transform 0.2s ease, box-shadow 0.2s ease',
                   '&:hover': {
                     transform: 'translateY(-2px)',
-                    boxShadow: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--app-shadow-overlay)'
-                        : '0 8px 24px rgba(13, 43, 92, 0.1)',
+                    boxShadow: byScheme(
+                      '0 8px 24px rgba(13, 43, 92, 0.1)',
+                      'var(--app-shadow-overlay)'
+                    ),
                   },
                 }}
               >
@@ -93,10 +93,7 @@ export default function CouncilRolesGrid() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        bgcolor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.08)'
-                            : 'rgba(13, 43, 92, 0.06)',
+                        bgcolor: byScheme('rgba(13, 43, 92, 0.06)', 'rgba(255, 255, 255, 0.08)'),
                         color: 'primary.main',
                       }}
                     >
@@ -109,18 +106,14 @@ export default function CouncilRolesGrid() {
                       sx={{
                         fontWeight: 600,
                         fontSize: '0.75rem',
-                        bgcolor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.08)'
-                            : 'rgba(194, 65, 12, 0.08)',
+                        bgcolor: byScheme('rgba(194, 65, 12, 0.08)', 'rgba(255, 255, 255, 0.08)'),
                         // NOTE: the soft orange in dark keeps the badge label above 4.5:1
-                        color: (theme) =>
-                          theme.palette.mode === 'dark' ? 'accent.light' : 'accent.main',
+                        color: byScheme('accent.main', 'accent.light'),
                         border: '1px solid',
-                        borderColor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.12)'
-                            : 'rgba(194, 65, 12, 0.2)',
+                        borderColor: byScheme(
+                          'rgba(194, 65, 12, 0.2)',
+                          'rgba(255, 255, 255, 0.12)'
+                        ),
                       }}
                     />
                   </Box>
@@ -130,7 +123,7 @@ export default function CouncilRolesGrid() {
                     sx={{
                       fontSize: { xs: '1.05rem', sm: '1.15rem' },
                       fontWeight: 700,
-                      color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                      color: byScheme('primary.main', 'common.white'),
                       mb: 1.25,
                     }}
                   >

@@ -12,6 +12,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import PillButton from '@/components/common/PillButton';
 import { COPYABLE_TEMPLATES, type CopyableTemplate } from './churchGuideData';
+import { byScheme } from '@/theme/byScheme';
 
 export default function CopyableTemplatesSection() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export default function CopyableTemplatesSection() {
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           Templates Prontos para Copiar (1-Click Copy)
@@ -84,12 +85,11 @@ export default function CopyableTemplatesSection() {
               sx={{
                 borderRadius: 3,
                 bgcolor: 'background.paper',
-                border: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                    : '1px solid var(--mui-palette-divider)',
-                boxShadow: (theme) =>
-                  theme.palette.mode === 'dark' ? 'none' : '0 2px 14px rgba(13, 43, 92, 0.05)',
+                border: byScheme(
+                  '1px solid var(--mui-palette-divider)',
+                  '1px solid var(--mui-palette-action2-borderSubtle)'
+                ),
+                boxShadow: byScheme('0 2px 14px rgba(13, 43, 92, 0.05)', 'none'),
                 overflow: 'hidden',
               }}
             >
@@ -112,7 +112,7 @@ export default function CopyableTemplatesSection() {
                     sx={{
                       fontSize: { xs: '1.05rem', sm: '1.2rem' },
                       fontWeight: 700,
-                      color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                      color: byScheme('primary.main', 'common.white'),
                     }}
                   >
                     {template.title}
@@ -172,11 +172,8 @@ export default function CopyableTemplatesSection() {
                     sx={{
                       p: { xs: 2, sm: 2.5 },
                       borderRadius: 2,
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'rgba(0, 0, 0, 0.4)'
-                          : 'rgba(13, 43, 92, 0.04)',
-                      color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'text.primary'),
+                      bgcolor: byScheme('rgba(13, 43, 92, 0.04)', 'rgba(0, 0, 0, 0.4)'),
+                      color: byScheme('text.primary', 'common.white'),
                       fontSize: { xs: '0.8125rem', sm: '0.875rem' },
                       lineHeight: 1.6,
                       fontFamily: 'monospace',
@@ -189,7 +186,7 @@ export default function CopyableTemplatesSection() {
                       outline: 'none',
                       '&:focus-visible': {
                         borderColor: 'primary.main',
-                        boxShadow: (theme) => `0 0 0 2px ${theme.palette.primary.main}`,
+                        boxShadow: '0 0 0 2px var(--mui-palette-primary-main)',
                       },
                     }}
                   >

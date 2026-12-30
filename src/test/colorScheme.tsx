@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import { render, type RenderOptions } from '@testing-library/react';
 import { createAppTheme } from '@/theme/theme';
@@ -6,11 +6,12 @@ import { createAppTheme } from '@/theme/theme';
 export type ColorSchemeMode = 'light' | 'dark';
 
 /**
- * The app theme pinned to one color scheme. `forceThemeRerender` (as in `AppThemeProvider`)
- * makes `theme.palette.mode` read `mode`, so `sx` callbacks take that scheme's branch.
+ * The app theme pinned to one color scheme, with the switch of `byScheme` that `globals.css`
+ * sets for it.
  */
 export function createColorSchemeWrapper(mode: ColorSchemeMode) {
   const theme = createAppTheme();
+  const switchOff = { [`--scheme-${mode === 'light' ? 'dark' : 'light'}`]: ' ' } as CSSProperties;
   return function ColorSchemeWrapper({ children }: { children: ReactNode }) {
     return (
       <ThemeProvider
@@ -21,7 +22,7 @@ export function createColorSchemeWrapper(mode: ColorSchemeMode) {
         noSsr
         forceThemeRerender
       >
-        {children}
+        <div style={switchOff}>{children}</div>
       </ThemeProvider>
     );
   };

@@ -22,6 +22,7 @@ import ReportKebabMenu from '@/components/report/ReportKebabMenu';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { focusVisibleSx } from '@/theme/theme';
 import type { ProfileData } from '@/types/profile';
+import { byScheme } from '@/theme/byScheme';
 
 type ProfileSummaryCardProps = {
   profile: ProfileData;
@@ -205,8 +206,7 @@ export default function ProfileSummaryCard({
                       fontWeight: 700,
                       fontSize: { xs: '0.875rem', sm: '1rem' },
                       pt: 0.25,
-                      color: (theme) =>
-                        theme.palette.mode === 'dark' ? 'connection.main' : 'primary.main',
+                      color: byScheme('primary.main', 'connection.main'),
                       wordBreak: 'break-word',
                     }}
                   >
@@ -239,8 +239,7 @@ export default function ProfileSummaryCard({
                     sx={{
                       alignItems: 'center',
                       pt: 0.25,
-                      color: (theme) =>
-                        theme.palette.mode === 'dark' ? 'text.primary' : 'primary.main',
+                      color: byScheme('primary.main', 'text.primary'),
                     }}
                   >
                     <PlaceOutlinedIcon sx={{ fontSize: { xs: 18, sm: 20 } }} />

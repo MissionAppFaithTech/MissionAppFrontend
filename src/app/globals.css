@@ -13,6 +13,10 @@
  * switches with the scheme instead of freezing the navy tints of the light theme.
  */
 :root {
+  /* Switches of `byScheme` (theme/byScheme.ts): `initial` lets that scheme's value through. */
+  --scheme-light: initial;
+  --scheme-dark: ;
+
   --background: #f7f9fc;
   --foreground: #0d2b5c;
 
@@ -68,6 +72,9 @@
 }
 
 :root.dark {
+  --scheme-light: ;
+  --scheme-dark: initial;
+
   --background: #081c3a;
   --foreground: #ffffff;
 

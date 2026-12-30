@@ -16,6 +16,7 @@ import {
   type MaterialCategory,
   type ReferenceInstitution,
 } from './churchGuideData';
+import { byScheme } from '@/theme/byScheme';
 
 export default function MaterialsHub() {
   const [selectedCategory, setSelectedCategory] = useState<MaterialCategory>('Todos');
@@ -34,7 +35,7 @@ export default function MaterialsHub() {
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           Hub de Instituições, Links e Materiais de Referência
@@ -76,10 +77,7 @@ export default function MaterialsHub() {
                 minHeight: 44, // Touch target
                 bgcolor: isSelected
                   ? 'primary.main'
-                  : (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.06)'
-                        : 'rgba(13, 43, 92, 0.05)',
+                  : byScheme('rgba(13, 43, 92, 0.05)', 'rgba(255, 255, 255, 0.06)'),
                 // NOTE: contrastText follows the fill (navy on the light blue of dark mode)
                 color: isSelected ? 'primary.contrastText' : 'text.primary',
                 border: '2px solid',
@@ -90,10 +88,7 @@ export default function MaterialsHub() {
                 '&:hover': {
                   bgcolor: isSelected
                     ? 'primary.dark'
-                    : (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'rgba(255, 255, 255, 0.12)'
-                          : 'rgba(13, 43, 92, 0.1)',
+                    : byScheme('rgba(13, 43, 92, 0.1)', 'rgba(255, 255, 255, 0.12)'),
                 },
               }}
             />
@@ -116,19 +111,18 @@ export default function MaterialsHub() {
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  border: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                      : '1px solid var(--mui-palette-divider)',
-                  boxShadow: (theme) =>
-                    theme.palette.mode === 'dark' ? 'none' : '0 2px 14px rgba(13, 43, 92, 0.06)',
+                  border: byScheme(
+                    '1px solid var(--mui-palette-divider)',
+                    '1px solid var(--mui-palette-action2-borderSubtle)'
+                  ),
+                  boxShadow: byScheme('0 2px 14px rgba(13, 43, 92, 0.06)', 'none'),
                   transition: 'transform 0.2s ease, box-shadow 0.2s ease',
                   '&:hover': {
                     transform: 'translateY(-2px)',
-                    boxShadow: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--app-shadow-overlay)'
-                        : '0 8px 24px rgba(13, 43, 92, 0.1)',
+                    boxShadow: byScheme(
+                      '0 8px 24px rgba(13, 43, 92, 0.1)',
+                      'var(--app-shadow-overlay)'
+                    ),
                   },
                 }}
               >
@@ -152,10 +146,10 @@ export default function MaterialsHub() {
                         justifyContent: 'center',
                         bgcolor: 'common.white',
                         border: '1px solid',
-                        borderColor: (theme) =>
-                          theme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.2)'
-                            : 'var(--mui-palette-divider)',
+                        borderColor: byScheme(
+                          'var(--mui-palette-divider)',
+                          'rgba(255, 255, 255, 0.2)'
+                        ),
                         boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
                         flexShrink: 0,
                         overflow: 'hidden',
@@ -179,8 +173,7 @@ export default function MaterialsHub() {
                         sx={{
                           fontSize: { xs: '1.2rem', sm: '1.35rem' },
                           fontWeight: 700,
-                          color: (t) =>
-                            t.palette.mode === 'dark' ? 'common.white' : 'primary.main',
+                          color: byScheme('primary.main', 'common.white'),
                           lineHeight: 1.2,
                         }}
                       >
@@ -206,12 +199,8 @@ export default function MaterialsHub() {
                         sx={{
                           fontSize: '0.75rem',
                           fontWeight: 600,
-                          bgcolor: (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? 'rgba(255, 255, 255, 0.08)'
-                              : 'rgba(13, 43, 92, 0.06)',
-                          color: (t) =>
-                            t.palette.mode === 'dark' ? 'common.white' : 'primary.main',
+                          bgcolor: byScheme('rgba(13, 43, 92, 0.06)', 'rgba(255, 255, 255, 0.08)'),
+                          color: byScheme('primary.main', 'common.white'),
                         }}
                       />
                     ))}
@@ -222,10 +211,7 @@ export default function MaterialsHub() {
                       p: 1.75,
                       mb: 2.5,
                       borderRadius: 2,
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'rgba(255, 255, 255, 0.03)'
-                          : 'rgba(13, 43, 92, 0.03)',
+                      bgcolor: byScheme('rgba(13, 43, 92, 0.03)', 'rgba(255, 255, 255, 0.03)'),
                       borderLeft: '4px solid',
                       borderColor: 'accent.main',
                     }}
@@ -237,8 +223,7 @@ export default function MaterialsHub() {
                         textTransform: 'uppercase',
                         letterSpacing: '0.05em',
                         // NOTE: soft orange in dark: 12px caption on the tinted card stays ≥4.5:1
-                        color: (theme) =>
-                          theme.palette.mode === 'dark' ? 'accent.light' : 'accent.main',
+                        color: byScheme('accent.main', 'accent.light'),
                         display: 'block',
                         mb: 0.25,
                       }}
@@ -256,7 +241,7 @@ export default function MaterialsHub() {
                     variant="subtitle2"
                     sx={{
                       fontWeight: 700,
-                      color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                      color: byScheme('primary.main', 'common.white'),
                       mb: 1.5,
                       display: 'flex',
                       alignItems: 'center',
@@ -274,18 +259,14 @@ export default function MaterialsHub() {
                         sx={{
                           p: 1.5,
                           borderRadius: 2,
-                          bgcolor: (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? 'rgba(255, 255, 255, 0.02)'
-                              : 'rgba(0, 0, 0, 0.02)',
+                          bgcolor: byScheme('rgba(0, 0, 0, 0.02)', 'rgba(255, 255, 255, 0.02)'),
                         }}
                       >
                         <Typography
                           variant="body2"
                           sx={{
                             fontWeight: 700,
-                            color: (t) =>
-                              t.palette.mode === 'dark' ? 'common.white' : 'text.primary',
+                            color: byScheme('text.primary', 'common.white'),
                             lineHeight: 1.4,
                           }}
                         >

@@ -38,6 +38,7 @@ import CampaignBadge from '@/components/campaign/CampaignBadge';
 import MobileNavigationBar, {
   type BottomNavViewMode,
 } from '@/components/layout/MobileNavigationBar';
+import { byScheme } from '@/theme/byScheme';
 
 export type SearchItemType = 'campanha' | 'projeto' | 'missionario';
 
@@ -337,10 +338,7 @@ export default function NavigationPageContent() {
             sx={{
               p: 1.5,
               mb: 3,
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.04)'
-                  : 'rgba(13, 43, 92, 0.04)',
+              bgcolor: byScheme('rgba(13, 43, 92, 0.04)', 'rgba(255, 255, 255, 0.04)'),
               border: '1px solid',
               borderColor: 'divider',
               borderRadius: 2.5,
@@ -452,10 +450,10 @@ export default function NavigationPageContent() {
             borderRadius: 3,
             border: '1px solid',
             borderColor: 'divider',
-            boxShadow: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '0 4px 20px rgba(0, 0, 0, 0.35)'
-                : '0 4px 16px rgba(13, 43, 92, 0.05)',
+            boxShadow: byScheme(
+              '0 4px 16px rgba(13, 43, 92, 0.05)',
+              '0 4px 20px rgba(0, 0, 0, 0.35)'
+            ),
             mb: { xs: 3, sm: 4 },
           }}
         >
@@ -483,8 +481,7 @@ export default function NavigationPageContent() {
                   <InputAdornment position="start">
                     <SearchIcon
                       sx={{
-                        color: (theme) =>
-                          theme.palette.mode === 'dark' ? 'accent.light' : 'mission.main',
+                        color: byScheme('mission.main', 'accent.light'),
                         fontSize: 24,
                       }}
                     />
@@ -508,8 +505,7 @@ export default function NavigationPageContent() {
               mb: 2,
               '& .MuiOutlinedInput-root': {
                 borderRadius: 2.5,
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC',
+                bgcolor: byScheme('#F8FAFC', 'rgba(255, 255, 255, 0.04)'),
                 '&:hover fieldset': {
                   borderColor: 'primary.main',
                 },
@@ -663,23 +659,19 @@ export default function NavigationPageContent() {
                       borderRadius: 2.5,
                       border: '1.5px solid',
                       borderColor: isSelected
-                        ? (theme) =>
-                            theme.palette.mode === 'dark' ? 'accent.light' : 'mission.main'
+                        ? byScheme('mission.main', 'accent.light')
                         : 'divider',
                       bgcolor: isSelected
-                        ? (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? 'rgba(251, 146, 60, 0.14)'
-                              : 'rgba(230, 81, 0, 0.06)'
+                        ? byScheme('rgba(230, 81, 0, 0.06)', 'rgba(251, 146, 60, 0.14)')
                         : 'background.paper',
                       color: isSelected ? 'mission.main' : 'text.primary',
                       cursor: 'pointer',
                       transition: 'all 0.18s ease',
                       boxShadow: isSelected
-                        ? (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? '0 0 10px rgba(251, 146, 60, 0.3)'
-                              : '0 2px 8px rgba(230, 81, 0, 0.15)'
+                        ? byScheme(
+                            '0 2px 8px rgba(230, 81, 0, 0.15)',
+                            '0 0 10px rgba(251, 146, 60, 0.3)'
+                          )
                         : 'none',
                       '&:hover': {
                         borderColor: 'primary.main',
@@ -758,10 +750,10 @@ export default function NavigationPageContent() {
                           'transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease',
                         '&:hover': {
                           transform: 'translateY(-3px)',
-                          boxShadow: (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? '0 8px 24px rgba(0, 0, 0, 0.45)'
-                              : '0 8px 24px rgba(13, 43, 92, 0.08)',
+                          boxShadow: byScheme(
+                            '0 8px 24px rgba(13, 43, 92, 0.08)',
+                            '0 8px 24px rgba(0, 0, 0, 0.45)'
+                          ),
                           borderColor: 'primary.main',
                         },
                       }}
@@ -771,10 +763,10 @@ export default function NavigationPageContent() {
                         <Box
                           sx={{
                             p: 2.5,
-                            bgcolor: (theme) =>
-                              theme.palette.mode === 'dark'
-                                ? 'rgba(255, 255, 255, 0.03)'
-                                : 'rgba(13, 43, 92, 0.03)',
+                            bgcolor: byScheme(
+                              'rgba(13, 43, 92, 0.03)',
+                              'rgba(255, 255, 255, 0.03)'
+                            ),
                             borderBottom: '1px solid',
                             borderColor: 'divider',
                             display: 'flex',
@@ -819,10 +811,7 @@ export default function NavigationPageContent() {
                                   titleAccess="Missionário verificado"
                                   sx={{
                                     fontSize: 18,
-                                    color: (theme) =>
-                                      theme.palette.mode === 'dark'
-                                        ? 'accent.light'
-                                        : 'mission.main',
+                                    color: byScheme('mission.main', 'accent.light'),
                                   }}
                                 />
                               )}
@@ -1083,10 +1072,7 @@ export default function NavigationPageContent() {
                   sx={{
                     p: 2,
                     borderRadius: 2,
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.03)'
-                        : 'rgba(13, 43, 92, 0.03)',
+                    bgcolor: byScheme('rgba(13, 43, 92, 0.03)', 'rgba(255, 255, 255, 0.03)'),
                     border: '1px solid',
                     borderColor: 'divider',
                     height: '100%',
@@ -1123,10 +1109,7 @@ export default function NavigationPageContent() {
                   sx={{
                     p: 2,
                     borderRadius: 2,
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.03)'
-                        : 'rgba(13, 43, 92, 0.03)',
+                    bgcolor: byScheme('rgba(13, 43, 92, 0.03)', 'rgba(255, 255, 255, 0.03)'),
                     border: '1px solid',
                     borderColor: 'divider',
                     height: '100%',

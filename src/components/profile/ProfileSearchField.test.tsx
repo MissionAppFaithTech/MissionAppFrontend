@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ThemeProvider } from '@mui/material/styles';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import ProfileSearchField from './ProfileSearchField';
-import { createAppTheme } from '@/theme/theme';
+import { renderInColorScheme } from '@/test/colorScheme';
 import { resolvedStyle } from '@/test/resolvedStyle';
 
 describe('ProfileSearchField component', () => {
@@ -67,17 +66,7 @@ describe('ProfileSearchField component', () => {
     ['light', 'var(--mui-palette-background-paper)', 'var(--mui-palette-primary-main)'],
     ['dark', 'var(--mui-palette-action2-fieldBg)', 'var(--mui-palette-text-primary)'],
   ] as const)('uses the %s scheme field surface and icon color', (mode, background, icon) => {
-    render(
-      <ThemeProvider
-        theme={createAppTheme()}
-        defaultMode={mode}
-        storageManager={null}
-        colorSchemeNode={null}
-        forceThemeRerender
-      >
-        <ProfileSearchField />
-      </ThemeProvider>
-    );
+    renderInColorScheme(<ProfileSearchField />, mode);
 
     const link = screen.getByRole('link', { name: 'Pesquisar missionário' });
     expect(getComputedStyle(link).backgroundColor).toBe(
@@ -92,17 +81,7 @@ describe('ProfileSearchField component', () => {
     ['dark', 'var(--mui-palette-accent-main)'],
   ] as const)('colors the loading spinner for the %s scheme', async (mode, color) => {
     const user = userEvent.setup();
-    render(
-      <ThemeProvider
-        theme={createAppTheme()}
-        defaultMode={mode}
-        storageManager={null}
-        colorSchemeNode={null}
-        forceThemeRerender
-      >
-        <ProfileSearchField />
-      </ThemeProvider>
-    );
+    renderInColorScheme(<ProfileSearchField />, mode);
     const link = screen.getByRole('link', { name: 'Pesquisar missionário' });
     link.addEventListener('click', (event) => event.preventDefault());
 

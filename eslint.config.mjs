@@ -20,6 +20,12 @@ const TEXT_AS_HTML = [
   },
 ];
 
+/** JavaScript only knows the scheme after the page is drawn: a dark page would start light. */
+const MODE_IN_JAVASCRIPT = {
+  selector: "MemberExpression[property.name='mode'][object.property.name='palette']",
+  message: 'Use byScheme (@/theme/byScheme), which lets CSS choose the value.',
+};
+
 /**
  * Next.js ESLint flat config.
  * `settings.react.version` bypasses eslint-plugin-react auto-detect, which
@@ -79,7 +85,7 @@ const eslintConfig = defineConfig([
       'no-new-func': 'error',
       'no-script-url': 'error',
       'react/no-danger': 'error',
-      'no-restricted-syntax': ['error', ...TEXT_AS_HTML],
+      'no-restricted-syntax': ['error', ...TEXT_AS_HTML, MODE_IN_JAVASCRIPT],
     },
   },
   {
@@ -91,6 +97,7 @@ const eslintConfig = defineConfig([
         'error',
         // This block replaces the rule for these files, so it repeats the other one.
         ...TEXT_AS_HTML,
+        MODE_IN_JAVASCRIPT,
         {
           selector:
             "JSXOpeningElement[name.name='form'], JSXAttribute[name.name='component'][value.value='form']",
