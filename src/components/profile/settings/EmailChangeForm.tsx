@@ -17,6 +17,7 @@ import { changeAccountEmail } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { clearUserStores } from '@/stores/sessionStore';
 import { errorsFromApi, focusFirstError, type FieldErrors } from './formErrors';
+import SavedEmail from './SavedEmail';
 import { SETTINGS_ACTIONS_SX } from './settingsStyles';
 
 type Field = 'email' | 'currentPassword';
@@ -29,6 +30,8 @@ const FIELD_IDS = [
 type EmailChangeFormProps = {
   /** The saved login e-mail; `undefined` when the profile could not be loaded. */
   currentEmail: string | undefined;
+  /** It is still on its way: nothing failed yet. */
+  loadingEmail?: boolean;
 };
 
 /**
@@ -36,7 +39,10 @@ type EmailChangeFormProps = {
  * The backend warns the previous address (RF 15.4) and ends every session, so
  * the user signs in again with the new address.
  */
-export default function EmailChangeForm({ currentEmail }: EmailChangeFormProps) {
+export default function EmailChangeForm({
+  currentEmail,
+  loadingEmail = false,
+}: EmailChangeFormProps) {
   const router = useRouter();
   const notify = useFeedbackStore((s) => s.notify);
   const [email, setEmail] = useState('');
@@ -109,13 +115,9 @@ export default function EmailChangeForm({ currentEmail }: EmailChangeFormProps) 
         Alteração de E-mail de Login
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-        {currentEmail ? (
+        {currentEmail || loadingEmail ? (
           <>
-            E-mail atual cadastrado:{' '}
-            <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>
-              {currentEmail}
-            </Box>
-            .{' '}
+            E-mail atual cadastrado: <SavedEmail email={currentEmail} />
           </>
         ) : (
           <>Não foi possível carregar o e-mail atual. </>

@@ -19,6 +19,7 @@ import { changeAccountPassword } from '@/services/profile.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { clearUserStores } from '@/stores/sessionStore';
 import { errorsFromApi, focusFirstError, type FieldErrors } from './formErrors';
+import SavedEmail from './SavedEmail';
 import { SETTINGS_ACTIONS_SX } from './settingsStyles';
 
 type Field = 'currentPassword' | 'newPassword' | 'newPasswordConfirmation';
@@ -37,6 +38,8 @@ const EMPTY = { currentPassword: '', newPassword: '', newPasswordConfirmation: '
 type PasswordChangeFormProps = {
   /** Where the reset link goes; `undefined` when the profile could not be loaded. */
   currentEmail: string | undefined;
+  /** It is still on its way: nothing failed yet. */
+  loadingEmail?: boolean;
 };
 
 /**
@@ -44,7 +47,11 @@ type PasswordChangeFormProps = {
  * link. The backend ends every session and e-mails a security notice (RF 15.4),
  * so the user logs in again.
  */
-export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormProps) {
+export default function PasswordChangeForm({
+  currentEmail,
+  loadingEmail = false,
+}: PasswordChangeFormProps) {
+  const emailFailed = !currentEmail && !loadingEmail;
   const router = useRouter();
   const notify = useFeedbackStore((s) => s.notify);
   const [values, setValues] = useState(EMPTY);
@@ -225,23 +232,19 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
       <Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Prefere redefinir via e-mail seguro?
-          {currentEmail ? (
+          {emailFailed ? null : (
             <>
               {' '}
-              O link vai para{' '}
-              <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>
-                {currentEmail}
-              </Box>
-              .
+              O link vai para <SavedEmail email={currentEmail} />
             </>
-          ) : null}
+          )}
         </Typography>
-        {currentEmail ? null : (
+        {emailFailed ? (
           <Typography id={RESET_UNAVAILABLE_ID} variant="body2" sx={{ mb: 1.5 }}>
             Não foi possível carregar o seu e-mail para enviar o link. Atualize a página e tente
             novamente.
           </Typography>
-        )}
+        ) : null}
         <PillButton
           type="button"
           tone="primarySoftOutline"
@@ -250,7 +253,7 @@ export default function PasswordChangeForm({ currentEmail }: PasswordChangeFormP
           onClick={handleSendResetLink}
           loading={sendingLink}
           disabled={!currentEmail || linkWait.waiting}
-          aria-describedby={currentEmail ? undefined : RESET_UNAVAILABLE_ID}
+          aria-describedby={emailFailed ? RESET_UNAVAILABLE_ID : undefined}
           sx={{ width: { xs: '100%', sm: 'auto' }, minHeight: 44, justifyContent: 'center' }}
         >
           {linkWait.label ?? 'Enviar link de redefinição para meu e-mail'}

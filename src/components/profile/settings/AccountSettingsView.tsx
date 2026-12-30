@@ -263,9 +263,9 @@ export default function AccountSettingsView({ role }: AccountSettingsViewProps) 
           <Divider />
           <CardContent sx={SECTION_CONTENT_SX}>
             <Stack spacing={4}>
-              <EmailChangeForm currentEmail={currentEmail} />
+              <EmailChangeForm currentEmail={currentEmail} loadingEmail={sensitivePii.loading} />
               <Divider />
-              <PasswordChangeForm currentEmail={currentEmail} />
+              <PasswordChangeForm currentEmail={currentEmail} loadingEmail={sensitivePii.loading} />
             </Stack>
           </CardContent>
         </Card>
