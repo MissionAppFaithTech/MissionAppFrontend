@@ -344,16 +344,19 @@ test.describe('Conta trocada', () => {
     const other = await context.newPage();
     await context.clearCookies({ name: /^__Host-ma-/ });
     await login(other, bruno.email, bruno.password);
-    await page.getByRole('button', { name: /salvar configurações/i }).click();
 
-    await expect(
-      visible(page.getByText('A conta mudou em outra aba. Reabra a página.')).first()
-    ).toBeVisible();
+    // Nothing is pressed: the open tab finds out by itself and drops what was typed.
+    await expect(page.getByText('A conta mudou em outra aba. Reabra a página.')).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    expect(await page.locator('body').innerText()).not.toContain('Mensagem da Ana');
+    await expectAccessible(page);
     for (const account of [ana, bruno]) {
       expect(donationMessageOf(account)).toBe('');
     }
     // Ana's page must not sign Bruno out either.
     await openSettings(other);
+    await page.getByRole('button', { name: 'Reabrir a página' }).click();
+    await expect(page.getByLabel(/mensagem de gratidão e direcionamento/i)).toHaveValue('');
   });
 
   test('signing in over another account leaves one session, and ends the other', async ({
@@ -391,7 +394,13 @@ test.describe('Conta trocada', () => {
 
     await page.goto('/profile/settings');
 
-    const clean = visible(page.getByRole('button', { name: 'Limpar sessão e entrar novamente' }));
+    await expect(page).toHaveURL(/\/auth\/session-conflict$/);
+    const oldScreen = await context.newPage();
+    await oldScreen.goto('/auth/session-conflict');
+    const cleanIn = (tab: Page) =>
+      visible(tab.getByRole('button', { name: 'Limpar sessão e entrar novamente' }));
+    await expect(cleanIn(oldScreen)).toBeEnabled();
+    const clean = cleanIn(page);
     await expect(clean).toBeVisible();
     await expect(
       visible(page.getByText(/Encontramos sessões que não conseguimos identificar/))
@@ -406,7 +415,59 @@ test.describe('Conta trocada', () => {
     await expect(page).toHaveURL(/\/login$/);
     expect(await sessionCookies(context)).toEqual([]);
     await login(page, ana.email, ana.password);
+    const entered = await sessionCookies(context);
+
+    // The other tab still shows the conflict: its button must not end the new session.
+    await cleanIn(oldScreen).click();
+    await expect(oldScreen).toHaveURL(/\/profile\//);
+    expect(await sessionCookies(context)).toEqual(entered);
     await second.close();
+  });
+
+  test('two sign-ins of one person: the latest stays, without asking anything', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const ana = await signedInMissionary(page);
+    const older = await sessionCookies(context);
+    await context.clearCookies();
+    // The time of a sign-in counts in seconds.
+    await page.waitForTimeout(1_100);
+    await login(page, ana.email, ana.password);
+    const latest = await sessionCookies(context);
+    await context.addCookies(older);
+
+    await page.goto('/profile/settings');
+
+    await expect(settingsHeading(page).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\/settings$/);
+    const byName = (a: Cookie, b: Cookie) => a.name.localeCompare(b.name);
+    expect((await sessionCookies(context)).sort(byName)).toEqual(latest.sort(byName));
+  });
+
+  test('two sign-ins copied to another browser: nothing is chosen or removed', async ({
+    page,
+    context,
+    browser,
+  }) => {
+    test.slow();
+    const ana = await signedInMissionary(page);
+    const older = await sessionCookies(context);
+    await context.clearCookies();
+    await login(page, ana.email, ana.password);
+    const thief = await browser.newContext();
+    const copied = [...older, ...(await sessionCookies(context))];
+    await thief.addCookies(copied);
+    const stolen = await thief.newPage();
+
+    await stolen.goto('/profile/settings');
+
+    await expect(stolen).toHaveURL(/\/auth\/session-conflict$/);
+    expect(await stolen.content()).not.toContain(ana.username);
+    expect(await sessionCookies(thief)).toHaveLength(copied.length);
+    expect(openSessions(ana)).toBe(2);
+    await thief.close();
   });
 });
 
@@ -431,13 +492,51 @@ test.describe('Saída', () => {
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByText(account.email)).toHaveCount(0);
 
-    await other.getByRole('button', { name: /salvar configurações/i }).click();
+    // The other tab was not touched since.
     await expect(other).toHaveURL(/\/login\?reason=expired/);
     expect(donationMessageOf(account)).toBe('');
   });
 
-  test('two tabs signing in at the same moment end with one session', async ({ page, context }) => {
+  test('a page kept for the Back button comes back hidden until it is checked', async ({
+    page,
+    context,
+  }) => {
+    const account = await signedInMissionary(page);
+    await openSettings(page);
+    const email = visible(page.getByText(account.email)).first();
+    // Playwright turns the real cache off: these are the events a browser sends around it.
+    const transition = (type: 'pagehide' | 'pageshow') =>
+      page.evaluate(
+        (name) => window.dispatchEvent(new PageTransitionEvent(name, { persisted: true })),
+        type
+      );
+    let release = () => {};
+    let held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/auth/local-state', async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await transition('pagehide');
+    await transition('pageshow');
+    await expect(page.getByText(account.email).first()).toBeHidden();
+    release();
+    await expect(email).toBeVisible();
+
+    held = Promise.resolve();
+    await transition('pagehide');
+    await context.clearCookies({ name: /^__Host-ma-/ });
+    await transition('pageshow');
+    await expect(page).toHaveURL(/\/login\?reason=expired/);
+    await expect(page.getByText(account.email)).toHaveCount(0);
+  });
+
+  test('two tabs signing in at the same moment share one sign-in', async ({ page, context }) => {
     test.slow();
+    let entries = 0;
+    context.on('request', (request) => {
+      if (request.url().endsWith('/api/auth/login')) entries += 1;
+    });
     const account = await createMissionary(page.request);
     const tabs = [page, await context.newPage()];
     for (const tab of tabs) {
@@ -452,9 +551,10 @@ test.describe('Saída', () => {
     );
     for (const tab of tabs) await expect(tab).toHaveURL(/\/profile\//);
 
+    expect(entries).toBe(1);
     expect(await sessionCookies(context)).toHaveLength(2);
     expect(openSessions(account)).toBe(1);
-    await openSettings(page);
+    for (const tab of tabs) await openSettings(tab);
   });
 
   test('signing out works after the access ended and ends the session on the API', async ({

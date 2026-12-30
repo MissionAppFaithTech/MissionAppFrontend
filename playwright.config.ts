@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
-import { SESSION_COOKIE_ACTIVE_KID, SESSION_COOKIE_KEYS_JSON } from './e2e/support/session-keys';
+import {
+  SESSION_ACTION_ACTIVE_KID,
+  SESSION_ACTION_KEYS_JSON,
+  SESSION_COOKIE_ACTIVE_KID,
+  SESSION_COOKIE_KEYS_JSON,
+} from './e2e/support/session-keys';
 
 /** Google Chrome by default; `PW_BUNDLED_CHROMIUM=1` uses Playwright's Chromium where Chrome is not installed. */
 const chromeChannel = process.env.PW_BUNDLED_CHROMIUM ? {} : { channel: 'chrome' };
@@ -62,6 +67,8 @@ export default defineConfig({
         MEDIA_ORIGINS: `http://localhost:${mockApiPort} https://storage.e2e.test`,
         SESSION_COOKIE_KEYS_JSON,
         SESSION_COOKIE_ACTIVE_KID,
+        SESSION_ACTION_KEYS_JSON,
+        SESSION_ACTION_ACTIVE_KID,
         REPLAY_STORE_URL: `redis://127.0.0.1:${replayStorePort}`,
         SITE_ORIGIN: webUrl,
       },

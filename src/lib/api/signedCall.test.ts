@@ -93,6 +93,7 @@ describe('callSigned', () => {
     ['nothing', { state: 'absent' }, 'E_SESSION_ENDED', 1],
     ['another account', { state: 'active', contextId: 'bruno' }, 'E_CONTEXT_CHANGED', 0],
     ['two sessions', { state: 'conflict' }, 'E_SESSION_CONFLICT', 0],
+    ['two sign-ins of one person', { state: 'several' }, 'E_CONTEXT_CHANGED', 0],
     ['something this site cannot read now', { state: 'unavailable' }, 'E_AUTH_UNAVAILABLE', 0],
   ])('without the key, and with %s in the browser', async (_what, state, code, ends) => {
     vi.mocked(browserKeyOf).mockResolvedValue(null);

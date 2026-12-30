@@ -1,4 +1,4 @@
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
 import { browserHeaders } from '@/lib/auth/browserId';
@@ -50,6 +50,8 @@ export function sessionContents(
 }
 
 const SIGN_OUT_PATH = '/api/auth/logout';
+/** The person leaves this browser anyway, so the API's confirmation is not worth more. */
+const SIGN_OUT_TIMEOUT_MS = 1_500;
 
 /**
  * Signs in or signs up: creates this browser's proof, asks the API for a session bound
@@ -101,10 +103,10 @@ export async function openSessionWith<T>(
 }
 
 /**
- * Ends the previous session only when its own key asked for it: someone who signs in with
+ * Ends another session of this browser only when its own key asked for it: someone with
  * cookies copied from another person must not sign that person out.
  */
-async function takeLeave(session: SealedSession, { body, headers: sent }: Farewell) {
+export async function takeLeave(session: SealedSession, { body, headers: sent }: Farewell) {
   const url = `${publicOrigin()}${SIGN_OUT_PATH}`;
   try {
     const signed = await verifyRequest(new Request(url, { method: 'POST', headers: sent, body }), {
@@ -131,6 +133,7 @@ export async function endRemotely(
   try {
     await backendFetch('/auth/logout', {
       method: 'DELETE',
+      signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
       body: { fid: session.fid },
       signed,
       headers: {
@@ -148,11 +151,4 @@ export async function endRemotely(
 /** Removes one session from this browser, in a Server Action or route. */
 export async function forgetSession(contextId: string): Promise<void> {
   writeCookies(await cookies(), cookiesToRemove(cookiesOf(contextId)));
-}
-
-/** Every session cookie the browser sent, whatever it holds. */
-export async function sentSessionCookies(): Promise<string[]> {
-  const raw = (await headers()).get('cookie') ?? '';
-  const names = raw.split(';').map((pair) => pair.split('=')[0].trim());
-  return [...new Set(names.filter(isSessionCookie))];
 }

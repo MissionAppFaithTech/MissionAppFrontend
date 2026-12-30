@@ -1,12 +1,15 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SESSION_EXPIRED_EVENT, SESSION_TEXT, clearLocalSession } from '@/lib/session/pageSession';
+import { SESSION_EXPIRED_EVENT, SESSION_TEXT } from '@/lib/session/pageSession';
+import { clearConflict } from '@/lib/session/clearConflict';
+import { keepLatestSession } from '@/lib/session/keepLatest';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
 import { clearUserStores } from '@/stores/sessionStore';
 import {
   SessionConflict,
   SessionEnded,
+  SessionReconcile,
   SessionResume,
   SessionUnavailable,
 } from './SessionRecovery';
@@ -14,11 +17,9 @@ import {
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/session/renewSession', () => ({ renewSession: vi.fn() }));
+vi.mock('@/lib/session/keepLatest', () => ({ keepLatestSession: vi.fn() }));
 vi.mock('@/stores/sessionStore', () => ({ clearUserStores: vi.fn() }));
-vi.mock('@/lib/session/pageSession', async (original) => ({
-  ...(await original<typeof import('@/lib/session/pageSession')>()),
-  clearLocalSession: vi.fn(),
-}));
+vi.mock('@/lib/session/clearConflict', () => ({ clearConflict: vi.fn() }));
 
 const ended = vi.fn();
 const onEnd = (event: Event) => ended((event as CustomEvent).detail);
@@ -77,11 +78,9 @@ describe('SessionResume', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.changed);
   });
 
-  it('offers to clean the browser on a conflict', async () => {
+  it('goes to the conflict screen when there is one', async () => {
     await resume({ kind: 'conflict' });
-    expect(
-      screen.getByRole('button', { name: 'Limpar sessão e entrar novamente' })
-    ).toBeInTheDocument();
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/auth/session-conflict');
   });
 
   it('keeps the session while the renewal is out and tries again when asked', async () => {
@@ -161,23 +160,23 @@ describe('SessionUnavailable', () => {
 describe('SessionConflict', () => {
   const button = () => screen.getByRole('button', { name: 'Limpar sessão e entrar novamente' });
 
-  it('explains itself first and then cleans the whole browser', async () => {
-    vi.mocked(clearLocalSession).mockResolvedValue(true);
-    render(<SessionConflict />);
+  it('explains itself first and then cleans what it saw', async () => {
+    vi.mocked(clearConflict).mockResolvedValue('cleared');
+    render(<SessionConflict receipt="receipt-1" />);
     expect(screen.getByText(SESSION_TEXT.conflict)).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     await userEvent.click(button());
 
-    expect(clearLocalSession).toHaveBeenCalledExactlyOnceWith();
+    expect(clearConflict).toHaveBeenCalledExactlyOnceWith('receipt-1');
     expect(clearUserStores).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledWith('/login');
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('stays, with a reason, when the browser could not be cleaned', async () => {
-    vi.mocked(clearLocalSession).mockResolvedValue(false);
-    render(<SessionConflict />);
+    vi.mocked(clearConflict).mockResolvedValue('offline');
+    render(<SessionConflict receipt="receipt-1" />);
 
     await userEvent.click(button());
 
@@ -186,13 +185,46 @@ describe('SessionConflict', () => {
     expect(router.replace).not.toHaveBeenCalled();
     expect(clearUserStores).not.toHaveBeenCalled();
 
-    let finish = (_cleared: boolean) => {};
-    vi.mocked(clearLocalSession).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish = (_result: 'cleared') => {};
+    vi.mocked(clearConflict).mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await userEvent.click(button());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button')).toBeDisabled();
-    await act(async () => finish(true));
+    await act(async () => finish('cleared'));
     expect(router.replace).toHaveBeenCalledWith('/login');
+  });
+
+  it('looks again, and cleans nothing, when the sessions changed meanwhile', async () => {
+    vi.mocked(clearConflict).mockResolvedValue('changed');
+    render(<SessionConflict receipt="old" />);
+
+    await userEvent.click(button());
+
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(clearUserStores).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(button()).toBeEnabled();
+  });
+
+  it('asks for another receipt before the two minutes end, only while it is seen', async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { rerender, unmount } = render(<SessionConflict receipt="receipt-1" />);
+    act(() => void vi.advanceTimersByTime(119_000));
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    visibility.mockReturnValue('visible');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+
+    rerender(<SessionConflict receipt="receipt-2" />);
+    act(() => void vi.advanceTimersByTime(119_000));
+    expect(router.refresh).toHaveBeenCalledTimes(2);
+    unmount();
+    act(() => void vi.advanceTimersByTime(600_000));
+    expect(router.refresh).toHaveBeenCalledTimes(2);
+    visibility.mockRestore();
   });
 });
 
@@ -200,4 +232,37 @@ it('SessionEnded leaves and says why', () => {
   render(<SessionEnded />);
   expect(ended).toHaveBeenCalledExactlyOnceWith('expired');
   expect(screen.getByRole('status')).toHaveTextContent(SESSION_TEXT.expired);
+});
+
+describe('SessionReconcile', () => {
+  const settle = async (...results: Awaited<ReturnType<typeof keepLatestSession>>[]) => {
+    for (const result of results) vi.mocked(keepLatestSession).mockResolvedValueOnce(result);
+    await act(async () => {
+      render(<SessionReconcile />);
+    });
+  };
+
+  it('settles by itself and asks for the page again', async () => {
+    await settle('done');
+    expect(keepLatestSession).toHaveBeenCalledTimes(1);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to the conflict screen when the latest session cannot be confirmed', async () => {
+    await settle('conflict');
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/auth/session-conflict');
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('while the server is out, waits for the person to try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await settle('unavailable', 'done');
+    expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.unavailable);
+    await act(async () => vi.advanceTimersByTime(6_000));
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(keepLatestSession).toHaveBeenCalledTimes(2);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
 });

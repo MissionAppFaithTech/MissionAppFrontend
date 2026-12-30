@@ -289,6 +289,25 @@ describe('POST /api/auth/logout', () => {
     expect(cookieWrites).toEqual([]);
   });
 
+  it('waits a second and a half for the API at most', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    backendMock.backendFetch.mockImplementation(
+      (_path, { signal }: { signal?: AbortSignal } = {}) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener('abort', () => reject(signal.reason as Error))
+        )
+    );
+    const start = performance.now();
+    const response = await logout(await signedRequest(LOGOUT));
+    const waited = performance.now() - start;
+
+    await expect(response.json()).resolves.toEqual({ data: { confirmed: false } });
+    expect(sessionCookieNames()).toEqual([]);
+    expect(waited).toBeGreaterThan(1_400);
+    expect(waited).toBeLessThan(2_500);
+    consoleError.mockRestore();
+  });
+
   it('still clears the browser when the API does not confirm, and says so', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     backendMock.backendFetch.mockRejectedValue(new TypeError('fetch failed'));

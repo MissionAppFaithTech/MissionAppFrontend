@@ -79,6 +79,7 @@ async function signer(): Promise<Pick<SignedSend, 'key' | 'contextId'>> {
 async function whyNoKey(contextId?: string): Promise<Parameters<typeof sessionFailure>[0]> {
   const now = contextId ? await readLocalState() : null;
   if (now?.state === 'conflict') return { kind: 'conflict' };
+  if (now?.state === 'several') return { kind: 'changed' };
   if (now?.state === 'unavailable') {
     return { kind: 'unavailable', retryAfterSeconds: DEFAULT_RETRY_SECONDS };
   }

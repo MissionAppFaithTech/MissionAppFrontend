@@ -41,3 +41,4 @@ Quando um ADR do frontend depende de um ADR do backend, ele cita o número e o l
 | [ADR-0010](./0010-sessao-cifrada-no-bff-e-renovacao-por-uma-aba.md)               | Sessão Cifrada no BFF e Renovação por uma Única Aba                    | 🟠 Reenvio da renovação substituído pelo ADR-0012 |
 | [ADR-0011](./0011-regras-de-script-e-paginas-geradas-a-cada-visita.md)            | Regras de Script e Páginas Geradas a cada Visita                       | 🟢 Aceito                                         |
 | [ADR-0012](./0012-chave-do-navegador-e-pedidos-assinados.md)                      | Chave do Navegador e Pedidos Assinados                                 | 🟢 Aceito                                         |
+| [ADR-0013](./0013-abas-que-compartilham-a-sessao.md)                              | Abas que Compartilham a Sessão                                         | 🟢 Aceito                                         |

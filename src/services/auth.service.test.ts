@@ -22,16 +22,20 @@ describe('auth.service', () => {
     const user = { id: '1', fullName: 'Admin Seed', email: null } as never;
     vi.mocked(enterSigned).mockResolvedValue({ user });
 
+    const onWait = vi.fn();
     await expect(
-      login({ login: '  Admin@MissionApp.test ', password: 'Password123!' })
+      login({ login: '  Admin@MissionApp.test ', password: 'Password123!' }, onWait)
     ).resolves.toEqual({ user });
 
-    expect(enterSigned).toHaveBeenCalledExactlyOnceWith({
-      path: '/api/auth/login',
-      purpose: 'auth.login',
-      confidential: { login: 'admin@missionapp.test', password: 'Password123!' },
-      fallbackMessage: expect.any(String),
-    });
+    expect(enterSigned).toHaveBeenCalledExactlyOnceWith(
+      {
+        path: '/api/auth/login',
+        purpose: 'auth.login',
+        confidential: { login: 'admin@missionapp.test', password: 'Password123!' },
+        fallbackMessage: expect.any(String),
+      },
+      { onWait }
+    );
   });
 
   describe('password reset', () => {

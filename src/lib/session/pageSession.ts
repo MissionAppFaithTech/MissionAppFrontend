@@ -2,6 +2,7 @@ import { ApiError } from '@/lib/api/apiError';
 import type { SessionSnapshot } from '@/lib/auth/session';
 import { serverNow } from '@/lib/session/clock';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
+import { announceSessionChange } from '@/lib/session/sessionChannel';
 
 /** Texts of ADR-0010, shared by the forms and the screens. */
 export const SESSION_TEXT = {
@@ -39,7 +40,9 @@ export function announceSessionEnd(reason: SessionEnd) {
 export async function leaveOnPurpose<T>(action: () => Promise<T>): Promise<T> {
   leaving = { unsaid: null };
   try {
-    return await action();
+    const result = await action();
+    announceSessionChange();
+    return result;
   } catch (error) {
     const { unsaid } = leaving;
     leaving = null;
@@ -47,6 +50,9 @@ export async function leaveOnPurpose<T>(action: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
+
+/** The person asked to leave from this page: it is already on its way out. */
+export const isLeaving = () => leaving !== null;
 
 type PageSession = { contextId: string; browserKey: string; accessExpiresAt: number };
 
@@ -148,14 +154,15 @@ export async function ensureSession(options?: { byPerson: boolean }): Promise<st
 }
 
 /** Removes the page's ended session from this browser. Best effort. */
-export async function clearLocalSession(contextId?: string): Promise<boolean> {
+export async function clearLocalSession(contextId: string): Promise<boolean> {
   try {
     const response = await fetch('/api/auth/clear-local', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(contextId ? { contextId } : {}),
+      body: JSON.stringify({ contextId }),
       cache: 'no-store',
     });
+    if (response.ok) announceSessionChange();
     return response.ok;
   } catch {
     return false;

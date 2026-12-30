@@ -40,7 +40,9 @@ export function toApiGender(gender: Gender | '' | undefined): 'MALE' | 'FEMALE' 
  * `password`, `passwordConfirmation`) is sealed in the browser into
  * `encryptedEnvelope` so the Next.js BFF never sees plaintext PII (ADR-0046).
  */
-export async function registerAccount(payload: SignupPayload): Promise<{ user: AuthUser }> {
+export async function registerAccount(
+  payload: SignupPayload
+): Promise<{ user: Pick<AuthUser, 'role'> }> {
   const { fullName, username, gender, email, phoneNumber, password, passwordConfirmation } =
     payload;
   return enterSigned({

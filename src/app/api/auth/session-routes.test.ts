@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTEXT,
   LAPSED,
+  OLDER,
   SESSION,
   backendError,
   backendMock,
@@ -14,17 +15,21 @@ import {
   resetActionHarness,
   sessionCookieNames,
   setCookie,
+  sentCookies,
   signIn,
   signInLapsed,
+  signInOnTwoTabs,
   signInTwice,
   signInWithUnknownKey,
   signOut,
 } from '@/test/actionHarness';
+import { actionKeys, issueClearReceipt } from '@/lib/session/clearReceipt';
 import { POST as clearLocal } from './clear-local/route';
 import { GET as localState } from './local-state/route';
 import { POST as check } from './refresh/check/route';
 import { POST as resume } from './refresh/resume/route';
 import { POST as refresh } from './refresh/route';
+import { GET as confirmSession } from './session/route';
 import { testBrowserKey } from '@/test/sealedSession';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
@@ -66,6 +71,15 @@ describe('GET /api/auth/local-state', () => {
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
+  it('names the latest session and the older ones of the same person', async () => {
+    signInOnTwoTabs();
+    await expect((await localState()).json()).resolves.toEqual({
+      state: 'several',
+      latest: { contextId: CONTEXT, browserKey: SESSION.browserKey },
+      older: [{ contextId: OLDER.contextId, browserKey: OLDER.browserKey }],
+    });
+  });
+
   it.each([
     ['absent', signOut],
     ['conflict', signInTwice],
@@ -73,6 +87,28 @@ describe('GET /api/auth/local-state', () => {
   ])('is %s without one readable session', async (state, prepare) => {
     prepare();
     await expect((await localState()).json()).resolves.toEqual({ state });
+  });
+});
+
+describe('GET /api/auth/session', () => {
+  const ask = (contextId: string | null) => confirmSession(pageRequest('/', {}, contextId));
+
+  it('tells the role once the API confirms the session, and nothing else', async () => {
+    signIn();
+    mockBackend({
+      'GET /auth/session': () => ({
+        data: { session: { sub: SESSION.sub, contextId: CONTEXT, role: 'MISSIONARY' } },
+      }),
+    });
+    const response = await ask(CONTEXT);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    await expect(response.json()).resolves.toEqual({ data: { role: 'MISSIONARY' } });
+  });
+
+  it('is refused without the context of the session, before the API is asked', async () => {
+    signIn();
+    expect((await ask(null)).status).toBe(409);
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -242,16 +278,41 @@ describe('POST /api/auth/clear-local', () => {
     expect(setCookies(response).every((line) => line.includes('1970'))).toBe(true);
   });
 
-  it('removes every session cookie of the browser when nothing is named', async () => {
-    signInTwice();
-    setCookie('__Host-ma-device', 'this-browser');
-    const response = await clearLocal(post({}));
-    expect(cleared(response).sort()).toEqual(sessionCookieNames().sort());
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  describe('with the receipt of the conflict screen', () => {
+    const receiptNow = () => issueClearReceipt(sentCookies(), actionKeys());
+
+    it('removes every session cookie of the browser', async () => {
+      signInTwice();
+      setCookie('__Host-ma-device', 'this-browser');
+      const response = await clearLocal(post({ receipt: await receiptNow() }));
+      expect(response.status).toBe(204);
+      expect(cleared(response).sort()).toEqual(sessionCookieNames().sort());
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+    });
+
+    it('removes nothing when the person has signed in since then', async () => {
+      signInTwice();
+      const receipt = await receiptNow();
+      signIn();
+      const response = await clearLocal(post({ receipt }));
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({ code: 'E_CONTEXT_CHANGED' });
+      expect(cleared(response)).toEqual([]);
+    });
+
+    it.each([{}, { receipt: '' }, { receipt: 'forged' }])(
+      'removes nothing with %o',
+      async (body) => {
+        signInTwice();
+        const response = await clearLocal(post(body));
+        expect([409, 422]).toContain(response.status);
+        expect(cleared(response)).toEqual([]);
+      }
+    );
   });
 
   it('refuses another site and an invalid session', async () => {
-    const foreign = post({});
+    const foreign = post({ contextId: CONTEXT });
     foreign.headers.delete('origin');
     const refused = await clearLocal(foreign);
     expect(refused.status).toBe(403);

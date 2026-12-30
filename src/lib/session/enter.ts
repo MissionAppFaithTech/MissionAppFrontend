@@ -3,9 +3,11 @@ import { ApiError, CONNECTION_ERROR } from '@/lib/api/client';
 import { sendSigned } from '@/lib/api/signedCall';
 import { sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
 import { explainRefusedEnvelope } from '@/lib/crypto/sealedClient';
+import { signedFarewell } from '@/lib/session/farewell';
 import { readLocalState } from '@/lib/session/localState';
-import { enterPageSession } from '@/lib/session/pageSession';
-import { exclusively } from '@/lib/session/renewSession';
+import { enterPageSession, pageContextId } from '@/lib/session/pageSession';
+import { exclusively, supportsAuthLock } from '@/lib/session/renewSession';
+import { announceSessionChange } from '@/lib/session/sessionChannel';
 import { settleAll } from '@/lib/settleAll';
 import {
   BrowserKeyUnavailableError,
@@ -15,7 +17,6 @@ import {
   keepOnlyBrowserKey,
 } from '@/lib/signature/browserKeys';
 import { BOOTSTRAP } from '@/lib/signature/profile';
-import { loadSigner } from '@/lib/signature/signedFetch';
 
 type Entry = {
   path: '/api/auth/login' | '/api/auth/signup';
@@ -26,16 +27,15 @@ type Entry = {
   fallbackMessage: string;
 };
 
+/** Held by a tab while it signs in, apart from renewals and sign-outs. */
+const ENTRY_LOCK = 'ma:enter';
+
 type Entered = { user: AuthUser; contextId: string; accessExpiresAt: number };
 
 /** Signed sign-out of the session this browser has now, which the new one replaces. */
 async function farewell() {
   const now = await readLocalState();
-  const key = now.state === 'active' ? await browserKeyOf(now.browserKey) : null;
-  if (now.state !== 'active' || !key) return undefined;
-  const { signRequest } = await loadSigner();
-  const url = `${location.origin}/api/auth/logout`;
-  return signRequest(key, { method: 'POST', url, contextId: now.contextId, data: {} });
+  return now.state === 'active' ? signedFarewell(now) : undefined;
 }
 
 /** Makes a key, seals the fields for it and signs. Nothing of this is ever repeated. */
@@ -57,6 +57,7 @@ async function enter({ path, purpose, confidential, publicFields, fallbackMessag
     );
     await keepOnlyBrowserKey(key.thumbprint);
     enterPageSession({ ...session, browserKey: key.thumbprint });
+    announceSessionChange();
     return { user };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
@@ -67,15 +68,65 @@ async function enter({ path, purpose, confidential, publicFields, fallbackMessag
 }
 
 /**
- * Opens a session tied to a new key of this browser (ADR-0012), while no other tab
- * enters, renews or leaves.
+ * Runs `task` while no other tab signs in, telling whether it had to wait for one. Always
+ * taken before the lock of {@link exclusively}, which a renewal also holds.
+ */
+async function oneAtATime<T>(
+  task: (waited: boolean) => Promise<T>,
+  onWait?: () => void
+): Promise<T> {
+  if (!supportsAuthLock()) return task(false);
+  const { locks } = navigator;
+  const first = await locks.request(ENTRY_LOCK, { ifAvailable: true }, async (lock) =>
+    lock ? { result: await task(false) } : null
+  );
+  if (first) return first.result;
+  onWait?.();
+  return locks.request(ENTRY_LOCK, {}, () => task(true));
+}
+
+/**
+ * The session that another tab opened while this one waited, once the API confirms it.
  *
+ * @param before Session of this page when the person pressed the button.
+ * @returns `null` when there is none to use: this tab signs in by itself.
+ */
+async function sessionOfAnotherTab(before: string | null) {
+  const now = await readLocalState();
+  if (now.state !== 'active' || now.contextId === before) return null;
+  const { contextId, browserKey, accessExpiresAt } = now;
+  if (!(await browserKeyOf(browserKey))) return null;
+  const response = await fetch('/api/auth/session', {
+    headers: { 'x-missionapp-context': contextId },
+    cache: 'no-store',
+  });
+  if (!response.ok) return null;
+  const { data } = (await response.json()) as { data: Pick<AuthUser, 'role'> };
+  enterPageSession({ contextId, browserKey, accessExpiresAt });
+  return { user: data };
+}
+
+/**
+ * Opens a session tied to a new key of this browser (ADR-0012), while no other tab
+ * enters, renews or leaves. A sign-in that waited for another tab uses the session that tab
+ * has just opened, and its own password is not sent.
+ *
+ * @param options.onWait Another tab is signing in: tell the person.
  * @throws {BrowserKeyUnavailableError} This browser cannot keep a key; nothing was sent.
  * @throws {ApiError} The refusal, for the form.
  */
-export async function enterSigned(entry: Entry): Promise<{ user: AuthUser }> {
+export async function enterSigned(
+  entry: Entry,
+  options?: { onWait: () => void }
+): Promise<{ user: Pick<AuthUser, 'role'> }> {
   try {
-    return await exclusively(() => enter(entry));
+    const before = await pageContextId();
+    return await oneAtATime(async (waited) => {
+      // Only a sign-in: what a sign-up form asks for is another account.
+      const shared =
+        waited && entry.path === '/api/auth/login' ? await sessionOfAnotherTab(before) : null;
+      return shared ?? exclusively(() => enter(entry));
+    }, options?.onWait);
   } catch (error) {
     if (error instanceof ApiError || error instanceof BrowserKeyUnavailableError) throw error;
     console.error('[enter]', error);

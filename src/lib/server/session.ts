@@ -24,6 +24,8 @@ export type PageAccess =
   | { kind: 'anonymous' }
   /** The browser has to renew the access first: a render cannot write cookies. */
   | { kind: 'renew'; contextId: string }
+  /** Two tabs signed the same person in at once: the browser settles which stays. */
+  | { kind: 'several' }
   | { kind: 'conflict' }
   | { kind: 'unavailable' };
 

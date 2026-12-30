@@ -15,13 +15,20 @@ export type LoginPayload = {
   password: string;
 };
 
-export async function login(data: LoginPayload): Promise<{ user: AuthUser }> {
-  return enterSigned({
-    path: '/api/auth/login',
-    purpose: 'auth.login',
-    confidential: { login: data.login.trim().toLowerCase(), password: data.password },
-    fallbackMessage: 'Não foi possível conectar ao servidor de autenticação',
-  });
+/** @param onWait Another tab of this browser is signing in; its session will be used. */
+export async function login(
+  data: LoginPayload,
+  onWait: () => void = () => {}
+): Promise<{ user: Pick<AuthUser, 'role'> }> {
+  return enterSigned(
+    {
+      path: '/api/auth/login',
+      purpose: 'auth.login',
+      confidential: { login: data.login.trim().toLowerCase(), password: data.password },
+      fallbackMessage: 'Não foi possível conectar ao servidor de autenticação',
+    },
+    { onWait }
+  );
 }
 
 /**

@@ -18,12 +18,15 @@ const IDENTITY = ['sub', 'fid', 'writerEpoch', 'loginAt', 'exp', 'browserKey'] a
 /**
  * What the browser sent. Only `session` may reach the API.
  * - `none`: signed out. `leftovers` are cookies that open nothing.
- * - `conflict`: more than one session, or cookies that contradict each other.
+ * - `several`: complete sessions of one person, as when two tabs sign in at once. `latest`
+ *   is the one to keep, once the API confirms it.
+ * - `conflict`: sessions of different people, or cookies that contradict each other.
  * - `unavailable`: a problem of this server. The cookies must be kept.
  */
 export type SessionReading =
   | { kind: 'none'; leftovers: string[] }
   | { kind: 'session'; session: SealedSession; leftovers: string[] }
+  | { kind: 'several'; latest: SealedSession; older: SealedSession[]; leftovers: string[] }
   | { kind: 'conflict'; names: string[] }
   | { kind: 'unavailable' };
 
@@ -32,7 +35,7 @@ type Context = { proof?: string; packages: { slot: Slot; value: string }[]; name
 type ContextReading = 'conflict' | 'leftover' | SealedSession;
 
 /** Session cookies of a raw `Cookie` header, duplicates included (`cookies()` hides them). */
-function sessionCookiesIn(header: string): Cookie[] {
+export function sessionCookiesIn(header: string): Cookie[] {
   return header
     .split(';')
     .map((pair) => {
@@ -116,8 +119,17 @@ async function readContext(
 }
 
 /**
+ * Latest sign-in first. The context breaks a tie, byte by byte, so that every server picks
+ * the same one whatever order the cookies arrive in. A renewal never changes this order.
+ */
+function byLatest(a: SealedSession, b: SealedSession): number {
+  if (a.loginAt !== b.loginAt) return b.loginAt - a.loginAt;
+  return a.contextId < b.contextId ? 1 : -1;
+}
+
+/**
  * Finds the session of a request (ADR-0010). Never falls back to an older package,
- * never picks one of several sessions, and never writes or deletes a cookie.
+ * never acts for one of several sessions, and never writes or deletes a cookie.
  *
  * @param header Raw `Cookie` header.
  */
@@ -142,9 +154,11 @@ export async function readSession(
       if (reading === 'leftover') leftovers.push(...context.names);
       else found.push(reading);
     }
-    if (found.length > 1) return conflict;
-    const [session] = found;
-    return session ? { kind: 'session', session, leftovers } : { kind: 'none', leftovers };
+    const [session, ...older] = found.toSorted(byLatest);
+    if (!session) return { kind: 'none', leftovers };
+    if (older.some(({ sub }) => sub !== session.sub)) return conflict;
+    if (older.length > 0) return { kind: 'several', latest: session, older, leftovers };
+    return { kind: 'session', session, leftovers };
   } catch (error) {
     if (error instanceof SessionKeyUnavailableError) return { kind: 'unavailable' };
     throw error;

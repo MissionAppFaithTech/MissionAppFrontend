@@ -242,6 +242,7 @@ describe('renewing the session', () => {
   it.each<[LocalState, object]>([
     [{ state: 'absent' }, EXPIRED],
     [{ state: 'conflict' }, { kind: 'conflict' }],
+    [{ state: 'several' } as LocalState, { kind: 'changed' }],
     [{ state: 'unavailable' }, { kind: 'unavailable', retryAfterSeconds: 5 }],
   ])('with cookies %o there is nothing to send', async (cookies, result) => {
     const site = fakeSite(cookies);

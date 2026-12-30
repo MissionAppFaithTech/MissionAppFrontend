@@ -4,6 +4,7 @@ import { ANONYMOUS_SESSION } from '@/lib/auth/session';
 import { bindPageSession, ensureSession, pageSession } from '@/lib/session/pageSession';
 import { browserKeyOf, createBrowserKey, type BrowserKey } from '@/lib/signature/browserKeys';
 import { mockEnvelopeKeyFetch } from '@/test/envelopeCryptoHelper';
+import { sharedLocks } from '@/test/sharedLocks';
 import { enterSigned } from './enter';
 
 type Parts = { method: string; url: string; contextId: string; data: Record<string, unknown> };
@@ -175,5 +176,88 @@ describe('enterSigned', () => {
     vi.stubGlobal('fetch', async () => new Response(null, { status: 500 }));
     await expect(enterSigned(ENTRY)).rejects.toMatchObject({ status: 0 });
     expect(sent).toEqual([]);
+  });
+});
+
+describe('while another tab is signing in', () => {
+  const SESSION = { state: 'active', contextId: CONTEXT, generation: 0, accessExpiresAt: 9e9 };
+  let confirmation: () => Response;
+  const confirmed: string[] = [];
+
+  beforeEach(() => {
+    confirmed.length = 0;
+    confirmation = () => Response.json({ data: { role: 'SUPPORTER' } });
+    vi.stubGlobal('navigator', { locks: sharedLocks() });
+    const fetchHere = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url !== '/api/auth/session') return fetchHere(url, init);
+      confirmed.push((init.headers as Record<string, string>)['x-missionapp-context']);
+      return confirmation();
+    });
+  });
+
+  /** Two tabs press the button; `first` is what the first one gets. */
+  async function twoTabs(first: () => Response) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answer = async () => {
+      await held;
+      answer = () =>
+        Response.json({ data: { user, contextId: 'own-session', accessExpiresAt: 9e9 } });
+      return first();
+    };
+    const waiting = vi.fn();
+    const one = enterSigned(ENTRY, { onWait: waiting });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const two = enterSigned(ENTRY, { onWait: waiting });
+    await vi.waitFor(() => expect(waiting).toHaveBeenCalledTimes(1));
+    return { one, two, release };
+  }
+  const entered = () => {
+    localState = { ...SESSION, browserKey: sent[0].headers.by };
+    return Response.json({ data: { user, contextId: CONTEXT, accessExpiresAt: 9e9 } });
+  };
+
+  it('the second one waits, sends no password and uses the same session', async () => {
+    const { one, two, release } = await twoTabs(entered);
+    release();
+    await one;
+
+    await expect(two).resolves.toEqual({ user: { role: 'SUPPORTER' } });
+    expect(sent).toHaveLength(1);
+    expect(confirmed).toEqual([CONTEXT]);
+    await expect(pageSession()).resolves.toMatchObject({
+      contextId: CONTEXT,
+      browserKey: sent[0].headers.by,
+    });
+  });
+
+  it('signs in by itself when the first one was refused', async () => {
+    const { one, two, release } = await twoTabs(() =>
+      Response.json({ message: 'E-mail ou senha incorretos.' }, { status: 400 })
+    );
+    release();
+    await expect(one).rejects.toMatchObject({ status: 400 });
+    await expect(two).resolves.toEqual({ user });
+    expect(sent).toHaveLength(2);
+    expect(confirmed).toEqual([]);
+  });
+
+  it('signs in by itself when the API does not confirm the session', async () => {
+    confirmation = () => Response.json({ code: 'E_SESSION_ENDED' }, { status: 401 });
+    const { one, two, release } = await twoTabs(entered);
+    release();
+    await one;
+    await expect(two).resolves.toEqual({ user });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('never shares a sign-up, which would lose the account being created', async () => {
+    const { one, release } = await twoTabs(entered);
+    const signup = enterSigned({ ...ENTRY, path: '/api/auth/signup', purpose: 'auth.signup' });
+    release();
+    await one;
+    await expect(signup).resolves.toEqual({ user });
+    expect(sent.map(({ url }) => url.split('/').at(-1))).toContain('signup');
   });
 });

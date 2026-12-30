@@ -408,3 +408,65 @@ describe('cookie keys', () => {
     expect(() => parseSessionKeys(json, active)).toThrow(/^Session cookie key unavailable$/);
   });
 });
+
+describe('several sessions in one browser', () => {
+  /** Every order of a list. */
+  const ordersOf = <T>(items: T[]): T[][] =>
+    items.length < 2
+      ? [items]
+      : items.flatMap((item, at) =>
+          ordersOf(items.toSpliced(at, 1)).map((rest) => [item, ...rest])
+        );
+
+  /** Cookies of each session, so that they can be sent in any order. */
+  async function sessionsOf(sub: string, starts: number[]) {
+    const sessions = [];
+    for (const loginAt of starts) {
+      const { contents, browser } = await signedIn({ sub, loginAt });
+      sessions.push({ contextId: contents.contextId, header: browser.header });
+    }
+    return sessions;
+  }
+  const headerOf = (sessions: { header: string }[]) =>
+    sessions.map(({ header }) => header).join('; ');
+
+  it('of one person: the latest sign-in is chosen', async () => {
+    const now = nowInSeconds();
+    const sessions = await sessionsOf(randomUUID(), [now - 30, now - 10, now - 20]);
+    const reading = await read(headerOf(sessions));
+
+    expect(reading).toMatchObject({
+      kind: 'several',
+      latest: { contextId: sessions[1].contextId },
+    });
+    if (reading.kind !== 'several') throw new Error('expected several sessions');
+    expect(reading.older.map(({ contextId }) => contextId).sort()).toEqual(
+      [sessions[0].contextId, sessions[2].contextId].sort()
+    );
+  });
+
+  it('started together: every one of the 24 orders chooses the same', async () => {
+    const start = nowInSeconds() - 10;
+    const sessions = await sessionsOf(randomUUID(), [start, start, start, start]);
+    const highest = sessions
+      .map(({ contextId }) => contextId)
+      .sort()
+      .at(-1);
+
+    const orders = ordersOf(sessions);
+    expect(orders).toHaveLength(24);
+    for (const order of orders) {
+      expect(await read(headerOf(order))).toMatchObject({
+        kind: 'several',
+        latest: { contextId: highest },
+      });
+    }
+  });
+
+  it('of different people: nobody is chosen', async () => {
+    const [mine] = await sessionsOf(randomUUID(), [nowInSeconds() - 10]);
+    const [theirs] = await sessionsOf(randomUUID(), [nowInSeconds() - 5]);
+    const reading = await read(headerOf([mine, theirs]));
+    expect(reading.kind).toBe('conflict');
+  });
+});

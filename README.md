@@ -245,6 +245,8 @@ corepack enable   # passa a usar o pnpm fixado em packageManager
    | `BFF_SHARED_SECRET`    | Obrigatória para entrar. Mesmo valor da API: prova que o pedido vem do site e repassa o IP real do usuário (ADR-0012). Nunca `NEXT_PUBLIC_`. |
    | `REPLAY_STORE_URL`     | Obrigatória para entrar. Dragonfly principal da API, onde ficam os números de uso único dos pedidos assinados (ADR-0012).                    |
 
+   As chaves `SESSION_COOKIE_KEYS_JSON` e `SESSION_ACTION_KEYS_JSON` também são obrigatórias para entrar e para limpar sessões em conflito: o `.env.example` mostra como gerar cada uma.
+
    Para usar o site de verdade, suba também o [backend](https://github.com/MissionAppFaithTech/MissionAppBackend) na porta `3333`.
 
 4. **▶️ Inicie o servidor de desenvolvimento**

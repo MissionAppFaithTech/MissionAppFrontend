@@ -49,7 +49,9 @@ export const refusal = (status: number, code: string) =>
  */
 export async function pageSessionOf(expectedContextId: string | null): Promise<SealedSession> {
   const reading = await readRequestSession();
-  if (reading.kind === 'conflict') throw refusal(409, 'E_SESSION_CONFLICT');
+  if (reading.kind === 'conflict' || reading.kind === 'several') {
+    throw refusal(409, 'E_SESSION_CONFLICT');
+  }
   if (reading.kind === 'unavailable') throw refusal(503, 'E_COOKIE_KEY_UNAVAILABLE');
   if (reading.kind === 'none') throw refusal(401, 'E_SESSION_ENDED');
   if (reading.session.contextId !== expectedContextId) throw refusal(409, 'E_CONTEXT_CHANGED');
