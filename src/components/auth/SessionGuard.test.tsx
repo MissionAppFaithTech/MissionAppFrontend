@@ -64,6 +64,8 @@ describe('SessionGuard', () => {
     await otherTabChanges();
     expect(screen.queryByText('private data')).not.toBeInTheDocument();
     expect(ended).toHaveBeenCalledExactlyOnceWith('expired');
+    expect(screen.queryByText(SESSION_TEXT.changed)).not.toBeInTheDocument();
+    expect(clearPageStores).not.toHaveBeenCalled();
   });
 
   it('drops the page when another account signed in, and never adopts it by itself', async () => {
@@ -73,6 +75,7 @@ describe('SessionGuard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.changed);
     expect(screen.queryByText('private data')).not.toBeInTheDocument();
     expect(clearPageStores).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
 
     // Drawn again by the server, the page belongs to whoever is here now.
@@ -87,6 +90,22 @@ describe('SessionGuard', () => {
     await otherTabChanges();
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(screen.getByText('private data')).toBeInTheDocument();
+  });
+
+  it.each<[TabCheck, number]>([
+    ['same', 0],
+    ['unknown', 0],
+    ['gone', 1],
+  ])('on a public page, "%s" does not draw it again', async (result, ends) => {
+    window.history.replaceState(null, '', '/explore');
+    finds(result);
+    render(tree());
+    await otherTabChanges();
+    expect(screen.getByText('private data')).toBeInTheDocument();
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(clearPageStores).not.toHaveBeenCalled();
+    expect(ended).toHaveBeenCalledTimes(ends);
+    if (ends) expect(ended).toHaveBeenCalledWith('expired');
   });
 
   it('checks when the person comes back to the tab, not when they leave it', async () => {
@@ -105,7 +124,9 @@ describe('SessionGuard', () => {
     let answer = (_result: TabCheck) => {};
     render(tree());
     await transition('pagehide', false);
+    await transition('pageshow', false);
     expect(hidden()).toBe(false);
+    expect(checkPageSession).not.toHaveBeenCalled();
     await transition('pagehide', true);
     expect(hidden()).toBe(true);
 

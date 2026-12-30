@@ -12,7 +12,9 @@ import {
   mockBackend,
   replayMock,
   resetActionHarness,
+  setCookie,
   signIn,
+  signOut,
   signInLapsedOnTwoTabs,
   signInOnTwoTabs,
   signInTwice,
@@ -20,7 +22,9 @@ import {
   signedRequest,
 } from '@/test/actionHarness';
 import { cookiesOf } from '@/lib/session/names';
-import { testBrowserKey } from '@/test/sealedSession';
+import { sessionKeys } from '@/lib/session/sealedSession';
+import { cookiesForSignIn } from '@/lib/session/sessionCookies';
+import { testBrowserKey, testSession } from '@/test/sealedSession';
 import { POST as reconcile } from './route';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
@@ -116,11 +120,43 @@ describe('POST /api/auth/reconcile', () => {
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
+  it('removes nothing when only one of two older sessions was seen', async () => {
+    const { contents, proof } = testSession({ sub: SESSION.sub, loginAt: SESSION.loginAt - 9 });
+    for (const { name, value } of await cookiesForSignIn(contents, proof, sessionKeys())) {
+      setCookie(name, value);
+    }
+    const unseen = await ask({ data: { older: [...older, { contextId: randomUUID() }] } });
+    expect(unseen.status).toBe(409);
+    expect(changed(unseen)).toEqual([]);
+
+    mockBackend(confirmed);
+    const both = await ask({ data: { older: [...older, { contextId: contents.contextId }] } });
+    expect(both.status).toBe(200);
+    expect(changed(both).toSorted()).toEqual(
+      [...ended(OLDER.contextId), ...ended(contents.contextId)].toSorted()
+    );
+  });
+
   it('has nothing to do with a single session', async () => {
     signIn();
     const response = await ask();
     expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: 'E_CONTEXT_CHANGED' });
     expect(changed(response)).toEqual([]);
+
+    signOut();
+    expect((await ask()).status).toBe(401);
+  });
+
+  it('confirms with the access of the latest session, never of an older one', async () => {
+    mockBackend(confirmed);
+    await ask();
+    expect(backendMock.backendFetch).toHaveBeenCalledExactlyOnceWith(
+      '/auth/session',
+      expect.objectContaining({
+        session: expect.objectContaining({ accessToken: SESSION.accessToken }),
+      })
+    );
   });
 
   it.each([

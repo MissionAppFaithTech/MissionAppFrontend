@@ -68,6 +68,17 @@ describe('AccountScope', () => {
     expect(screen.getByLabelText('Rascunho')).toHaveValue('');
   });
 
+  it('starts from scratch for a new session of the same account', async () => {
+    const user = userEvent.setup();
+    const { rerender } = await renderTree(authenticatedSession('MISSIONARY', 'user-ana'));
+    await user.type(screen.getByLabelText('Rascunho'), 'texto da Ana');
+
+    const again = { ...authenticatedSession('MISSIONARY', 'user-ana'), contextId: 'another' };
+    await switchTo(rerender, again);
+
+    expect(screen.getByLabelText('Rascunho')).toHaveValue('');
+  });
+
   it('starts from scratch when a session without a user id logs out', async () => {
     const user = userEvent.setup();
     const { rerender } = await renderTree({ ...authenticatedSession(null), userId: null });

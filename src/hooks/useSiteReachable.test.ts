@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as availability } from '@/app/api/auth/availability/route';
 import { useSiteReachable } from './useSiteReachable';
 
 let online = true;
@@ -23,6 +24,14 @@ beforeEach(() => {
   vi.stubGlobal('fetch', probe);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe('GET /api/auth/availability', () => {
+  it('says nothing but that the site answers, and is never stored', async () => {
+    const response = availability();
+    expect(response.status).toBe(204);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+});
 
 describe('useSiteReachable', () => {
   it('asks the site only while it is needed', async () => {
