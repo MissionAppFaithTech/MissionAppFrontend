@@ -6,8 +6,12 @@ import { mockSession } from './support/session';
 const PASSWORD = 'Senha@123';
 const NAME = 'Ana Carolina Silva';
 
-/** An administrator of its own, so what one test approves does not leave another's list. */
-const signIn = (page: Page, name: string) => mockSession(page, 'ADMIN', `e2e-admin-${name}`);
+/** An administrator of its own for each run, so no test finds what another one approved. */
+function signIn(page: Page, name: string) {
+  const { project, retry, repeatEachIndex } = test.info();
+  const run = `${project.name}-${retry}-${repeatEachIndex}`.replaceAll(' ', '-');
+  return mockSession(page, 'ADMIN', `e2e-admin-${name}-${run}`);
+}
 
 const openDialog = async (page: Page, name = NAME) => {
   await page.getByRole('button', { name: `Aprovar cadastro de ${name}`, exact: true }).click();
@@ -109,10 +113,12 @@ for (const width of [360, 768, 1280, 1920]) {
 
 test('is accessible in the dark', async ({ page }) => {
   await signIn(page, 'dark');
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: NAME })).toBeVisible();
+  await expect(page.locator('html')).toHaveClass(/dark/);
   await assertAccessible(page);
   await openDialog(page);
   await assertAccessible(page);
+  await page.screenshot({ path: test.info().outputPath('admin-dark.png') });
 });
