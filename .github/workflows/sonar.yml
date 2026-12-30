@@ -14,8 +14,7 @@ on:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: sonar-${{ github.ref }}
@@ -24,32 +23,36 @@ concurrency:
 jobs:
   sonarqube:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 45
     services:
       sonarqube:
-        image: sonarqube:community
+        image: sonarqube:community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
         ports:
           - 9000:9000
         env:
           SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: 'true'
     env:
       SONAR_HOST_URL: http://localhost:9000
+      SONAR_SCANNER_IMAGE: sonarsource/sonar-scanner-cli:latest@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
       # Only ever used against the throwaway server of this job.
       SONAR_ADMIN_PASSWORD: MissionApp@Sonar2026
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # Full history: SonarQube dates each line with git blame.
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.node-version'
 
       - name: Enable Corepack (pnpm)
         run: corepack enable
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/pnpm/store
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -62,7 +65,7 @@ jobs:
         run: pnpm test:coverage
 
       - name: Pull the scanner
-        run: docker pull sonarsource/sonar-scanner-cli:latest
+        run: docker pull "$SONAR_SCANNER_IMAGE"
 
       - name: Analyze the PR base (baseline for new code)
         if: github.event_name == 'pull_request'
@@ -80,7 +83,7 @@ jobs:
 
       - name: Upload the SonarQube report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sonarqube-report
           path: |
