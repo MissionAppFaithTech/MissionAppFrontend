@@ -8,6 +8,7 @@ vi.mock('@/lib/server/session', () => ({ readPageAccess: vi.fn() }));
 vi.mock('./SessionRecovery', () => ({
   SessionResume: ({ contextId }: { contextId: string }) => <p>resume {contextId}</p>,
   SessionConflict: () => <p>conflict</p>,
+  SessionReconcile: () => <p>several</p>,
   SessionUnavailable: () => <p>unavailable</p>,
 }));
 vi.mock('next/navigation', () => ({
@@ -47,6 +48,7 @@ describe('PrivateArea', () => {
   it.each<[PageAccess, string]>([
     [{ kind: 'renew', contextId: 'c1' }, 'resume c1'],
     [{ kind: 'conflict' }, 'conflict'],
+    [{ kind: 'several' }, 'several'],
     [{ kind: 'unavailable' }, 'unavailable'],
   ])('with %o shows only that screen, as the main content', async (access, text) => {
     await visit(access);

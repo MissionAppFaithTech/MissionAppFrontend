@@ -1,5 +1,5 @@
 import { serverNow } from '@/lib/session/clock';
-import { readLocalState, type ActiveState } from '@/lib/session/localState';
+import { readLocalState, type ActiveState, type LocalState } from '@/lib/session/localState';
 import { readMark, writeMark, type RenewalMark } from '@/lib/session/renewalMark';
 import { browserKeyOf, confirmGeneration, type BrowserKey } from '@/lib/signature/browserKeys';
 import { signedFetch } from '@/lib/signature/signedFetch';
@@ -95,7 +95,9 @@ async function send(path: string, { mark, key }: Renewal, timeoutMs: number): Pr
 
 const wasRefused = ({ body }: Answer) => Boolean(body.code && NOT_USED.has(body.code));
 
-function withoutSession(state: 'absent' | 'conflict' | 'unavailable'): RenewalResult {
+function withoutSession(state: Exclude<LocalState['state'], 'active'>): RenewalResult {
+  // Reopening the page settles which of them stays.
+  if (state === 'several') return { kind: 'changed' };
   if (state === 'conflict') return { kind: 'conflict' };
   if (state === 'absent') return EXPIRED;
   return { kind: 'unavailable', retryAfterSeconds: DEFAULT_RETRY_SECONDS };

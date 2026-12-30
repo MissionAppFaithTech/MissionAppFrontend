@@ -3,19 +3,18 @@ import { ApiError, CONNECTION_ERROR } from '@/lib/api/client';
 import { sendSigned } from '@/lib/api/signedCall';
 import { sealConfidentialFields } from '@/lib/crypto/piiEnvelope';
 import { explainRefusedEnvelope } from '@/lib/crypto/sealedClient';
+import { signedFarewell } from '@/lib/session/farewell';
 import { readLocalState } from '@/lib/session/localState';
 import { enterPageSession } from '@/lib/session/pageSession';
 import { exclusively } from '@/lib/session/renewSession';
 import { settleAll } from '@/lib/settleAll';
 import {
   BrowserKeyUnavailableError,
-  browserKeyOf,
   createBrowserKey,
   forgetBrowserKey,
   keepOnlyBrowserKey,
 } from '@/lib/signature/browserKeys';
 import { BOOTSTRAP } from '@/lib/signature/profile';
-import { loadSigner } from '@/lib/signature/signedFetch';
 
 type Entry = {
   path: '/api/auth/login' | '/api/auth/signup';
@@ -31,11 +30,7 @@ type Entered = { user: AuthUser; contextId: string; accessExpiresAt: number };
 /** Signed sign-out of the session this browser has now, which the new one replaces. */
 async function farewell() {
   const now = await readLocalState();
-  const key = now.state === 'active' ? await browserKeyOf(now.browserKey) : null;
-  if (now.state !== 'active' || !key) return undefined;
-  const { signRequest } = await loadSigner();
-  const url = `${location.origin}/api/auth/logout`;
-  return signRequest(key, { method: 'POST', url, contextId: now.contextId, data: {} });
+  return now.state === 'active' ? signedFarewell(now) : undefined;
 }
 
 /** Makes a key, seals the fields for it and signs. Nothing of this is ever repeated. */

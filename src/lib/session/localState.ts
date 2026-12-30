@@ -9,7 +9,14 @@ export type ActiveState = {
   /** Thumbprint of the key that signs this session's requests. */
   browserKey: string;
 };
-export type LocalState = { state: 'absent' | 'conflict' | 'unavailable' } | ActiveState;
+/** Sessions of one person, opened by tabs that signed in at once. */
+export type SeveralState = {
+  state: 'several';
+  latest: Pick<ActiveState, 'contextId' | 'browserKey'>;
+  older: Pick<ActiveState, 'contextId' | 'browserKey'>[];
+};
+export type LocalState =
+  { state: 'absent' | 'conflict' | 'unavailable' } | ActiveState | SeveralState;
 
 /** A request that hangs must not hold the lock of every tab. */
 const TIMEOUT_MS = 5_000;

@@ -9,6 +9,7 @@ import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import { ApiError } from '@/lib/api/apiError';
+import { keepLatestSession } from '@/lib/session/keepLatest';
 import { SESSION_TEXT, announceSessionEnd, clearLocalSession } from '@/lib/session/pageSession';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
 import { clearUserStores } from '@/stores/sessionStore';
@@ -98,6 +99,10 @@ export function SessionResume({ contextId }: { contextId: string }) {
       />
     );
   }
+  return <Resuming />;
+}
+
+function Resuming() {
   return (
     <Screen>
       <CircularProgress aria-hidden size={32} />
@@ -241,6 +246,43 @@ export function SessionConflict() {
       </PillButton>
     </Screen>
   );
+}
+
+/** Two tabs signed the same person in at once. */
+export function SessionReconcile() {
+  const router = useRouter();
+  const [problem, setProblem] = useState<'conflict' | 'unavailable' | null>(null);
+
+  const conclude = useCallback(
+    (outcome: Awaited<ReturnType<typeof keepLatestSession>>) => {
+      if (outcome === 'done') router.refresh();
+      else setProblem(outcome);
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    let live = true;
+    void keepLatestSession().then((outcome) => {
+      if (live) conclude(outcome);
+    });
+    return () => {
+      live = false;
+    };
+  }, [conclude]);
+
+  if (problem === 'conflict') return <SessionConflict />;
+  if (problem) {
+    return (
+      <SessionUnavailable
+        onRetry={() => {
+          setProblem(null);
+          void keepLatestSession().then(conclude);
+        }}
+      />
+    );
+  }
+  return <Resuming />;
 }
 
 /** The API ended the session: leaves through `SessionWatcher`, which cleans the browser. */

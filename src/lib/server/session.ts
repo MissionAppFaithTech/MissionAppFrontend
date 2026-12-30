@@ -24,13 +24,14 @@ export type PageAccess =
   | { kind: 'anonymous' }
   /** The browser has to renew the access first: a render cannot write cookies. */
   | { kind: 'renew'; contextId: string }
+  /** Two tabs signed the same person in at once: the browser settles which stays. */
+  | { kind: 'several' }
   | { kind: 'conflict' }
   | { kind: 'unavailable' };
 
 export async function readPageAccess(): Promise<PageAccess> {
   const reading = await readRequestSession();
   if (reading.kind === 'none') return { kind: 'anonymous' };
-  if (reading.kind === 'several') return { kind: 'conflict' };
   if (reading.kind !== 'session') return { kind: reading.kind };
   const { session } = reading;
   return accessExpired(session)

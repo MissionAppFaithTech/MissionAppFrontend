@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTEXT,
   LAPSED,
+  OLDER,
   SESSION,
   backendError,
   backendMock,
@@ -16,6 +17,7 @@ import {
   setCookie,
   signIn,
   signInLapsed,
+  signInOnTwoTabs,
   signInTwice,
   signInWithUnknownKey,
   signOut,
@@ -64,6 +66,15 @@ describe('GET /api/auth/local-state', () => {
       browserKey: SESSION.browserKey,
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
+  it('names the latest session and the older ones of the same person', async () => {
+    signInOnTwoTabs();
+    await expect((await localState()).json()).resolves.toEqual({
+      state: 'several',
+      latest: { contextId: CONTEXT, browserKey: SESSION.browserKey },
+      older: [{ contextId: OLDER.contextId, browserKey: OLDER.browserKey }],
+    });
   });
 
   it.each([

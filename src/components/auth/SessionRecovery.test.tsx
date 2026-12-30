@@ -2,11 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_EXPIRED_EVENT, SESSION_TEXT, clearLocalSession } from '@/lib/session/pageSession';
+import { keepLatestSession } from '@/lib/session/keepLatest';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
 import { clearUserStores } from '@/stores/sessionStore';
 import {
   SessionConflict,
   SessionEnded,
+  SessionReconcile,
   SessionResume,
   SessionUnavailable,
 } from './SessionRecovery';
@@ -14,6 +16,7 @@ import {
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/session/renewSession', () => ({ renewSession: vi.fn() }));
+vi.mock('@/lib/session/keepLatest', () => ({ keepLatestSession: vi.fn() }));
 vi.mock('@/stores/sessionStore', () => ({ clearUserStores: vi.fn() }));
 vi.mock('@/lib/session/pageSession', async (original) => ({
   ...(await original<typeof import('@/lib/session/pageSession')>()),
@@ -200,4 +203,37 @@ it('SessionEnded leaves and says why', () => {
   render(<SessionEnded />);
   expect(ended).toHaveBeenCalledExactlyOnceWith('expired');
   expect(screen.getByRole('status')).toHaveTextContent(SESSION_TEXT.expired);
+});
+
+describe('SessionReconcile', () => {
+  const settle = async (...results: Awaited<ReturnType<typeof keepLatestSession>>[]) => {
+    for (const result of results) vi.mocked(keepLatestSession).mockResolvedValueOnce(result);
+    await act(async () => {
+      render(<SessionReconcile />);
+    });
+  };
+
+  it('settles by itself and asks for the page again', async () => {
+    await settle('done');
+    expect(keepLatestSession).toHaveBeenCalledTimes(1);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the conflict when the latest session cannot be confirmed', async () => {
+    await settle('conflict');
+    expect(screen.getByText(SESSION_TEXT.conflict)).toBeInTheDocument();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('while the server is out, waits for the person to try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await settle('unavailable', 'done');
+    expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.unavailable);
+    await act(async () => vi.advanceTimersByTime(6_000));
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(keepLatestSession).toHaveBeenCalledTimes(2);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
 });

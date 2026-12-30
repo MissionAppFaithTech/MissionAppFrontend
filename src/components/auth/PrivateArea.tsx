@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import {
   SessionConflict,
+  SessionReconcile,
   SessionResume,
   SessionUnavailable,
 } from '@/components/auth/SessionRecovery';
@@ -35,6 +36,8 @@ export default async function PrivateArea({
       return redirect('/login');
     case 'renew':
       return screen(<SessionResume key={access.contextId} contextId={access.contextId} />);
+    case 'several':
+      return screen(<SessionReconcile />);
     case 'conflict':
       return screen(<SessionConflict />);
     case 'unavailable':
