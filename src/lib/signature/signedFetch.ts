@@ -6,11 +6,15 @@ const TIMEOUT_MS = 15_000;
 /** The signing code is only downloaded by who is about to sign. */
 export const loadSigner = () => import('@/lib/signature/signRequest');
 
+/** Changes only: a page is read without a signature. */
+export type SignedMethod = 'POST' | 'PATCH' | 'DELETE';
+
 export type SignedSend = {
   key: BrowserKey;
   /** Session the page belongs to, or `bootstrap` before there is one. */
   contextId: string;
   data: Record<string, unknown>;
+  method?: SignedMethod;
   timeoutMs?: number;
 };
 
@@ -20,13 +24,13 @@ export type SignedSend = {
  */
 export async function signedFetch(
   path: string,
-  { key, contextId, data, timeoutMs = TIMEOUT_MS }: SignedSend
+  { key, contextId, data, method = 'POST', timeoutMs = TIMEOUT_MS }: SignedSend
 ): Promise<Response> {
   const { signRequest } = await loadSigner();
   const url = `${location.origin}${path}`;
-  const { body, headers } = await signRequest(key, { method: 'POST', url, contextId, data });
+  const { body, headers } = await signRequest(key, { method, url, contextId, data });
   const response = await fetch(url, {
-    method: 'POST',
+    method,
     headers,
     body,
     cache: 'no-store',

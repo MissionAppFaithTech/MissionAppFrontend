@@ -1,9 +1,4 @@
-import {
-  createFaithCommunityAction,
-  createMissionaryAgencyAction,
-  updateFaithCommunityAction,
-} from '@/app/actions/catalog';
-import { callAction } from '@/lib/api/callAction';
+import { callSigned } from '@/lib/api/signedCall';
 import { ApiError, bffRequest } from '@/lib/api/client';
 import { CATALOG_SEARCH_LIMIT } from '@/lib/catalog/search';
 import { maskCep } from '@/lib/masks';
@@ -114,16 +109,20 @@ export function toCreateFaithCommunityPayload(input: FaithCommunityData) {
 }
 
 export async function createMissionaryAgency(input: MissionaryAgencyData): Promise<CatalogItem> {
-  const item = await callAction((contextId) =>
-    createMissionaryAgencyAction(contextId, toCreateMissionaryAgencyPayload(input))
+  const item = await callSigned<CatalogItem>(
+    '/api/missionary-agencies',
+    toCreateMissionaryAgencyPayload(input),
+    'Não foi possível cadastrar a agência missionária'
   );
   invalidateCatalogSearches('missionaryAgencies');
   return item;
 }
 
 export async function createFaithCommunity(input: FaithCommunityData): Promise<CatalogItem> {
-  const item = await callAction((contextId) =>
-    createFaithCommunityAction(contextId, toCreateFaithCommunityPayload(input))
+  const item = await callSigned<CatalogItem>(
+    '/api/faith-communities',
+    toCreateFaithCommunityPayload(input),
+    'Não foi possível cadastrar a igreja'
   );
   invalidateCatalogSearches('faithCommunities');
   return item;
@@ -157,8 +156,11 @@ export async function updateFaithCommunity(
   id: string,
   input: FaithCommunityData
 ): Promise<CatalogItem> {
-  const item = await callAction((contextId) =>
-    updateFaithCommunityAction(contextId, id, toCreateFaithCommunityPayload(input))
+  const item = await callSigned<CatalogItem>(
+    `/api/faith-communities/${encodeURIComponent(id)}`,
+    toCreateFaithCommunityPayload(input),
+    'Não foi possível atualizar a igreja',
+    { method: 'PATCH' }
   );
   invalidateCatalogSearches('faithCommunities');
   return item;

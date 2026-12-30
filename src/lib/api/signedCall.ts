@@ -5,7 +5,7 @@ import { readLocalState } from '@/lib/session/localState';
 import { ensureSession, pageSession, sessionFailure } from '@/lib/session/pageSession';
 import { DEFAULT_RETRY_SECONDS } from '@/lib/session/renewSession';
 import { browserKeyOf } from '@/lib/signature/browserKeys';
-import { signedFetch, type SignedSend } from '@/lib/signature/signedFetch';
+import { signedFetch, type SignedMethod, type SignedSend } from '@/lib/signature/signedFetch';
 
 /** Sends a signed request, once, and returns its data or throws {@link ApiError}. */
 export async function sendSigned<T>(
@@ -30,9 +30,10 @@ export async function sendSigned<T>(
 export async function callSigned<T>(
   path: string,
   data: Record<string, unknown>,
-  fallbackMessage: string
+  fallbackMessage: string,
+  options?: { method: SignedMethod }
 ): Promise<T> {
-  return sendSigned<T>(path, { ...(await signer()), data }, fallbackMessage);
+  return sendSigned<T>(path, { ...(await signer()), data, ...options }, fallbackMessage);
 }
 
 type SealedForm = {
@@ -49,13 +50,14 @@ type SealedForm = {
 export async function callSealed<T>(
   path: string,
   { purpose, confidential, publicFields }: SealedForm,
-  fallbackMessage: string
+  fallbackMessage: string,
+  options?: { method: SignedMethod }
 ): Promise<T> {
   const { key, contextId } = await signer();
   const encryptedEnvelope = await sealConfidentialFields(purpose, confidential, contextId);
   const data = { ...publicFields, encryptedEnvelope };
   try {
-    return await sendSigned<T>(path, { key, contextId, data }, fallbackMessage);
+    return await sendSigned<T>(path, { key, contextId, data, ...options }, fallbackMessage);
   } catch (error) {
     throw explainRefusedEnvelope(error);
   }

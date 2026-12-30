@@ -42,7 +42,7 @@ describe('ProfileSobreEditContent', () => {
     useFeedbackStore.setState({ current: null });
   });
 
-  it('saves once, confirms and returns to Sobre without a second request', async () => {
+  it('saves once, confirms and returns to Sobre with the new data', async () => {
     const user = userEvent.setup();
     saveAbout.mockResolvedValue(undefined);
     renderContent();
@@ -57,7 +57,9 @@ describe('ProfileSobreEditContent', () => {
       workAddress: undefined,
     });
     expect(useFeedbackStore.getState().current?.message).toBe('Sobre atualizado com sucesso.');
-    expect(refresh).not.toHaveBeenCalled();
+    // After leaving: Next discards a refresh that a navigation interrupts.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.invocationCallOrder[0]).toBeGreaterThan(push.mock.invocationCallOrder[0]);
   });
 
   it('"Voltar" leads to Sobre and, after discarding changes, says so in a blue toast', async () => {

@@ -1,10 +1,7 @@
 import { ApiError, bffRequest } from '@/lib/api/client';
-import type {
-  BackendCursorMeta,
-  BackendImpactProject,
-  BackendMediaAsset,
-  BackendMediaUpload,
-} from '@/types/backend';
+import { callSigned } from '@/lib/api/signedCall';
+import { completeMediaUpload, requestMediaUpload } from '@/services/mediaUpload.service';
+import type { BackendCursorMeta, BackendImpactProject } from '@/types/backend';
 import type { ImpactProjectData } from '@/types/profile';
 
 export const COVER_ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -50,14 +47,10 @@ export async function getMissionaryImpactProject(
  * Returns the asset id to attach to the project.
  */
 export async function uploadCoverImage(file: File): Promise<string> {
-  const reserved = await bffRequest<{
-    data: { mediaAsset: BackendMediaAsset; upload: BackendMediaUpload };
-  }>('/api/media-assets/uploads', {
-    method: 'POST',
-    body: { purpose: 'IMPACT_PROJECT_COVER', mimeType: file.type, fileSizeBytes: file.size },
-    fallbackMessage: 'Não foi possível preparar o envio da imagem',
+  const { mediaAsset, upload } = await requestMediaUpload('IMPACT_PROJECT_COVER', {
+    mimeType: file.type,
+    fileSizeBytes: file.size,
   });
-  const { mediaAsset, upload } = reserved.data;
 
   // Content-Type is part of the signature. Content-Length is set by the browser
   // itself (a forbidden header name) and matches the declared size.
@@ -79,10 +72,7 @@ export async function uploadCoverImage(file: File): Promise<string> {
     );
   }
 
-  await bffRequest(`/api/media-assets/${mediaAsset.id}/completion`, {
-    method: 'POST',
-    fallbackMessage: 'Não foi possível confirmar o envio da imagem',
-  });
+  await completeMediaUpload(mediaAsset.id);
   return mediaAsset.id;
 }
 
@@ -96,15 +86,12 @@ export type CreateImpactProjectInput = {
 export async function createImpactProject(
   input: CreateImpactProjectInput
 ): Promise<ImpactProjectData> {
-  const { data } = await bffRequest<{ data: { impactProject: BackendImpactProject } }>(
+  const { impactProject } = await callSigned<{ impactProject: BackendImpactProject }>(
     '/api/impact-projects',
-    {
-      method: 'POST',
-      body: input,
-      fallbackMessage: 'Não foi possível criar o projeto de impacto',
-    }
+    input,
+    'Não foi possível criar o projeto de impacto'
   );
-  return toImpactProjectData(data.impactProject);
+  return toImpactProjectData(impactProject);
 }
 
 export type UpdateImpactProjectInput = {
@@ -119,20 +106,16 @@ export async function updateImpactProject(
   id: string,
   input: UpdateImpactProjectInput
 ): Promise<ImpactProjectData> {
-  const { data } = await bffRequest<{ data: { impactProject: BackendImpactProject } }>(
+  const { impactProject } = await callSigned<{ impactProject: BackendImpactProject }>(
     `/api/impact-projects/${id}`,
-    {
-      method: 'PATCH',
-      body: input,
-      fallbackMessage: 'Não foi possível salvar o projeto de impacto',
-    }
+    input,
+    'Não foi possível salvar o projeto de impacto',
+    { method: 'PATCH' }
   );
-  return toImpactProjectData(data.impactProject);
+  return toImpactProjectData(impactProject);
 }
 
 export async function deleteImpactProject(id: string): Promise<void> {
-  await bffRequest(`/api/impact-projects/${id}`, {
-    method: 'DELETE',
-    fallbackMessage: 'Não foi possível excluir o projeto de impacto',
-  });
+  const failed = 'Não foi possível excluir o projeto de impacto';
+  await callSigned(`/api/impact-projects/${id}`, {}, failed, { method: 'DELETE' });
 }

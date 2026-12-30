@@ -1,16 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  createFaithCommunityAction,
-  createMissionaryAgencyAction,
-  updateFaithCommunityAction,
-} from '@/app/actions/catalog';
 import { ApiError } from '@/lib/api/client';
+import { callSigned } from '@/lib/api/signedCall';
 
-vi.mock('@/app/actions/catalog', () => ({
-  createFaithCommunityAction: vi.fn(),
-  createMissionaryAgencyAction: vi.fn(),
-  updateFaithCommunityAction: vi.fn(),
-}));
+vi.mock('@/lib/api/signedCall', () => ({ callSigned: vi.fn() }));
 vi.mock('@/services/queries/catalog', () => ({ invalidateCatalogSearches: vi.fn() }));
 import { invalidateCatalogSearches } from '@/services/queries/catalog';
 import {
@@ -213,42 +205,38 @@ describe('catalog.service', () => {
     });
   });
 
-  it('creates an agency through the Server Action with the backend payload', async () => {
-    vi.mocked(createMissionaryAgencyAction).mockResolvedValue({
-      ok: true,
-      data: { id: 'agency-2', name: 'Nova Agência' },
-    });
+  it('creates an agency with the backend payload', async () => {
+    vi.mocked(callSigned).mockResolvedValue({ id: 'agency-2', name: 'Nova Agência' });
 
     await expect(
       createMissionaryAgency({ ...EMPTY_MISSIONARY_AGENCY, name: 'Nova Agência' })
     ).resolves.toEqual({ id: 'agency-2', name: 'Nova Agência' });
-    expect(createMissionaryAgencyAction).toHaveBeenCalledWith(
-      null,
-      expect.objectContaining({ name: 'Nova Agência' })
+    expect(callSigned).toHaveBeenCalledWith(
+      '/api/missionary-agencies',
+      expect.objectContaining({ name: 'Nova Agência' }),
+      'Não foi possível cadastrar a agência missionária'
     );
     // The next search of the catalog must include the new agency.
     expect(invalidateCatalogSearches).toHaveBeenCalledWith('missionaryAgencies');
   });
 
-  it('creates a faith community through the Server Action', async () => {
-    vi.mocked(createFaithCommunityAction).mockResolvedValue({
-      ok: true,
-      data: { id: 'church-2', name: 'Igreja Nova' },
-    });
+  it('creates a faith community', async () => {
+    vi.mocked(callSigned).mockResolvedValue({ id: 'church-2', name: 'Igreja Nova' });
 
     await expect(
       createFaithCommunity({ ...EMPTY_FAITH_COMMUNITY, name: 'Igreja Nova' })
     ).resolves.toEqual({ id: 'church-2', name: 'Igreja Nova' });
+    expect(callSigned).toHaveBeenCalledWith(
+      '/api/faith-communities',
+      expect.objectContaining({ name: 'Igreja Nova' }),
+      'Não foi possível cadastrar a igreja'
+    );
     expect(invalidateCatalogSearches).toHaveBeenCalledWith('faithCommunities');
   });
 
   it('passes on the pt-BR message and code of a failed create', async () => {
-    vi.mocked(createFaithCommunityAction).mockResolvedValue({
-      ok: false,
-      status: 409,
-      message: 'Esta ação entra em conflito com dados já existentes.',
-      code: 'E_CONFLICT',
-    });
+    const conflict = 'Esta ação entra em conflito com dados já existentes.';
+    vi.mocked(callSigned).mockRejectedValue(new ApiError(conflict, 409, {}, 'E_CONFLICT'));
 
     const error = await createFaithCommunity({ ...EMPTY_FAITH_COMMUNITY, name: 'Igreja' }).catch(
       (e: unknown) => e
@@ -297,11 +285,8 @@ describe('catalog.service', () => {
     });
   });
 
-  it('updates a faith community through the Server Action and invalidates searches', async () => {
-    vi.mocked(updateFaithCommunityAction).mockResolvedValue({
-      ok: true,
-      data: { id: 'fc-1', name: 'Igreja Batista Renovada' },
-    });
+  it('updates a faith community and invalidates searches', async () => {
+    vi.mocked(callSigned).mockResolvedValue({ id: 'fc-1', name: 'Igreja Batista Renovada' });
 
     await expect(
       updateFaithCommunity('fc-1', {
@@ -310,10 +295,11 @@ describe('catalog.service', () => {
         city: 'Niterói',
       })
     ).resolves.toEqual({ id: 'fc-1', name: 'Igreja Batista Renovada' });
-    expect(updateFaithCommunityAction).toHaveBeenCalledWith(
-      null,
-      'fc-1',
-      expect.objectContaining({ name: 'Igreja Batista Renovada', city: 'Niterói' })
+    expect(callSigned).toHaveBeenCalledWith(
+      '/api/faith-communities/fc-1',
+      expect.objectContaining({ name: 'Igreja Batista Renovada', city: 'Niterói' }),
+      'Não foi possível atualizar a igreja',
+      { method: 'PATCH' }
     );
     expect(invalidateCatalogSearches).toHaveBeenCalledWith('faithCommunities');
   });

@@ -35,4 +35,19 @@ describe('signedFetch', () => {
     });
     expect(serverNow() - Date.now() / 1000).toBeGreaterThan(590);
   });
+
+  it('signs the method it uses, so an edit cannot become a removal', async () => {
+    const key = { thumbprint: 'k' } as BrowserKey;
+    signRequest.mockResolvedValue({ body: '{}', headers: {} });
+    const fetchMock = vi.fn(async () => new Response());
+    vi.stubGlobal('fetch', fetchMock);
+
+    await signedFetch('/api/x/1', { key, contextId: 'c', data: {}, method: 'DELETE' });
+
+    expect(signRequest.mock.lastCall![1]).toMatchObject({ method: 'DELETE' });
+    expect(fetchMock.mock.lastCall).toMatchObject([
+      `${location.origin}/api/x/1`,
+      { method: 'DELETE' },
+    ]);
+  });
 });

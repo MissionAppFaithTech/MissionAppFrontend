@@ -1,10 +1,10 @@
-import {
-  completeMediaUploadAction,
-  getMediaAssetAction,
-  requestProfilePictureUploadAction,
-} from '@/app/actions/media';
+import { getMediaAssetAction } from '@/app/actions/media';
 import { callAction } from '@/lib/api/callAction';
-import { uploadMediaFile } from '@/services/mediaUpload.service';
+import {
+  completeMediaUpload,
+  requestMediaUpload,
+  uploadMediaFile,
+} from '@/services/mediaUpload.service';
 import { ApiError } from '@/lib/api/client';
 import { PROFILE_PICTURE_MAX_BYTES, PROFILE_PICTURE_MIME_TYPES } from '@/lib/profilePicture';
 import { updateHeader } from '@/services/profile.service';
@@ -49,15 +49,16 @@ export async function uploadPictureFile(file: File): Promise<string> {
   const invalid = profilePictureError(file);
   if (invalid) throw new ApiError(invalid, 422);
 
-  const ticket = await callAction((contextId) =>
-    requestProfilePictureUploadAction(contextId, { mimeType: file.type, fileSizeBytes: file.size })
+  const ticket = await requestMediaUpload(
+    'PROFILE_PICTURE',
+    { mimeType: file.type, fileSizeBytes: file.size },
+    'Não foi possível preparar o envio da foto'
   );
 
   await uploadMediaFile(file, ticket);
 
-  const { id } = await callAction((contextId) =>
-    completeMediaUploadAction(contextId, ticket.mediaAsset.id)
-  );
+  const { id } = ticket.mediaAsset;
+  await completeMediaUpload(id, 'Não foi possível confirmar o envio da foto');
   return id;
 }
 

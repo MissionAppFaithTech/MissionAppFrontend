@@ -40,6 +40,22 @@ describe('callSigned', () => {
     });
   });
 
+  it('edits and removes with the method that says so', async () => {
+    vi.mocked(signedFetch).mockImplementation(async () => Response.json({ data: {} }));
+    await callSigned('/api/x/1', {}, 'Falhou', { method: 'DELETE' });
+    expect(signedFetch).toHaveBeenCalledExactlyOnceWith('/api/x/1', {
+      key,
+      contextId: 'context-of-ana',
+      data: {},
+      method: 'DELETE',
+    });
+    const form = { purpose: 'p', confidential: { zip: '1' } };
+    const envelope = await mockEnvelopeKeyFetch();
+    await callSealed('/api/x', form, 'Falhou', { method: 'PATCH' });
+    envelope.restore();
+    expect(vi.mocked(signedFetch).mock.lastCall![1].method).toBe('PATCH');
+  });
+
   it('a press of the person allows one more try of an uncertain renewal', async () => {
     vi.mocked(renewSession).mockResolvedValue({ kind: 'waiting' });
     const ending = { ...authenticatedSession('MISSIONARY', 'bia'), accessExpiresAt: 1 };

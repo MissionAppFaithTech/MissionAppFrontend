@@ -1,8 +1,15 @@
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/api/backend';
 import { bffErrorResponse, withSession } from '@/lib/api/bff';
+import { expirePublicProfile } from '@/lib/server/profileCache';
 import { CONTEXT_HEADER } from '@/lib/server/requestSession';
-import { postListSchema, postsResponseSchema } from '@/schemas/post.schema';
+import { withSignedSession } from '@/lib/server/signedRoute';
+import {
+  createPostSchema,
+  postListSchema,
+  postResponseSchema,
+  postsResponseSchema,
+} from '@/schemas/post.schema';
 
 const FALLBACK = 'Não foi possível carregar as postagens';
 
@@ -30,4 +37,21 @@ export async function GET(request: Request) {
       postsResponseSchema.parse(await backendFetch(`/viewer/posts?${params}`, { session }))
     )
   );
+}
+
+const creation = {
+  schema: createPostSchema,
+  tag: 'api/posts POST',
+  fallback: 'Não foi possível publicar',
+  invalidMessage: 'Revise os campos da postagem',
+};
+
+/** Publishes a post. Only the browser of the session can (ADR-0012). */
+export function POST(request: Request) {
+  return withSignedSession(request, creation, async ({ session, signed, input }) => {
+    const result = await backendFetch('/posts', { method: 'POST', body: input, session, signed });
+    const { post } = postResponseSchema.parse(result).data;
+    await expirePublicProfile(session);
+    return NextResponse.json({ data: post });
+  });
 }

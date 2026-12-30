@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CONTEXT,
-  ON_SESSION,
   backendError,
   backendMock,
   cacheMock,
@@ -9,7 +7,7 @@ import {
   mockBackend,
   resetActionHarness,
 } from '@/test/actionHarness';
-import { registerMissionaryAction, updateAccountProfileAction } from './account';
+import { registerMissionaryAction } from './account';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
 vi.mock('next/cache', async () => (await import('@/test/actionHarness')).cacheMock);
@@ -162,109 +160,5 @@ describe('registerMissionaryAction', () => {
 
     expect(result).toMatchObject({ ok: false, status: 429 });
     expect(result.ok === false && result.message).toMatch(/muitas tentativas/i);
-  });
-});
-
-describe('updateAccountProfileAction', () => {
-  const saved = (username: string) => ({
-    data: { user: { id: 'usr-1', fullName: 'Ana', username, biography: null } },
-  });
-
-  it('saves, expires the public profile and re-renders the page', async () => {
-    mockBackend({ 'PATCH /account/profile': () => saved('ana') });
-
-    const result = await updateAccountProfileAction(CONTEXT, {
-      fullName: ' Ana ',
-      biography: null,
-    });
-
-    expect(result).toEqual({ ok: true, data: saved('ana').data });
-    expect(backendMock.backendFetch).toHaveBeenCalledWith('/account/profile', {
-      method: 'PATCH',
-      body: { fullName: 'Ana', biography: null },
-      session: ON_SESSION,
-    });
-    expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:ana');
-    expect(cacheMock.refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it('links a confirmed profile picture, or removes it with null', async () => {
-    const PICTURE_ID = '019a0000-0000-7000-8000-0000000000f1';
-    mockBackend({ 'PATCH /account/profile': () => saved('ana') });
-
-    await expect(
-      updateAccountProfileAction(CONTEXT, { profilePictureId: PICTURE_ID })
-    ).resolves.toMatchObject({ ok: true });
-    await updateAccountProfileAction(CONTEXT, { profilePictureId: null });
-
-    expect(backendMock.backendFetch.mock.calls.map(([, options]) => options.body)).toEqual([
-      { profilePictureId: PICTURE_ID },
-      { profilePictureId: null },
-    ]);
-    expect(cacheMock.updateTag).toHaveBeenCalledWith('profile:ana');
-  });
-
-  it('links or unlinks a faith community on the account', async () => {
-    const COMMUNITY_ID = '019a0000-0000-7000-8000-0000000000c1';
-    mockBackend({ 'PATCH /account/profile': () => saved('ana') });
-
-    await expect(
-      updateAccountProfileAction(CONTEXT, { faithCommunityId: COMMUNITY_ID })
-    ).resolves.toMatchObject({ ok: true });
-    await updateAccountProfileAction(CONTEXT, { faithCommunityId: null });
-
-    expect(backendMock.backendFetch.mock.calls.map(([, options]) => options.body)).toEqual([
-      { faithCommunityId: COMMUNITY_ID },
-      { faithCommunityId: null },
-    ]);
-  });
-
-  it('rejects a profile picture id that is not a UUID', async () => {
-    await expect(
-      updateAccountProfileAction(CONTEXT, { profilePictureId: 'foto' })
-    ).resolves.toMatchObject({
-      ok: false,
-      status: 422,
-      fieldErrors: { profilePictureId: expect.any(String) },
-    });
-    expect(backendMock.backendFetch).not.toHaveBeenCalled();
-  });
-
-  it('expires the old username too when the username changes', async () => {
-    mockBackend({
-      'GET /account/profile': () => saved('ana_old'),
-      'PATCH /account/profile': () => saved('ana_new'),
-    });
-
-    await updateAccountProfileAction(CONTEXT, { username: 'ana_new' });
-
-    expect(cacheMock.updateTag.mock.calls).toEqual([['profile:ana_old'], ['profile:ana_new']]);
-  });
-
-  it('rejects an invalid username without touching the cache', async () => {
-    const result = await updateAccountProfileAction(CONTEXT, { username: 'Ana Souza' });
-
-    expect(result).toMatchObject({ ok: false, status: 422, message: 'Dados de perfil inválidos' });
-    expect(cacheMock.updateTag).not.toHaveBeenCalled();
-    expect(cacheMock.refresh).not.toHaveBeenCalled();
-  });
-
-  it('reports a taken username and keeps the cache', async () => {
-    mockBackend({
-      'GET /account/profile': () => saved('ana'),
-      'PATCH /account/profile': () => {
-        throw backendError(422, {
-          message: 'Validation failure',
-          code: 'E_VALIDATION_ERROR',
-          errors: [{ field: 'username', rule: 'database.unique', message: 'taken' }],
-        });
-      },
-    });
-
-    const result = await updateAccountProfileAction(CONTEXT, { username: 'usado' });
-
-    expect(result).toMatchObject({ ok: false, status: 422 });
-    expect(result.ok === false && result.fieldErrors).toHaveProperty('username');
-    expect(cacheMock.refresh).not.toHaveBeenCalled();
   });
 });

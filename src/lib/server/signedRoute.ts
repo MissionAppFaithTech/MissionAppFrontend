@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { BackendApiError } from '@/lib/api/backend';
 import { bffErrorResponse } from '@/lib/api/bff';
 import { parseInput } from '@/lib/server/action';
@@ -81,6 +81,19 @@ class RouteRefusal extends Error {
   ) {
     super(body.message);
   }
+}
+
+/** Body of a signed request that says everything in its method and address. */
+export const nothing = z.strictObject({});
+
+/** The `[id]` of a dynamic route: it goes into the address of the API, so only a UUID passes. */
+export async function routeId(
+  { params }: { params: Promise<{ id: string }> },
+  invalidMessage: string
+): Promise<string> {
+  const id = z.uuid().safeParse((await params).id);
+  if (!id.success) throw new RouteRefusal(422, { message: invalidMessage });
+  return id.data;
 }
 
 const WRONG_CURRENT_PASSWORD = 'A senha atual está incorreta.';

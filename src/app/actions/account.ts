@@ -5,13 +5,8 @@ import { cookies } from 'next/headers';
 import { backendFetch } from '@/lib/api/backend';
 import { catalogTag } from '@/lib/cache/tags';
 import { browserHeaders } from '@/lib/auth/browserId';
-import { actionFailure, parseInput, runWithSession, type ActionResult } from '@/lib/server/action';
-import { ownerUsername, showSavedProfile } from '@/lib/server/profileCache';
-import {
-  missionarySignupInputSchema,
-  updateAccountProfileInputSchema,
-} from '@/schemas/actions.schema';
-import type { BackendUser } from '@/types/backend';
+import { actionFailure, parseInput, type ActionResult } from '@/lib/server/action';
+import { missionarySignupInputSchema } from '@/schemas/actions.schema';
 
 /** Account mutations (ADR-0006 & Zero-Trust BFF ADR-0046). */
 
@@ -94,43 +89,4 @@ export async function registerMissionaryAction(
   if (parsed.data.missionaryAgency) updateTag(catalogTag('missionaryAgencies'));
   if (parsed.data.faithCommunity) updateTag(catalogTag('faithCommunities'));
   return { ok: true, data: { next: 'await_approval' } };
-}
-
-/**
- * Saves the header fields. Expires the public profile cache under the old and
- * the new username (ADR-0004) and re-renders the page with the saved data.
- */
-export async function updateAccountProfileAction(
-  contextId: string | null,
-  input: {
-    fullName?: string;
-    username?: string;
-    biography?: string | null;
-    profilePictureId?: string | null;
-    faithCommunityId?: string | null;
-  }
-): Promise<ActionResult<{ user: BackendUser }>> {
-  const parsed = parseInput(updateAccountProfileInputSchema, input, 'Dados de perfil inválidos');
-  if (!parsed.ok) return parsed;
-
-  const result = await runWithSession(
-    contextId,
-    'actions/account-profile',
-    'Não foi possível salvar o perfil',
-    async (session) => {
-      // A new username moves the public page: the old one must stop being served.
-      const previous = parsed.data.username ? await ownerUsername(session) : undefined;
-      const saved = await backendFetch<{ data: { user: BackendUser } }>('/account/profile', {
-        method: 'PATCH',
-        body: parsed.data,
-        session,
-      });
-      return { user: saved.data.user, previous };
-    }
-  );
-  if (!result.ok) return result;
-
-  const { user, previous } = result.data;
-  showSavedProfile(previous, user.username);
-  return { ok: true, data: { user } };
 }

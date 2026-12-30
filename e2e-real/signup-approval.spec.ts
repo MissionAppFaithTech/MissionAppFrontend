@@ -121,7 +121,7 @@ test.describe('Cadastro e aprovação (backend real)', () => {
     // The church is registered by the person who has just been signed in by the same form.
     const registered = page.waitForResponse(
       (response) =>
-        response.request().method() === 'POST' && 'next-action' in response.request().headers()
+        response.request().method() === 'POST' && response.url().endsWith('/api/faith-communities')
     );
     await finish(page, supporter);
     expect(await (await registered).text()).toContain(church);

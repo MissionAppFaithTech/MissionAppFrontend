@@ -262,6 +262,35 @@ test('without the one-time numbers, a change pauses, keeps the text and then wor
   expect(donationMessageOf(account)).toBe('Escrito durante a pausa');
 });
 
+test('without the one-time numbers, a post pauses, keeps its text and is published once', async ({
+  page,
+}) => {
+  test.slow();
+  await signedInMissionary(page);
+  await page.goto('/profile/posts');
+  await page.getByRole('button', { name: 'Postar', exact: true }).click();
+  const caption = page.getByRole('textbox', { name: /legenda/i });
+  await expect(caption).toBeFocused();
+  const text = `Escrito durante a pausa ${Date.now()}`;
+  await caption.fill(text);
+  await fault('replay', 'refuse');
+  const publish = page.getByRole('button', { name: 'Publicar', exact: true });
+
+  await publish.click();
+
+  await expect(visible(page.getByText(/temporariamente indisponível/)).first()).toBeVisible();
+  await expect(caption).toHaveValue(text);
+
+  await fault('replay', 'restore');
+  const published = page.getByRole('article').filter({ hasText: text });
+  await expect(async () => {
+    // Once it is published the form is gone: never press again without looking.
+    if (await publish.isVisible()) await publish.click();
+    await expect(published).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(published).toHaveCount(1);
+});
+
 test('without the session writer, "Encerrar todas" says it failed and ends nothing', async ({
   page,
   context,

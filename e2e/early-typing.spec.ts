@@ -38,10 +38,11 @@ test.describe('Forms used before the page finishes loading', () => {
     finishLoading();
     await formReady(page);
     await expect(page.getByRole('textbox', { name: 'Biografia' })).toHaveValue(text);
-    const saved = page.waitForRequest((request) => request.method() === 'POST');
+    const saved = page.waitForRequest('**/api/missionaries/about');
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     expect((await saved).postData()).toContain(text);
     await expect(page).toHaveURL(/\/profile\/about$/);
+    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
   });
 
   test('a sign-up keeps what was typed early', async ({ page }) => {
