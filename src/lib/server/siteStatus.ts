@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getBackendOrigin } from '@/lib/api/config';
+import { apiFetch } from '@/lib/server/apiChannel';
 import { replayStore } from '@/lib/server/replayStore';
 
 type Working = 'up' | 'down';
@@ -22,7 +23,7 @@ const readiness = z.object({ functions: z.object({ signIn: z.enum(['up', 'down']
 
 async function apiSignIn(): Promise<Working> {
   try {
-    const response = await fetch(`${getBackendOrigin()}/health/ready`, {
+    const response = await apiFetch(`${getBackendOrigin()}/health/ready`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

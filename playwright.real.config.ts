@@ -96,7 +96,8 @@ export default defineConfig({
       timeout: 120 * 1000,
       env: {
         // Through the proxy that a spec can cut (`faults.mjs`).
-        API_URL: `http://127.0.0.1:${API_PROXY_PORT}`,
+        // Another address when the site goes through the certificate channel (API ADR-0052).
+        API_URL: process.env.E2E_API_URL ?? `http://127.0.0.1:${API_PROXY_PORT}`,
         // Same secret on both sides (ADR-0032), read from the backend `.env`.
         BFF_SHARED_SECRET: backendEnvFile().BFF_SHARED_SECRET ?? '',
         // The storage's certificate, for the images this server optimizes.
