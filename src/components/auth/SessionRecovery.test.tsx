@@ -136,6 +136,7 @@ describe('when the services return', () => {
   it('a page that only could not be read is read again, as often as it takes', async () => {
     render(<SessionUnavailable />);
     await servicesReturn();
+    expect(waitForServices).toHaveBeenCalledTimes(2);
     await servicesReturn();
     expect(router.refresh).toHaveBeenCalledTimes(2);
   });

@@ -111,7 +111,8 @@ describe('waiting for the services to come back', () => {
     const { back } = await waiting();
     await seconds(40);
     expect(back).not.toHaveBeenCalled();
-    expect(site.mock.calls.length).toBeGreaterThan(2);
+    // At 2, 6, 14 and 30 seconds: an error does not make it ask faster.
+    expect(site).toHaveBeenCalledTimes(4);
   });
 
   it('comes back by itself at most once a minute, when the services say one thing and do another', async () => {
@@ -148,14 +149,16 @@ describe('waiting for the services to come back', () => {
   it('asks from one tab only, which tells the others', async () => {
     vi.stubGlobal('navigator', { locks: sharedLocks() });
     vi.mocked(Math.random).mockReturnValue(0.5);
-    answers(down, up);
+    answers(down, down, up);
     const tabs = [await waiting(), await waiting()];
-    await seconds(3);
+    await seconds(1.5);
+    expect(site).toHaveBeenCalledTimes(1);
+    await seconds(5.5);
     // The channel between the tabs is real: its messages do not follow the fake clock.
     await new Promise((resolve) => realTimeout(resolve, 50));
     await seconds(16);
     for (const { back } of tabs) expect(back).toHaveBeenCalledTimes(1);
-    expect(site).toHaveBeenCalledTimes(2);
+    expect(site).toHaveBeenCalledTimes(3);
   });
 
   it('stops when the screen goes away', async () => {
