@@ -7,6 +7,7 @@ import { signedFarewell } from '@/lib/session/farewell';
 import { readLocalState } from '@/lib/session/localState';
 import { enterPageSession, pageContextId } from '@/lib/session/pageSession';
 import { exclusively, supportsAuthLock } from '@/lib/session/renewSession';
+import { announceSessionChange } from '@/lib/session/sessionChannel';
 import { settleAll } from '@/lib/settleAll';
 import {
   BrowserKeyUnavailableError,
@@ -56,6 +57,7 @@ async function enter({ path, purpose, confidential, publicFields, fallbackMessag
     );
     await keepOnlyBrowserKey(key.thumbprint);
     enterPageSession({ ...session, browserKey: key.thumbprint });
+    announceSessionChange();
     return { user };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;

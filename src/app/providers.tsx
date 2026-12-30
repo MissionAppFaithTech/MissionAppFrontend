@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ThemeProvider } from 'next-themes';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import ThemeColorMeta from '@/components/ThemeColorMeta';
+import { SessionGuard } from '@/components/auth/SessionGuard';
 import { SessionWatcher } from '@/components/auth/SessionWatcher';
 import { SessionProvider } from '@/components/auth/SessionProvider';
 import type { SessionSnapshot } from '@/lib/auth/session';
@@ -32,7 +33,7 @@ export function Providers({
               <ThemeColorMeta />
               <SessionWatcher />
               <A11yPreferencesSync />
-              {children}
+              <SessionGuard>{children}</SessionGuard>
               <FeedbackToast />
             </AppThemeProvider>
           </ThemeProvider>

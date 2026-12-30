@@ -172,10 +172,13 @@ function SessionWaiting({
 }
 
 /** Another account signed in while this page waited. */
-function SessionChanged() {
+export function SessionChanged() {
   return (
     <Screen>
       <Typography role="alert">{SESSION_TEXT.changed}</Typography>
+      <PillButton tone="cta" onClick={() => window.location.reload()} sx={BUTTON_SX}>
+        Reabrir a página
+      </PillButton>
     </Screen>
   );
 }

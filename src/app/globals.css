@@ -448,6 +448,11 @@ html[data-a11y-underline-links='true'] a:not(.MuiButtonBase-root) {
   text-underline-offset: 3px;
 }
 
+/* A page kept by the browser stays hidden until its session is checked (`SessionGuard`). */
+html[data-session-check] body {
+  visibility: hidden !important;
+}
+
 /* High contrast: darker secondary text and borders that stay >= 3:1. */
 html[data-a11y-contrast='high'] {
   --mui-palette-text-secondary: #1e293b;

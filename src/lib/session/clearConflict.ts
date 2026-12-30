@@ -1,4 +1,5 @@
 import { exclusively } from '@/lib/session/renewSession';
+import { announceSessionChange } from '@/lib/session/sessionChannel';
 import { forgetEveryBrowserKey } from '@/lib/signature/browserKeys';
 
 /** `changed`: the browser no longer holds what the screen saw, so nothing was removed. */
@@ -14,6 +15,7 @@ async function clear(receipt: string): Promise<Outcome> {
   if (response.status === 409) return 'changed';
   if (!response.ok) return 'offline';
   await forgetEveryBrowserKey();
+  announceSessionChange();
   return 'cleared';
 }
 

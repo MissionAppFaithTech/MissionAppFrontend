@@ -4,6 +4,7 @@ import { signedFarewell } from '@/lib/session/farewell';
 import { readLocalState } from '@/lib/session/localState';
 import { SESSION_TEXT } from '@/lib/session/pageSession';
 import { exclusively } from '@/lib/session/renewSession';
+import { announceSessionChange } from '@/lib/session/sessionChannel';
 import { settleAll } from '@/lib/settleAll';
 import { browserKeyOf, forgetBrowserKey } from '@/lib/signature/browserKeys';
 
@@ -39,6 +40,7 @@ async function keepLatest(): Promise<Outcome> {
     SESSION_TEXT.unavailable
   );
   await settleAll(older.map(({ browserKey }) => forgetBrowserKey(browserKey)));
+  announceSessionChange();
   return 'done';
 }
 

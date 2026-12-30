@@ -44,6 +44,19 @@ export function purgeDrafts() {
 }
 
 /**
+ * Drops what this tab keeps in memory. Web Storage is shared by the tabs, and after an
+ * account change it may already belong to the other account.
+ */
+export function clearPageStores() {
+  useMissionaryRegisterStore.getState().reset();
+  useSupporterRegisterStore.getState().reset();
+  useChurchChecklistStore.getState().reset();
+  // A toast about the previous account (e.g. "E-mail alterado para ...").
+  useFeedbackStore.setState({ current: null });
+  getQueryClient().clear();
+}
+
+/**
  * Drops every piece of user data kept in memory or Web Storage (ADR-0003): the
  * stores, the query cache of the client islands (ADR-0002) and the editors'
  * drafts. Component state is reset by `AccountScope` and the keyed owner
@@ -52,12 +65,7 @@ export function purgeDrafts() {
  * session.
  */
 export function clearUserStores() {
-  useMissionaryRegisterStore.getState().reset();
-  useSupporterRegisterStore.getState().reset();
-  useChurchChecklistStore.getState().reset();
-  // A toast about the previous account (e.g. "E-mail alterado para ...").
-  useFeedbackStore.setState({ current: null });
-  getQueryClient().clear();
+  clearPageStores();
   purgeLegacyProfileCache();
   purgeDrafts();
 }

@@ -344,16 +344,19 @@ test.describe('Conta trocada', () => {
     const other = await context.newPage();
     await context.clearCookies({ name: /^__Host-ma-/ });
     await login(other, bruno.email, bruno.password);
-    await page.getByRole('button', { name: /salvar configurações/i }).click();
 
-    await expect(
-      visible(page.getByText('A conta mudou em outra aba. Reabra a página.')).first()
-    ).toBeVisible();
+    // Nothing is pressed: the open tab finds out by itself and drops what was typed.
+    await expect(page.getByText('A conta mudou em outra aba. Reabra a página.')).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    expect(await page.locator('body').innerText()).not.toContain('Mensagem da Ana');
+    await expectAccessible(page);
     for (const account of [ana, bruno]) {
       expect(donationMessageOf(account)).toBe('');
     }
     // Ana's page must not sign Bruno out either.
     await openSettings(other);
+    await page.getByRole('button', { name: 'Reabrir a página' }).click();
+    await expect(page.getByLabel(/mensagem de gratidão e direcionamento/i)).toHaveValue('');
   });
 
   test('signing in over another account leaves one session, and ends the other', async ({
@@ -489,9 +492,43 @@ test.describe('Saída', () => {
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByText(account.email)).toHaveCount(0);
 
-    await other.getByRole('button', { name: /salvar configurações/i }).click();
+    // The other tab was not touched since.
     await expect(other).toHaveURL(/\/login\?reason=expired/);
     expect(donationMessageOf(account)).toBe('');
+  });
+
+  test('a page kept for the Back button comes back hidden until it is checked', async ({
+    page,
+    context,
+  }) => {
+    const account = await signedInMissionary(page);
+    await openSettings(page);
+    const email = visible(page.getByText(account.email)).first();
+    // Playwright turns the real cache off: these are the events a browser sends around it.
+    const transition = (type: 'pagehide' | 'pageshow') =>
+      page.evaluate(
+        (name) => window.dispatchEvent(new PageTransitionEvent(name, { persisted: true })),
+        type
+      );
+    let release = () => {};
+    let held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/auth/local-state', async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await transition('pagehide');
+    await transition('pageshow');
+    await expect(page.getByText(account.email).first()).toBeHidden();
+    release();
+    await expect(email).toBeVisible();
+
+    held = Promise.resolve();
+    await transition('pagehide');
+    await context.clearCookies({ name: /^__Host-ma-/ });
+    await transition('pageshow');
+    await expect(page).toHaveURL(/\/login\?reason=expired/);
+    await expect(page.getByText(account.email)).toHaveCount(0);
   });
 
   test('two tabs signing in at the same moment share one sign-in', async ({ page, context }) => {
