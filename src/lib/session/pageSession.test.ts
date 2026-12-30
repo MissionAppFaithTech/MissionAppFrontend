@@ -160,28 +160,25 @@ describe('bindPageSession', () => {
 });
 
 describe('clearLocalSession', () => {
-  it.each([
-    ['one session', 'ana', { contextId: 'ana' }],
-    ['everything', undefined, {}],
-  ])('asks the server to remove %s', async (_what, contextId, body) => {
+  it('asks the server to remove one session', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response(null, { status: 204 }));
 
-    await expect(clearLocalSession(contextId)).resolves.toBe(true);
+    await expect(clearLocalSession('ana')).resolves.toBe(true);
     expect(fetchSpy).toHaveBeenCalledWith('/api/auth/clear-local', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: '{"contextId":"ana"}',
       cache: 'no-store',
     });
   });
 
   it('says so when it was not possible', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
-    await expect(clearLocalSession()).resolves.toBe(false);
+    await expect(clearLocalSession('ana')).resolves.toBe(false);
     fetchSpy.mockResolvedValue(new Response(null, { status: 403 }));
-    await expect(clearLocalSession()).resolves.toBe(false);
+    await expect(clearLocalSession('ana')).resolves.toBe(false);
   });
 });
 

@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import {
-  SessionConflict,
   SessionReconcile,
   SessionResume,
   SessionUnavailable,
 } from '@/components/auth/SessionRecovery';
-import { homePathForRole, isAdminPreview } from '@/lib/auth/rbac';
+import { SESSION_CONFLICT_PATH, homePathForRole, isAdminPreview } from '@/lib/auth/rbac';
 import { readPageAccess } from '@/lib/server/session';
 import type { BackendRole } from '@/types/backend';
 
@@ -39,7 +38,7 @@ export default async function PrivateArea({
     case 'several':
       return screen(<SessionReconcile />);
     case 'conflict':
-      return screen(<SessionConflict />);
+      return redirect(SESSION_CONFLICT_PATH);
     case 'unavailable':
       return screen(<SessionUnavailable />);
     case 'open':

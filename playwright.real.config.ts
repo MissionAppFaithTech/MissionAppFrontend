@@ -49,6 +49,7 @@ const siteUrl = `https://localhost:${HTTPS_PORT}`;
 process.env.E2E_COOKIE_KEY ??= randomBytes(32).toString('base64url');
 process.env.SESSION_COOKIE_KEYS_JSON = JSON.stringify({ e2e: process.env.E2E_COOKIE_KEY });
 process.env.SESSION_COOKIE_ACTIVE_KID = 'e2e';
+process.env.E2E_RECEIPT_KEY ??= randomBytes(32).toString('base64url');
 process.env.E2E_CERTIFICATE_DIR ??= makeCertificate();
 process.env.E2E_REPLAY_PASSWORD ??= randomBytes(24).toString('hex');
 
@@ -103,6 +104,8 @@ export default defineConfig({
         MEDIA_ORIGINS: `https://localhost:${STORAGE_HTTPS_PORT}`,
         SESSION_COOKIE_KEYS_JSON: process.env.SESSION_COOKIE_KEYS_JSON,
         SESSION_COOKIE_ACTIVE_KID: process.env.SESSION_COOKIE_ACTIVE_KID,
+        SESSION_ACTION_KEYS_JSON: JSON.stringify({ e2e: process.env.E2E_RECEIPT_KEY }),
+        SESSION_ACTION_ACTIVE_KID: 'e2e',
         REPLAY_STORE_URL: replayStoreUrl(process.env.E2E_REPLAY_PASSWORD),
         SITE_ORIGIN: siteUrl,
       },

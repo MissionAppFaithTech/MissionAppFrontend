@@ -50,6 +50,8 @@ export const cacheMock = {
 
 process.env.SESSION_COOKIE_KEYS_JSON ??= JSON.stringify({ test: randomKey() });
 process.env.SESSION_COOKIE_ACTIVE_KID ??= 'test';
+process.env.SESSION_ACTION_KEYS_JSON ??= JSON.stringify({ receipts: randomKey() });
+process.env.SESSION_ACTION_ACTIVE_KID ??= 'receipts';
 
 type CookieWrite = { name: string; value: string; expires?: Date };
 
@@ -68,6 +70,9 @@ const cookieStore = {
 };
 
 const cookieHeader = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
+
+/** What the browser sends now. */
+export const sentCookies = () => cookieHeader();
 
 export const headersMock = {
   cookies: vi.fn(async () => cookieStore),

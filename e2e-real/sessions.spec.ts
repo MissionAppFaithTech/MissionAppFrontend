@@ -391,7 +391,13 @@ test.describe('Conta trocada', () => {
 
     await page.goto('/profile/settings');
 
-    const clean = visible(page.getByRole('button', { name: 'Limpar sessão e entrar novamente' }));
+    await expect(page).toHaveURL(/\/auth\/session-conflict$/);
+    const oldScreen = await context.newPage();
+    await oldScreen.goto('/auth/session-conflict');
+    const cleanIn = (tab: Page) =>
+      visible(tab.getByRole('button', { name: 'Limpar sessão e entrar novamente' }));
+    await expect(cleanIn(oldScreen)).toBeEnabled();
+    const clean = cleanIn(page);
     await expect(clean).toBeVisible();
     await expect(
       visible(page.getByText(/Encontramos sessões que não conseguimos identificar/))
@@ -406,7 +412,59 @@ test.describe('Conta trocada', () => {
     await expect(page).toHaveURL(/\/login$/);
     expect(await sessionCookies(context)).toEqual([]);
     await login(page, ana.email, ana.password);
+    const entered = await sessionCookies(context);
+
+    // The other tab still shows the conflict: its button must not end the new session.
+    await cleanIn(oldScreen).click();
+    await expect(oldScreen).toHaveURL(/\/profile\//);
+    expect(await sessionCookies(context)).toEqual(entered);
     await second.close();
+  });
+
+  test('two sign-ins of one person: the latest stays, without asking anything', async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const ana = await signedInMissionary(page);
+    const older = await sessionCookies(context);
+    await context.clearCookies();
+    // The time of a sign-in counts in seconds.
+    await page.waitForTimeout(1_100);
+    await login(page, ana.email, ana.password);
+    const latest = await sessionCookies(context);
+    await context.addCookies(older);
+
+    await page.goto('/profile/settings');
+
+    await expect(settingsHeading(page).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\/settings$/);
+    const byName = (a: Cookie, b: Cookie) => a.name.localeCompare(b.name);
+    expect((await sessionCookies(context)).sort(byName)).toEqual(latest.sort(byName));
+  });
+
+  test('two sign-ins copied to another browser: nothing is chosen or removed', async ({
+    page,
+    context,
+    browser,
+  }) => {
+    test.slow();
+    const ana = await signedInMissionary(page);
+    const older = await sessionCookies(context);
+    await context.clearCookies();
+    await login(page, ana.email, ana.password);
+    const thief = await browser.newContext();
+    const copied = [...older, ...(await sessionCookies(context))];
+    await thief.addCookies(copied);
+    const stolen = await thief.newPage();
+
+    await stolen.goto('/profile/settings');
+
+    await expect(stolen).toHaveURL(/\/auth\/session-conflict$/);
+    expect(await stolen.content()).not.toContain(ana.username);
+    expect(await sessionCookies(thief)).toHaveLength(copied.length);
+    expect(openSessions(ana)).toBe(2);
+    await thief.close();
   });
 });
 

@@ -117,6 +117,11 @@ export async function forgetBrowserKey(id: string): Promise<void> {
   await inStore('readwrite', (store) => settled(store.delete(id))).catch(() => undefined);
 }
 
+/** Forgets the keys of all sessions, once they left this browser. */
+export async function forgetEveryBrowserKey(): Promise<void> {
+  await inStore('readwrite', (store) => settled(store.clear())).catch(() => undefined);
+}
+
 /** Forgets every other key, once the sign-in of this one finished. */
 export async function keepOnlyBrowserKey(id: string): Promise<void> {
   await inStore('readwrite', async (store) => {

@@ -29,6 +29,9 @@ const HOME_BY_ROLE: Record<BackendRole, string> = {
   ADMIN: '/admin',
 };
 
+/** Where a browser with sessions that cannot be told apart is cleaned (ADR-0010). */
+export const SESSION_CONFLICT_PATH = '/auth/session-conflict';
+
 /**
  * Pages anyone may read (RF 1.4). `/*` opens everything under a prefix; any
  * other entry is that exact path. Adding a page here is a product decision:
@@ -46,6 +49,7 @@ export const PUBLIC_ROUTES = [
   '/campaign/*',
   '/bring-mission-app-to-your-church',
   '/missionary-council',
+  SESSION_CONFLICT_PATH,
 ] as const;
 
 /**

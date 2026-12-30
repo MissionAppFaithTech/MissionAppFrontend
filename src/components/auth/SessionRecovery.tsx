@@ -9,14 +9,19 @@ import PillButton from '@/components/common/PillButton';
 import RetryWaitStatus from '@/components/common/RetryWaitStatus';
 import { useRetryWait } from '@/hooks/useRetryWait';
 import { ApiError } from '@/lib/api/apiError';
+import { SESSION_CONFLICT_PATH } from '@/lib/auth/rbac';
+import { clearConflict } from '@/lib/session/clearConflict';
 import { keepLatestSession } from '@/lib/session/keepLatest';
-import { SESSION_TEXT, announceSessionEnd, clearLocalSession } from '@/lib/session/pageSession';
+import { SESSION_TEXT, announceSessionEnd } from '@/lib/session/pageSession';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
 import { clearUserStores } from '@/stores/sessionStore';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 
 /** The only thing to press on these screens: a full touch target at every width. */
 const BUTTON_SX = { ...FORM_ACTION_BUTTON_SX, minHeight: 44 };
+
+/** Before the two minutes of a receipt end. */
+const RECEIPT_REFRESH_MS = 100_000;
 
 /** Neutral screen: says nothing about whose session it is. */
 function Screen({ children }: { children: ReactNode }) {
@@ -43,7 +48,6 @@ function Screen({ children }: { children: ReactNode }) {
 type Problem =
   | { kind: 'unavailable'; retryAfterSeconds: number }
   | { kind: 'waiting'; retryAfterSeconds?: number }
-  | { kind: 'conflict' }
   | { kind: 'changed' };
 
 /**
@@ -66,6 +70,9 @@ export function SessionResume({ contextId }: { contextId: string }) {
         case 'unsupported':
           announceSessionEnd('expired');
           return;
+        case 'conflict':
+          router.replace(SESSION_CONFLICT_PATH);
+          return;
         default:
           setProblem(result);
       }
@@ -83,7 +90,6 @@ export function SessionResume({ contextId }: { contextId: string }) {
     };
   }, [contextId, conclude]);
 
-  if (problem?.kind === 'conflict') return <SessionConflict />;
   if (problem?.kind === 'changed') return <SessionChanged />;
   if (problem?.kind === 'waiting') {
     return <SessionWaiting contextId={contextId} problem={problem} onResult={conclude} />;
@@ -209,8 +215,10 @@ export function SessionUnavailable({
 /**
  * The browser holds more than one session, or cookies that contradict each other
  * (ADR-0010). Shows no account and offers the one way out.
+ *
+ * @param receipt Lets exactly these sessions be removed, for two minutes.
  */
-export function SessionConflict() {
+export function SessionConflict({ receipt }: { receipt: string }) {
   const router = useRouter();
   const [clearing, setClearing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -218,16 +226,31 @@ export function SessionConflict() {
 
   useEffect(() => heading.current?.focus(), []);
 
+  // The page brings another receipt, or leaves if there is no conflict anymore.
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState === 'visible') router.refresh();
+      else document.addEventListener('visibilitychange', look, { once: true });
+    };
+    const timer = setTimeout(look, RECEIPT_REFRESH_MS);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [receipt, router]);
+
   const clear = async () => {
     setClearing(true);
     setFailed(false);
-    if (await clearLocalSession()) {
+    const outcome = await clearConflict(receipt);
+    if (outcome === 'cleared') {
       clearUserStores();
       router.replace('/login');
       router.refresh();
       return;
     }
-    setFailed(true);
+    if (outcome === 'changed') router.refresh();
+    else setFailed(true);
     setClearing(false);
   };
 
@@ -251,12 +274,13 @@ export function SessionConflict() {
 /** Two tabs signed the same person in at once. */
 export function SessionReconcile() {
   const router = useRouter();
-  const [problem, setProblem] = useState<'conflict' | 'unavailable' | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   const conclude = useCallback(
     (outcome: Awaited<ReturnType<typeof keepLatestSession>>) => {
       if (outcome === 'done') router.refresh();
-      else setProblem(outcome);
+      else if (outcome === 'conflict') router.replace(SESSION_CONFLICT_PATH);
+      else setUnavailable(true);
     },
     [router]
   );
@@ -271,12 +295,11 @@ export function SessionReconcile() {
     };
   }, [conclude]);
 
-  if (problem === 'conflict') return <SessionConflict />;
-  if (problem) {
+  if (unavailable) {
     return (
       <SessionUnavailable
         onRetry={() => {
-          setProblem(null);
+          setUnavailable(false);
           void keepLatestSession().then(conclude);
         }}
       />

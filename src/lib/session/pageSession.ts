@@ -148,12 +148,12 @@ export async function ensureSession(options?: { byPerson: boolean }): Promise<st
 }
 
 /** Removes the page's ended session from this browser. Best effort. */
-export async function clearLocalSession(contextId?: string): Promise<boolean> {
+export async function clearLocalSession(contextId: string): Promise<boolean> {
   try {
     const response = await fetch('/api/auth/clear-local', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(contextId ? { contextId } : {}),
+      body: JSON.stringify({ contextId }),
       cache: 'no-store',
     });
     return response.ok;

@@ -1,4 +1,4 @@
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { backendFetch } from '@/lib/api/backend';
 import { browserHeaders } from '@/lib/auth/browserId';
@@ -148,11 +148,4 @@ export async function endRemotely(
 /** Removes one session from this browser, in a Server Action or route. */
 export async function forgetSession(contextId: string): Promise<void> {
   writeCookies(await cookies(), cookiesToRemove(cookiesOf(contextId)));
-}
-
-/** Every session cookie the browser sent, whatever it holds. */
-export async function sentSessionCookies(): Promise<string[]> {
-  const raw = (await headers()).get('cookie') ?? '';
-  const names = raw.split(';').map((pair) => pair.split('=')[0].trim());
-  return [...new Set(names.filter(isSessionCookie))];
 }

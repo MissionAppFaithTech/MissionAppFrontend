@@ -35,7 +35,7 @@ type Context = { proof?: string; packages: { slot: Slot; value: string }[]; name
 type ContextReading = 'conflict' | 'leftover' | SealedSession;
 
 /** Session cookies of a raw `Cookie` header, duplicates included (`cookies()` hides them). */
-function sessionCookiesIn(header: string): Cookie[] {
+export function sessionCookiesIn(header: string): Cookie[] {
   return header
     .split(';')
     .map((pair) => {
