@@ -16,9 +16,10 @@ export const REPLAY_PROXY_PORT = base + 6;
 
 /**
  * Forwards to `target`. `refuse()` behaves like a stopped service, and `lose()` lets the
- * next request arrive and cuts the connection instead of bringing its answer.
+ * next request arrive and cuts the connection instead of bringing its answer. Only the
+ * answer to a request that matches `worthLosing` is lost, never one to a health check.
  */
-function proxy(port, target) {
+function proxy(port, target, worthLosing = /^/) {
   const sockets = new Set();
   let server = null;
   let losing = false;
@@ -26,6 +27,10 @@ function proxy(port, target) {
     new Promise((resolve) => {
       server = createServer((client) => {
         const upstream = connect(target);
+        let asked = false;
+        client.on('data', (request) => {
+          asked ||= losing && worthLosing.test(String(request));
+        });
         for (const [from, to] of [
           [client, upstream],
           [upstream, client],
@@ -39,8 +44,8 @@ function proxy(port, target) {
           if (from === client) from.pipe(to);
         }
         upstream.on('data', (answer) => {
-          if (losing) {
-            losing = false;
+          if (asked) {
+            losing = asked = false;
             client.destroy();
           } else if (!client.write(answer)) {
             upstream.pause();
@@ -66,7 +71,7 @@ function proxy(port, target) {
 export async function startFaultProxies({ api, writer, replay }) {
   const proxies = {
     api: proxy(API_PROXY_PORT, api),
-    writer: proxy(WRITER_PROXY_PORT, writer),
+    writer: proxy(WRITER_PROXY_PORT, writer, /eval/i),
     replay: proxy(REPLAY_PROXY_PORT, replay),
   };
   for (const { restore } of Object.values(proxies)) await restore();
