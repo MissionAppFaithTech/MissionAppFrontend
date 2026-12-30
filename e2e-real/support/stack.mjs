@@ -98,7 +98,7 @@ export const dropReplayUser = () => mainStoreAcl('DELUSER', REPLAY_USER);
 
 export function createReplayUser(password) {
   dropReplayUser();
-  const rules = ['ON', `>${password}`, '~ma:replay:*', '+SET'];
+  const rules = ['ON', `>${password}`, '~ma:replay:*', '+SET', '+INFO'];
   const answer = mainStoreAcl('SETUSER', REPLAY_USER, ...rules);
   if (answer !== 'OK') throw new Error(`main Dragonfly refused the site's user: ${answer}`);
 }

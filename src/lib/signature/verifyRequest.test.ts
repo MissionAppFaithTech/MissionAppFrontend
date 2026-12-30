@@ -315,6 +315,11 @@ describe('verifyRequest', () => {
     const down: ReplayStore = { reserve: async () => 'unknown' };
     const refusal = await receive(await signed(), { store: down }).catch((error) => error);
     expect(refusal).toMatchObject({ code: 'E_AUTH_UNAVAILABLE', status: 503 });
+    expect(refusal.retryAfterSeconds).toBeUndefined();
+
+    const starting: ReplayStore = { reserve: async () => ({ retryAfterSeconds: 40 }) };
+    const told = await receive(await signed(), { store: starting }).catch((error) => error);
+    expect(told).toMatchObject({ code: 'E_AUTH_UNAVAILABLE', status: 503, retryAfterSeconds: 40 });
   });
 
   it('refuses a request that waited past its end for the number', async () => {

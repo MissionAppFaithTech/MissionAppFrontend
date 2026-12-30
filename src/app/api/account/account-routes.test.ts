@@ -124,6 +124,11 @@ describe.each(CHANGES)('%s', (_api, change) => {
     });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
     expect(sessionCookieNames()).not.toEqual([]);
+
+    replayMock.reserve.mockResolvedValue({ retryAfterSeconds: 40 });
+    const starting = await send(change);
+    expect(starting.headers.get('retry-after')).toBe('40');
+    await expect(starting.json()).resolves.toMatchObject({ retryAfterSeconds: 40 });
   });
 
   it('never carries a private field in the open', async () => {

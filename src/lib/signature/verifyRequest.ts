@@ -32,17 +32,22 @@ const SIGNATURE = new RegExp(`^${LABEL}=:(?<value>[A-Za-z0-9+/]{86}==):$`);
 
 /**
  * Remembers the one-time numbers for longer than a signature lives. `unknown` is a store
- * that did not answer: never a permission.
+ * that did not answer, and `retryAfterSeconds` one that still cannot be trusted: neither
+ * is ever a permission.
  */
 export type ReplayStore = {
-  reserve(browserKey: string, nonce: string): Promise<'reserved' | 'repeated' | 'unknown'>;
+  reserve(
+    browserKey: string,
+    nonce: string
+  ): Promise<'reserved' | 'repeated' | 'unknown' | { retryAfterSeconds: number }>;
 };
 
 /** Why a signed request was refused. Nothing ran, and the session is as it was. */
 export class SignatureRefusal extends Error {
   constructor(
     public readonly code: 'E_INVALID_SIGNATURE' | 'E_REQUEST_REPLAY' | 'E_AUTH_UNAVAILABLE',
-    public readonly status: 403 | 409 | 503
+    public readonly status: 403 | 409 | 503,
+    public readonly retryAfterSeconds?: number
   ) {
     super(code);
     this.name = 'SignatureRefusal';
@@ -173,7 +178,10 @@ export async function verifyRequest(
 
   const answer = await store.reserve(id, nonce);
   if (answer === 'repeated') throw new SignatureRefusal('E_REQUEST_REPLAY', 409);
-  if (answer !== 'reserved') throw new SignatureRefusal('E_AUTH_UNAVAILABLE', 503);
+  if (answer !== 'reserved') {
+    const wait = answer === 'unknown' ? undefined : answer.retryAfterSeconds;
+    throw new SignatureRefusal('E_AUTH_UNAVAILABLE', 503, wait);
+  }
   // A request held up for longer than it lives has no effect.
   if (now() >= until) throw invalid();
 

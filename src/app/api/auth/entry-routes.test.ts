@@ -187,6 +187,14 @@ describe('POST /api/auth/login', () => {
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
+  it('says how long to wait while the store of the numbers is too new', async () => {
+    replayMock.reserve.mockResolvedValue({ retryAfterSeconds: 40 });
+    const response = await login((await signedEntry(LOGIN, { encryptedEnvelope })).request);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('40');
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
+  });
+
   it('refuses a page of another site, even with a right signature', async () => {
     const { request } = await signedEntry(LOGIN, { encryptedEnvelope });
     request.headers.set('origin', 'https://evil.example');

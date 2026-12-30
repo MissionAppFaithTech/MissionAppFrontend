@@ -37,10 +37,15 @@ const CHANGE_PAUSED =
 
 function refused(error: unknown, fallback: string, tag: string): NextResponse {
   if (error instanceof RouteRefusal) {
-    return NextResponse.json(error.body, { status: error.status });
+    const { retryAfterSeconds } = error.body;
+    return NextResponse.json(error.body, {
+      status: error.status,
+      headers: retryAfterSeconds ? { 'Retry-After': String(retryAfterSeconds) } : undefined,
+    });
   }
   if (error instanceof SignatureRefusal) {
-    return bffErrorResponse(refusal(error.status, error.code), fallback, tag);
+    const { status, code, retryAfterSeconds } = error;
+    return bffErrorResponse(refusal(status, code, retryAfterSeconds), fallback, tag);
   }
   return bffErrorResponse(error, fallback, tag);
 }
@@ -77,7 +82,12 @@ function inputOf<S extends z.ZodType>(
 class RouteRefusal extends Error {
   constructor(
     readonly status: number,
-    readonly body: { message: string; code?: string; fieldErrors?: Record<string, string> }
+    readonly body: {
+      message: string;
+      code?: string;
+      fieldErrors?: Record<string, string>;
+      retryAfterSeconds?: number;
+    }
   ) {
     super(body.message);
   }
@@ -163,7 +173,8 @@ export function withSignedSession<S extends z.ZodType>(
     }).catch((error: unknown) => {
       if (expiredAccess || !(error instanceof SignatureRefusal) || error.status !== 503)
         throw error;
-      throw new RouteRefusal(503, { code: error.code, message: CHANGE_PAUSED });
+      const { code, retryAfterSeconds } = error;
+      throw new RouteRefusal(503, { code, message: CHANGE_PAUSED, retryAfterSeconds });
     });
     if (!expiredAccess) requireAccess(session);
     return handler({ session, signed, input: inputOf(route, signed) });
