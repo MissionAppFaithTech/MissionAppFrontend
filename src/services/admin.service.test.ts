@@ -23,6 +23,13 @@ describe('listPendingMissionaries', () => {
     ]);
   });
 
+  it('gives the words for a failure that has none', async () => {
+    await listPendingMissionaries();
+    expect(vi.mocked(bffRequest).mock.calls[0][1]).toEqual({
+      fallbackMessage: 'Não foi possível carregar os cadastros',
+    });
+  });
+
   it('refuses an answer in another shape', async () => {
     vi.mocked(bffRequest).mockResolvedValue({ data: {} });
     await expect(listPendingMissionaries()).rejects.toThrow();

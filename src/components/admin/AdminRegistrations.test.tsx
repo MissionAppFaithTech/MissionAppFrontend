@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
@@ -86,18 +86,21 @@ describe('AdminRegistrations', () => {
 describe('approving', () => {
   it('approves one person with the password, tells it and takes them off the list', async () => {
     found(page([ana, bruno]), page([bruno]));
-    renderWithQuery(<AdminRegistrations />);
+    const { queryClient } = renderWithQuery(<AdminRegistrations />);
+    queryClient.setQueryData(['something else'], 'kept');
     await confirm('Ana Silva', 'my password');
 
     await waitFor(() => expect(names()).toEqual(['Bruno Costa']));
+    // Only this list is read again.
+    expect(queryClient.getQueryState(['something else'])?.isInvalidated).toBe(false);
     expect(approveMissionary).toHaveBeenCalledExactlyOnceWith('1', 'my password');
     expect(useFeedbackStore.getState().current?.message).toBe(
       'Cadastro aprovado. Avisaremos Ana Silva por e-mail.'
     );
     // The button that opened the dialog is gone: the focus goes to the list's title.
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Cadastros pendentes' })).toHaveFocus()
-    );
+    const title = screen.getByRole('heading', { name: 'Cadastros pendentes' });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(title).toHaveAttribute('tabindex', '-1');
   });
 
   it('asks for the password before sending anything', async () => {
@@ -149,5 +152,91 @@ describe('approving', () => {
     await user.click(screen.getByRole('button', { name: 'Aprovar cadastro de Ana Silva' }));
     expect(await screen.findByLabelText(/^Senha atual/)).toHaveValue('');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('sends once, and stays open until there is an answer', async () => {
+    found(page([ana]));
+    let answer = () => {};
+    vi.mocked(approveMissionary).mockReturnValue(
+      new Promise((resolve) => (answer = () => resolve({ id: '1' })))
+    );
+    renderWithQuery(<AdminRegistrations />);
+    const { user, dialog } = await confirm('Ana Silva', 'right');
+    await user.keyboard('{Escape}');
+    await user.type(within(dialog).getByLabelText(/^Senha atual/), '{Enter}');
+
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.querySelector('form')).toHaveAttribute('aria-busy', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    expect(approveMissionary).toHaveBeenCalledOnce();
+    found(page([]));
+    answer();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps the password when the server fails, and drops the old message on a new try', async () => {
+    found(page([ana]));
+    vi.mocked(approveMissionary)
+      .mockRejectedValueOnce(new ApiError('Fora do ar', 500))
+      .mockReturnValueOnce(new Promise(() => {}));
+    renderWithQuery(<AdminRegistrations />);
+    const { user, dialog } = await confirm('Ana Silva', 'right');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Fora do ar');
+    expect(within(dialog).getByLabelText(/^Senha atual/)).toHaveValue('right');
+    expect(dialog.querySelector('form')).not.toHaveAttribute('aria-busy');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar cadastro' }));
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(vi.mocked(approveMissionary).mock.calls).toEqual([
+      ['1', 'right'],
+      ['1', 'right'],
+    ]);
+  });
+
+  it('says something even when the failure has no message', async () => {
+    found(page([ana]));
+    vi.mocked(approveMissionary).mockRejectedValueOnce(new Error(''));
+    renderWithQuery(<AdminRegistrations />);
+    const { dialog } = await confirm('Ana Silva', 'right');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Não foi possível aprovar o cadastro.'
+    );
+  });
+
+  it('gives the focus back to the button of whoever was not approved', async () => {
+    found(page([ana, bruno]), page([bruno]));
+    renderWithQuery(<AdminRegistrations />);
+    const { user } = await confirm('Ana Silva', 'right');
+    const title = screen.getByRole('heading', { name: 'Cadastros pendentes', hidden: true });
+    await waitFor(() => expect(title).toHaveFocus());
+
+    // The approval before this one must not decide where the focus goes now.
+    const button = screen.getByRole('button', { name: 'Aprovar cadastro de Bruno Costa' });
+    await user.click(button);
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(button).toHaveFocus();
+  });
+
+  it('takes the message away when the wait is over', async () => {
+    found(page([ana]));
+    vi.mocked(approveMissionary).mockRejectedValueOnce(
+      new ApiError('Muitas tentativas.', 429, {}, 'E_TOO_MANY_REQUESTS', 1)
+    );
+    renderWithQuery(<AdminRegistrations />);
+    const { dialog } = await confirm('Ana Silva', 'right');
+    expect(await within(dialog).findByText('Muitas tentativas.')).toBeInTheDocument();
+    await waitFor(
+      () => expect(within(dialog).queryByText('Muitas tentativas.')).not.toBeInTheDocument(),
+      { timeout: 4000 }
+    );
+    expect(within(dialog).getByRole('button', { name: 'Aprovar cadastro' })).toBeEnabled();
+  });
+
+  it('never lets the browser send the form by itself', async () => {
+    found(page([ana]));
+    renderWithQuery(<AdminRegistrations />);
+    const { dialog } = await confirm('Ana Silva', '');
+    expect(fireEvent.submit(dialog.querySelector('form')!)).toBe(false);
   });
 });

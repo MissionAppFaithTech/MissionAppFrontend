@@ -46,7 +46,9 @@ describe('GET /api/admin/missionaries', () => {
   it('asks for the next page, and nothing the person cannot choose', async () => {
     mockBackend({ 'GET /admin/missionaries?status=pending&limit=20&cursor=abc': () => page });
     expect((await ask('?cursor=abc')).status).toBe(200);
-    expect((await ask('?status=approved')).status).toBe(422);
+    const refused = await ask('?status=approved');
+    expect(refused.status).toBe(422);
+    await expect(refused.json()).resolves.toEqual({ message: 'Filtros inválidos' });
   });
 
   it('is refused to a page of another session, and keeps the refusal of the API', async () => {
@@ -58,6 +60,17 @@ describe('GET /api/admin/missionaries', () => {
       },
     });
     expect((await ask()).status).toBe(403);
+  });
+
+  it('says what failed when the API does not', async () => {
+    mockBackend({
+      'GET /admin/missionaries?status=pending&limit=20': () => {
+        throw new Error('broken');
+      },
+    });
+    await expect((await ask()).json()).resolves.toMatchObject({
+      message: 'Não foi possível carregar os cadastros',
+    });
   });
 });
 
@@ -96,6 +109,10 @@ describe('POST /api/admin/missionaries/[id]/approval', () => {
       await send({ data: { currentPassword: 'open' } }),
     ];
     expect(refused.map(({ status }) => status)).toEqual([403, 422, 422]);
+    await expect(refused[1].json()).resolves.toMatchObject({ message: 'Cadastro inválido' });
+    await expect(refused[2].json()).resolves.toMatchObject({
+      message: 'Confirme a aprovação com a sua senha',
+    });
     expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 
@@ -112,6 +129,17 @@ describe('POST /api/admin/missionaries/[id]/approval', () => {
     expect(response.status).toBe(422);
     await expect(response.json()).resolves.toMatchObject({
       fieldErrors: { currentPassword: expect.any(String) },
+    });
+  });
+
+  it('says what failed when the API does not', async () => {
+    mockBackend({
+      [API]: () => {
+        throw new Error('broken');
+      },
+    });
+    await expect((await send()).json()).resolves.toMatchObject({
+      message: 'Não foi possível aprovar o cadastro',
     });
   });
 });
