@@ -148,10 +148,13 @@ export function withSignedSession<S extends z.ZodType>(
   request: Request,
   route: SignedRoute<S>,
   handler: (call: SignedCall<z.output<S>>) => Promise<NextResponse>,
-  { expiredAccess = false }: { expiredAccess?: boolean } = {}
+  {
+    expiredAccess = false,
+    find = pageSessionOf,
+  }: { expiredAccess?: boolean; find?: typeof pageSessionOf } = {}
 ): Promise<NextResponse> {
   return answer(request, route, async () => {
-    const session = await pageSessionOf(request.headers.get(SIGNED_CONTEXT_HEADER));
+    const session = await find(request.headers.get(SIGNED_CONTEXT_HEADER));
     const signed = await verifyRequest(request, {
       url: signedUrl(request),
       publicJwk: session.browserJwk,

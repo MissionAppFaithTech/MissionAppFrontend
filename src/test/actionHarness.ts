@@ -114,6 +114,23 @@ export const signOut = () => resetJar([]);
 /** The browser holds two sessions at once. */
 export const signInTwice = () => resetJar([...signedIn, ...lapsedCookies]);
 
+/** Older sign-ins of the people of `SESSION` and `LAPSED`, as when two tabs sign in at once. */
+const [older, lapsedOlder] = [contents, lapsed.contents].map(({ sub, loginAt }) =>
+  testSession({ role: 'MISSIONARY', sub, loginAt: loginAt - 5 })
+);
+export const OLDER = older.contents;
+export const LAPSED_OLDER = lapsedOlder.contents;
+const olderCookies = await cookiesForSignIn(older.contents, older.proof, sessionKeys());
+const lapsedOlderCookies = await cookiesForSignIn(
+  lapsedOlder.contents,
+  lapsedOlder.proof,
+  sessionKeys()
+);
+/** The browser holds two sessions of one person. */
+export const signInOnTwoTabs = () => resetJar([...olderCookies, ...signedIn]);
+/** The same, after the access of both ended. */
+export const signInLapsedOnTwoTabs = () => resetJar([...lapsedOlderCookies, ...lapsedCookies]);
+
 /** Puts a cookie in the jar as if the browser had sent it (no write is recorded). */
 export function setCookie(name: string, value: string) {
   jar.set(name, value);
@@ -136,6 +153,8 @@ export function pageRequest(
 const browserKeys = new Map<string, JsonWebKey>([
   [contents.contextId, privateJwk],
   [lapsed.contents.contextId, lapsed.privateJwk],
+  [older.contents.contextId, older.privateJwk],
+  [lapsedOlder.contents.contextId, lapsedOlder.privateJwk],
 ]);
 
 type SignedParts = {

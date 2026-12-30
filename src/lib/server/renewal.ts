@@ -36,7 +36,7 @@ const neverSent = (error: unknown) =>
  */
 async function ask<T>(
   path: string,
-  { session, signed }: Renewal,
+  { session, signed }: Pick<Renewal, 'session' | 'signed'>,
   read: (data: unknown) => T | Promise<T>
 ): Promise<T> {
   const { sub, fid, writerEpoch, generation, refreshToken, proofDigest, contextId } = session;
@@ -96,6 +96,10 @@ export function renew(request: Request, path: '/auth/refresh' | '/auth/refresh/r
 
 const statusSchema = z.object({ state: z.enum(['current', 'recoverable', 'old']) });
 
+/** What the API knows of this session's token. Changes nothing, and needs no valid access. */
+export const statusOf = (call: Pick<Renewal, 'session' | 'signed'>) =>
+  ask('/auth/refresh/check', call, (data) => statusSchema.parse(data));
+
 /** Whether an exchange whose answer was lost took place. Changes nothing. */
 export function checkRenewal(request: Request) {
   return withSignedSession(
@@ -103,8 +107,7 @@ export function checkRenewal(request: Request) {
     route,
     async (call) => {
       sameGeneration(call);
-      const status = await ask('/auth/refresh/check', call, (data) => statusSchema.parse(data));
-      return NextResponse.json({ data: status });
+      return NextResponse.json({ data: await statusOf(call) });
     },
     { expiredAccess: true }
   );

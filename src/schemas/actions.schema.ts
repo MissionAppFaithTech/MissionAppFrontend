@@ -43,6 +43,14 @@ const entry = {
   farewell: farewell.optional(),
 };
 
+/** Older sessions of the same person that the page saw, to be removed from this browser. */
+export const reconcileInputSchema = z.strictObject({
+  older: z
+    .array(z.strictObject({ contextId: z.uuid(), farewell: farewell.optional() }))
+    .min(1)
+    .max(5),
+});
+
 export const loginInputSchema = z.strictObject({ ...entry, encryptedEnvelope });
 
 export const forgotPasswordInputSchema = sealedEnvelopeInputSchema;

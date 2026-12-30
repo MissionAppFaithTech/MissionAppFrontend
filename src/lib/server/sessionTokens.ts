@@ -101,10 +101,10 @@ export async function openSessionWith<T>(
 }
 
 /**
- * Ends the previous session only when its own key asked for it: someone who signs in with
+ * Ends another session of this browser only when its own key asked for it: someone with
  * cookies copied from another person must not sign that person out.
  */
-async function takeLeave(session: SealedSession, { body, headers: sent }: Farewell) {
+export async function takeLeave(session: SealedSession, { body, headers: sent }: Farewell) {
   const url = `${publicOrigin()}${SIGN_OUT_PATH}`;
   try {
     const signed = await verifyRequest(new Request(url, { method: 'POST', headers: sent, body }), {
