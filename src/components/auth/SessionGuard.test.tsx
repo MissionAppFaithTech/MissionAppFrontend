@@ -11,6 +11,7 @@ import { SessionProvider } from './SessionProvider';
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/session/tabCheck', () => ({ checkPageSession: vi.fn() }));
+vi.mock('@/lib/session/serviceReturn', () => ({ waitForServices: () => () => {} }));
 vi.mock('@/stores/sessionStore', () => ({ clearPageStores: vi.fn() }));
 
 const ended = vi.fn();
@@ -145,7 +146,7 @@ describe('SessionGuard', () => {
     await transition('pagehide', true);
     await transition('pageshow', true);
     expect(screen.queryByText('private data')).not.toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.unavailable);
+    expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.paused);
     expect(hidden()).toBe(false);
 
     await act(async () => vi.advanceTimersByTime(6_000));

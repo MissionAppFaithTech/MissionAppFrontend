@@ -84,23 +84,29 @@ const REPLAY_USER = 'e2e-site';
 export const replayStoreUrl = (password) =>
   `redis://${REPLAY_USER}:${password}@127.0.0.1:${REPLAY_PROXY_PORT}`;
 
-function mainStoreAcl(...command) {
+function inMainStore(...command) {
   const REDISCLI_AUTH = setting('REDIS_PASSWORD', '');
   // This `redis-cli` exits with 0 even when the command is refused.
   return execFileSync(
     'docker',
-    ['exec', '-e', 'REDISCLI_AUTH', REDIS_CONTAINER, 'redis-cli', 'ACL', ...command],
+    ['exec', '-e', 'REDISCLI_AUTH', REDIS_CONTAINER, 'redis-cli', ...command],
     { encoding: 'utf8', env: { ...process.env, REDISCLI_AUTH } }
   ).trim();
 }
 
-export const dropReplayUser = () => mainStoreAcl('DELUSER', REPLAY_USER);
+export const dropReplayUser = () => inMainStore('ACL', 'DELUSER', REPLAY_USER);
 
 export function createReplayUser(password) {
   dropReplayUser();
   const rules = ['ON', `>${password}`, '~ma:replay:*', '+SET', '+INFO'];
-  const answer = mainStoreAcl('SETUSER', REPLAY_USER, ...rules);
+  const answer = inMainStore('ACL', 'SETUSER', REPLAY_USER, ...rules);
   if (answer !== 'OK') throw new Error(`main Dragonfly refused the site's user: ${answer}`);
+}
+
+/** Seconds until the site accepts signed requests: a store that has just started waits (ADR-0014). */
+export function secondsUntilSignedRequests() {
+  const uptime = /uptime_in_seconds:(\d+)/.exec(inMainStore('INFO', 'server'))?.[1];
+  return Math.max(0, 66 - Number(uptime));
 }
 
 /** Where the real session writer listens. */

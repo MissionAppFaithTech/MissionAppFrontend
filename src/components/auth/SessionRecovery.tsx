@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
@@ -14,6 +14,7 @@ import { clearConflict } from '@/lib/session/clearConflict';
 import { keepLatestSession } from '@/lib/session/keepLatest';
 import { SESSION_TEXT, announceSessionEnd } from '@/lib/session/pageSession';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
+import { waitForServices } from '@/lib/session/serviceReturn';
 import { clearUserStores } from '@/stores/sessionStore';
 import { FORM_ACTION_BUTTON_SX } from '@/theme/theme';
 
@@ -108,6 +109,25 @@ export function SessionResume({ contextId }: { contextId: string }) {
   return <Resuming />;
 }
 
+/**
+ * Calls `onReturn` each time the services answer again while the screen is open. Only for
+ * what may repeat by itself: reading, and the renewal, which first asks what happened.
+ */
+function useServiceReturn(onReturn: () => void, retryAfterSeconds?: number) {
+  const returned = useEffectEvent(onReturn);
+  useEffect(() => {
+    let stop: () => void;
+    const wait = () => {
+      stop = waitForServices(() => {
+        returned();
+        wait();
+      }, retryAfterSeconds);
+    };
+    wait();
+    return () => stop();
+  }, [retryAfterSeconds]);
+}
+
 function Resuming() {
   return (
     <Screen>
@@ -153,6 +173,7 @@ function SessionWaiting({
     window.addEventListener('online', onOnline, { once: true });
     return () => window.removeEventListener('online', onOnline);
   }, [attempt]);
+  useServiceReturn(() => void attempt(false), problem.retryAfterSeconds);
 
   return (
     <Screen>
@@ -194,20 +215,17 @@ export function SessionUnavailable({
   const router = useRouter();
   const wait = useRetryWait();
   const { start } = wait;
+  const retry = onRetry ?? (() => router.refresh());
+  useServiceReturn(retry, retryAfterSeconds);
 
   useEffect(() => {
-    start(new ApiError(SESSION_TEXT.unavailable, 503, {}, undefined, retryAfterSeconds));
+    start(new ApiError(SESSION_TEXT.paused, 503, {}, undefined, retryAfterSeconds));
   }, [start, retryAfterSeconds]);
 
   return (
     <Screen>
-      <Typography role="alert">{SESSION_TEXT.unavailable}</Typography>
-      <PillButton
-        tone="cta"
-        disabled={wait.waiting}
-        onClick={onRetry ?? (() => router.refresh())}
-        sx={BUTTON_SX}
-      >
+      <Typography role="alert">{SESSION_TEXT.paused}</Typography>
+      <PillButton tone="cta" disabled={wait.waiting} onClick={retry} sx={BUTTON_SX}>
         {wait.label ?? 'Tentar novamente'}
       </PillButton>
       <RetryWaitStatus wait={wait} />
