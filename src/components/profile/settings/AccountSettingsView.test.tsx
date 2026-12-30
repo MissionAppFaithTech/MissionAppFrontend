@@ -6,6 +6,7 @@ import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import AccountSettingsView from './AccountSettingsView';
 import { OwnerProfileProvider } from '@/components/profile/OwnerProfileProvider';
 import { ApiError } from '@/lib/api/client';
+import { fetchSealedRead } from '@/lib/crypto/sealedClient';
 import {
   createFaithCommunity,
   createMissionaryAgency,
@@ -70,6 +71,11 @@ vi.mock('@/services/profile.service', async (importOriginal) => ({
   changeAccountPassword: vi.fn(async () => undefined),
   updateAbout: vi.fn(async () => ({})),
   updateHeader: vi.fn(async () => ({})),
+}));
+
+vi.mock('@/lib/crypto/sealedClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/crypto/sealedClient')>()),
+  fetchSealedRead: vi.fn(),
 }));
 
 /** The missionary area provides the owner's profile, with the saved catalog links. */
@@ -717,5 +723,40 @@ describe('AccountSettingsView Component', () => {
         screen.getByRole('button', { name: /enviar link de redefinição para meu e-mail/i })
       ).toBeDisabled();
     });
+  });
+});
+
+describe('the e-mail of the account, which only this browser can open', () => {
+  const resetLink = () => screen.getByRole('button', { name: /enviar link de redefinição/i });
+  const failures = () => screen.queryAllByText(/não foi possível carregar o (seu )?e-mail/i);
+  const open = () =>
+    renderWithQuery(
+      <OwnerProfileProvider profile={{ ...emptyProfile, username: 'samuel' }}>
+        <AccountSettingsView role="missionary" />
+      </OwnerProfileProvider>
+    );
+
+  it('is said to be on its way, never to have failed, until the answer comes', async () => {
+    const answer = Promise.withResolvers<never>();
+    vi.mocked(fetchSealedRead).mockReturnValue(answer.promise);
+    open();
+
+    expect(failures()).toEqual([]);
+    expect(screen.getAllByText('Carregando…')).toHaveLength(2);
+    expect(resetLink()).toBeDisabled();
+
+    answer.resolve({ confidential: { email: 'samuel@missao.org' } } as never);
+    expect(await screen.findAllByText('samuel@missao.org')).toHaveLength(2);
+    expect(screen.queryByText('Carregando…')).not.toBeInTheDocument();
+    expect(resetLink()).toBeEnabled();
+  });
+
+  it('says so when it really could not be loaded', async () => {
+    vi.mocked(fetchSealedRead).mockRejectedValue(new Error('offline'));
+    open();
+
+    await waitFor(() => expect(failures()).toHaveLength(2));
+    expect(screen.queryByText('Carregando…')).not.toBeInTheDocument();
+    expect(resetLink()).toBeDisabled();
   });
 });
