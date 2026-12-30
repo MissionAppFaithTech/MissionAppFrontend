@@ -30,6 +30,7 @@ export type PageAccess =
 export async function readPageAccess(): Promise<PageAccess> {
   const reading = await readRequestSession();
   if (reading.kind === 'none') return { kind: 'anonymous' };
+  if (reading.kind === 'several') return { kind: 'conflict' };
   if (reading.kind !== 'session') return { kind: reading.kind };
   const { session } = reading;
   return accessExpired(session)
