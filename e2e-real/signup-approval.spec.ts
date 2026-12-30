@@ -4,8 +4,8 @@ import { expect, test } from './support/test';
 import { expectNoViolations } from './support/accessibility';
 import {
   ACCOUNT_PASSWORD,
-  ADMIN,
   approveMissionary,
+  createAdmin,
   createPendingMissionary,
   login,
   loginRefused,
@@ -230,28 +230,85 @@ test.describe('Cadastro e aprovação (backend real)', () => {
   });
 });
 
-test.describe('Telas com dados de exemplo (backend real)', () => {
-  test('both admin pages say that their actions approve nobody', async ({ page }) => {
-    await page.goto('/login');
-    await page.waitForLoadState('networkidle');
-    await page.getByRole('textbox', { name: 'E-mail' }).fill(ADMIN.email);
-    await page.getByRole('textbox', { name: 'Senha' }).fill(ADMIN.password);
-    await page.getByRole('button', { name: 'Entrar' }).click();
-    await expect(page).toHaveURL(/\/admin/);
-
-    const notice = page.getByRole('note').filter({
-      hasText: 'Dados de exemplo. Ações desta tela não aprovam nenhum cadastro.',
-    });
-    await expect(notice).toBeVisible();
+test.describe('Tela de aprovação (backend real)', () => {
+  test('an administrator approves one missionary with the password, who then signs in', async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const missionary = await createPendingMissionary(request);
+    const admin = await createAdmin(request);
+    const status = () =>
+      psqlQuery(
+        `SELECT status FROM missionaries WHERE id = '${missionary.missionaryId}'`,
+        E2E_DATABASE
+      );
+    await login(page, admin.email, admin.password);
+    const item = page.getByRole('listitem').filter({ hasText: `@${missionary.username}` });
+    await expect(item).toBeVisible();
     await expectNoViolations(page);
-    await page
-      .getByRole('link', { name: /ver cadastro|analisar/i })
-      .first()
-      .click();
-    await expect(page).toHaveURL(/\/admin\/missionaries\//);
-    await expect(notice).toBeVisible();
+
+    await item.getByRole('button', { name: /^Aprovar cadastro de/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Aprovar cadastro' });
+    const password = dialog.locator('input[autocomplete="current-password"]');
+    const confirm = dialog.getByRole('button', { name: 'Aprovar cadastro' });
+    await password.fill('Errada@123');
+    await confirm.click();
+    await expect(password).toHaveAttribute('aria-invalid', 'true');
+    await expectNoViolations(page);
+    expect(status()).toBe('PENDING_APPROVAL');
+
+    await password.fill(admin.password);
+    await confirm.click();
+    await expect(page.getByText(/^Cadastro aprovado\. Avisaremos/)).toBeVisible();
+    await expect(dialog).not.toBeVisible();
+    await expect(item).toHaveCount(0);
+    expect(status()).not.toBe('PENDING_APPROVAL');
+
+    const theirs = await browser.newContext();
+    await login(await theirs.newPage(), missionary.email, missionary.password);
+    await theirs.close();
   });
 
+  test('an approval captured on the way is useless in another browser', async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const missionary = await createPendingMissionary(request);
+    const admin = await createAdmin(request);
+    await login(page, admin.email, admin.password);
+    // The request is kept from the server: only its copy will arrive.
+    let captured: { url: string; headers: Record<string, string>; body: string } | undefined;
+    await page.route('**/approval', async (route) => {
+      const sent = route.request();
+      captured = { url: sent.url(), headers: await sent.allHeaders(), body: sent.postData()! };
+      await route.abort();
+    });
+    const item = page.getByRole('listitem').filter({ hasText: `@${missionary.username}` });
+    await item.getByRole('button', { name: /^Aprovar cadastro de/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Aprovar cadastro' });
+    await dialog.locator('input[autocomplete="current-password"]').fill(admin.password);
+    await dialog.getByRole('button', { name: 'Aprovar cadastro' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+
+    const stranger = await browser.newContext();
+    const { cookie: _cookie, ...headers } = Object.fromEntries(
+      Object.entries(captured!.headers).filter(([name]) => !name.startsWith(':'))
+    );
+    const replay = await stranger.request.post(captured!.url, { headers, data: captured!.body });
+    expect([401, 403]).toContain(replay.status());
+    await stranger.close();
+    expect(
+      psqlQuery(
+        `SELECT status FROM missionaries WHERE id = '${missionary.missionaryId}'`,
+        E2E_DATABASE
+      )
+    ).toBe('PENDING_APPROVAL');
+  });
+});
+
+test.describe('Telas com dados de exemplo (backend real)', () => {
   test('a campaign page offers no donation and shows no Pix key', async ({ page }) => {
     await page.goto('/campaign/campanha-educacao-esperanca');
     await expect(visible(page.getByRole('heading', { level: 1 }))).toBeVisible();

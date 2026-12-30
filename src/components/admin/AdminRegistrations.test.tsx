@@ -1,119 +1,153 @@
-import { render, screen, within } from '@testing-library/react';
-import { useEffect } from 'react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api/client';
+import { approveMissionary, listPendingMissionaries } from '@/services/admin.service';
+import { useFeedbackStore } from '@/stores/feedbackStore';
+import { renderWithQuery } from '@/test/query';
 import AdminRegistrations from './AdminRegistrations';
-import AdminRegistrationsProvider, { useAdminRegistrations } from './AdminRegistrationsProvider';
 
-const renderList = () =>
-  render(
-    <AdminRegistrationsProvider>
-      <AdminRegistrations />
-    </AdminRegistrationsProvider>
-  );
+vi.mock('@/services/admin.service', () => ({
+  listPendingMissionaries: vi.fn(),
+  approveMissionary: vi.fn(),
+}));
+
+const person = (id: string, fullName: string) => ({
+  id,
+  fullName,
+  username: fullName.toLowerCase().replace(' ', '.'),
+  agency: { id: 'agency', name: 'Agência Esperança' },
+  createdAt: '2026-12-30T01:30:00.000Z',
+});
+const [ana, bruno] = [person('1', 'Ana Silva'), person('2', 'Bruno Costa')];
+const page = (missionaries: (typeof ana)[], nextCursor: string | null = null) => ({
+  data: { missionaries },
+  meta: { nextCursor, hasMore: nextCursor !== null },
+});
+const found = (...pages: ReturnType<typeof page>[]) => {
+  for (const each of pages) vi.mocked(listPendingMissionaries).mockResolvedValueOnce(each);
+};
+const items = () => screen.getAllByRole('listitem');
+const names = () => items().map((item) => within(item).getByRole('heading').textContent);
+
+/** Opens the confirmation for one person and types a password. */
+async function confirm(name: string, password: string) {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: `Aprovar cadastro de ${name}` }));
+  const dialog = await screen.findByRole('dialog', { name: 'Aprovar cadastro' });
+  if (password) await user.type(within(dialog).getByLabelText(/^Senha atual/), password);
+  await user.click(within(dialog).getByRole('button', { name: 'Aprovar cadastro' }));
+  return { user, dialog };
+}
+
+beforeEach(() => {
+  vi.mocked(listPendingMissionaries).mockReset();
+  vi.mocked(approveMissionary).mockReset().mockResolvedValue({ id: '1' });
+  useFeedbackStore.setState(useFeedbackStore.getInitialState());
+});
 
 describe('AdminRegistrations', () => {
-  it('starts with pending reviews and opens details through named links', () => {
-    renderList();
-    expect(
-      screen.getByRole('heading', { name: 'Missionários cadastrados', level: 1 })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Pendentes 12', selected: true })).toBeInTheDocument();
-    const table = screen.getByRole('table');
-    expect(
-      within(table).getByRole('link', { name: 'Ver cadastro de Ana Carolina Silva' })
-    ).toHaveAttribute('href', '/admin/missionaries/1');
-    expect(within(table).getAllByRole('row')).toHaveLength(9);
-    expect(screen.getByText('Exibindo 1–8 de 12 missionários')).toBeInTheDocument();
-  });
-  it('paginates, searches and resets the page when filters change', async () => {
-    const user = userEvent.setup();
-    renderList();
-    // jsdom exposes both responsive variants; exercise the stacked mobile controls.
-    const mobilePagination = screen
-      .getAllByRole('navigation', { name: 'Páginas de cadastros' })
-      .at(-1)!;
-    await user.click(within(mobilePagination).getByRole('button', { name: 'Próxima página' }));
-    expect(screen.getByText('Exibindo 9–12 de 12 missionários')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Todos 128' }));
-    expect(screen.getByText('Exibindo 1–8 de 128 missionários')).toBeInTheDocument();
-    await user.type(
-      screen.getByRole('textbox', { name: 'Buscar por nome ou e-mail' }),
-      'ana.carolina@example.com'
-    );
-    expect(screen.getByText('Exibindo 1–1 de 1 missionários')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Reprovados 8' }));
-    expect(screen.getByRole('heading', { name: 'Nenhum cadastro encontrado' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
-    expect(screen.getByRole('textbox', { name: 'Buscar por nome ou e-mail' })).toHaveValue('');
-    expect(screen.getByRole('tab', { name: 'Todos 128', selected: true })).toBeInTheDocument();
-  });
-  it('orders registrations by oldest date', async () => {
-    const user = userEvent.setup();
-    renderList();
-    await user.click(screen.getByRole('combobox', { name: 'Ordenar cadastros' }));
-    await user.click(screen.getByRole('option', { name: 'Mais antigos' }));
-    const rows = within(screen.getByRole('table')).getAllByRole('row');
-    expect(rows[1]).toHaveTextContent('Julia Souza');
-    // The order is exposed to screen readers, not only drawn as an arrow (WCAG 1.3.1).
-    expect(screen.getByRole('columnheader', { name: 'Cadastro' })).toHaveAttribute(
-      'aria-sort',
-      'ascending'
-    );
+  it('shows who waits, with what identifies each one', async () => {
+    found(page([ana, bruno]));
+    renderWithQuery(<AdminRegistrations />);
+    await screen.findByText('Ana Silva');
+    expect(names()).toEqual(['Ana Silva', 'Bruno Costa']);
+    expect(items()[0]).toHaveTextContent('@ana.silva');
+    expect(items()[0]).toHaveTextContent('Agência Esperança');
+    // 01:30 in UTC is still the day before in Brasília.
+    expect(items()[0]).toHaveTextContent('29/12/2026 às 22:30');
   });
 
-  it('announces the default newest-first order on the date column', () => {
-    renderList();
-    expect(screen.getByRole('columnheader', { name: 'Cadastro' })).toHaveAttribute(
-      'aria-sort',
-      'descending'
+  it('says so when nobody waits', async () => {
+    found(page([]));
+    renderWithQuery(<AdminRegistrations />);
+    expect(await screen.findByText('Nenhum cadastro aguarda aprovação')).toBeInTheDocument();
+  });
+
+  it('loads more on request, while there is more', async () => {
+    found(page([ana], 'next'), page([bruno]));
+    renderWithQuery(<AdminRegistrations />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Carregar mais' }));
+    await waitFor(() => expect(names()).toEqual(['Ana Silva', 'Bruno Costa']));
+    expect(vi.mocked(listPendingMissionaries).mock.calls).toEqual([[undefined], ['next']]);
+    expect(screen.queryByRole('button', { name: 'Carregar mais' })).not.toBeInTheDocument();
+  });
+
+  it('offers another try when the list cannot be read', async () => {
+    vi.mocked(listPendingMissionaries).mockRejectedValueOnce(new ApiError('Fora do ar', 503));
+    found(page([ana]));
+    renderWithQuery(<AdminRegistrations />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fora do ar');
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByText('Ana Silva')).toBeInTheDocument();
+  });
+});
+
+describe('approving', () => {
+  it('approves one person with the password, tells it and takes them off the list', async () => {
+    found(page([ana, bruno]), page([bruno]));
+    renderWithQuery(<AdminRegistrations />);
+    await confirm('Ana Silva', 'my password');
+
+    await waitFor(() => expect(names()).toEqual(['Bruno Costa']));
+    expect(approveMissionary).toHaveBeenCalledExactlyOnceWith('1', 'my password');
+    expect(useFeedbackStore.getState().current?.message).toBe(
+      'Cadastro aprovado. Avisaremos Ana Silva por e-mail.'
+    );
+    // The button that opened the dialog is gone: the focus goes to the list's title.
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Cadastros pendentes' })).toHaveFocus()
     );
   });
 
-  it('pages with the numbered pagination and steps back with "Página anterior"', async () => {
-    const user = userEvent.setup();
-    renderList();
-    // The phone pagination is `display: none` from `sm` up (jsdom's screen is 1024px wide), so
-    // it has no accessible name: both are found by their label, its buttons with `hidden: true`.
-    const [desktopPagination, mobilePagination] = screen.getAllByLabelText('Páginas de cadastros', {
-      selector: 'nav',
-    });
-
-    await user.click(within(desktopPagination).getByRole('button', { name: 'Ir para a página 2' }));
-    expect(screen.getByText('Exibindo 9–12 de 12 missionários')).toBeInTheDocument();
-    expect(
-      within(desktopPagination).getByRole('button', { name: 'Página atual, 2' })
-    ).toHaveAttribute('aria-current', 'page');
-
-    await user.click(
-      within(mobilePagination).getByRole('button', { hidden: true, name: 'Página anterior' })
-    );
-    expect(screen.getByText('Exibindo 1–8 de 12 missionários')).toBeInTheDocument();
-    expect(
-      within(mobilePagination).getByRole('button', { hidden: true, name: 'Página anterior' })
-    ).toBeDisabled();
+  it('asks for the password before sending anything', async () => {
+    found(page([ana]));
+    renderWithQuery(<AdminRegistrations />);
+    const { dialog } = await confirm('Ana Silva', '');
+    const field = within(dialog).getByLabelText(/^Senha atual/);
+    expect(field).toHaveAccessibleDescription('Informe a sua senha atual');
+    expect(field).toHaveFocus();
+    expect(approveMissionary).not.toHaveBeenCalled();
   });
 
-  it('uses the singular when a single registration is pending', () => {
-    /** Approves every pending registration but the first one. */
-    function ApproveAllButOne() {
-      const { records, review } = useAdminRegistrations();
-      useEffect(() => {
-        records
-          .filter((record) => record.status === 'pending')
-          .slice(1)
-          .forEach((record) => review(record.id, 'approved'));
-      }, [records, review]);
-      return null;
-    }
-    render(
-      <AdminRegistrationsProvider>
-        <ApproveAllButOne />
-        <AdminRegistrations />
-      </AdminRegistrationsProvider>
+  it('keeps the dialog and points at the field when the password is wrong', async () => {
+    found(page([ana]));
+    vi.mocked(approveMissionary).mockRejectedValueOnce(
+      new ApiError('x', 422, { currentPassword: 'A senha atual está incorreta.' })
     );
+    renderWithQuery(<AdminRegistrations />);
+    const { dialog } = await confirm('Ana Silva', 'wrong');
+    const field = within(dialog).getByLabelText(/^Senha atual/);
+    await waitFor(() => expect(field).toHaveAccessibleDescription('A senha atual está incorreta.'));
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('');
+    // Read once: the list was not asked again, so the person still waits behind the dialog.
+    expect(listPendingMissionaries).toHaveBeenCalledOnce();
+    expect(screen.getByRole('dialog', { name: 'Aprovar cadastro' })).toBeInTheDocument();
+  });
 
-    expect(screen.getByText('1 cadastro aguarda sua análise')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Pendentes 1', selected: true })).toBeInTheDocument();
+  it('waits when there were too many wrong passwords', async () => {
+    found(page([ana]));
+    vi.mocked(approveMissionary).mockRejectedValueOnce(
+      new ApiError('Muitas tentativas.', 429, {}, 'E_TOO_MANY_REQUESTS', 90)
+    );
+    renderWithQuery(<AdminRegistrations />);
+    const { dialog } = await confirm('Ana Silva', 'right');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Muitas tentativas.');
+    expect(within(dialog).getByRole('button', { name: 'Aguarde 2 min' })).toBeDisabled();
+  });
+
+  it('forgets the password when the person gives up', async () => {
+    found(page([ana]));
+    vi.mocked(approveMissionary).mockRejectedValueOnce(new ApiError('Fora do ar', 503));
+    renderWithQuery(<AdminRegistrations />);
+    const { user, dialog } = await confirm('Ana Silva', 'typed');
+    await within(dialog).findByRole('alert');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Aprovar cadastro de Ana Silva' }));
+    expect(await screen.findByLabelText(/^Senha atual/)).toHaveValue('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

@@ -17,4 +17,6 @@ export const queryKeys = {
   publicPosts: (username: string, viewer: string) => ['public-posts', username, viewer] as const,
   /** Whether the viewer follows one user (per account: cleared on logout). */
   followState: (userId: string) => ['follow-state', userId] as const,
+  /** Missionaries waiting for approval (cleared when the administrator leaves). */
+  pendingMissionaries: () => ['pending-missionaries'] as const,
 };

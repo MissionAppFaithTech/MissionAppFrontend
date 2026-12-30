@@ -84,5 +84,4 @@ export const ROUTES: SiteRoute[] = [
     session: 'SUPPORTER',
   },
   { name: 'Admin (registrations)', path: '/admin', session: 'ADMIN' },
-  { name: 'Admin (registration review)', path: '/admin/missionaries/1', session: 'ADMIN' },
 ];
