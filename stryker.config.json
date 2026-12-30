@@ -80,6 +80,7 @@
   },
   "concurrency": 4,
   "timeoutMS": 30000,
+  "dryRunTimeoutMinutes": 10,
   "thresholds": {
     "high": 80,
     "low": 60,
