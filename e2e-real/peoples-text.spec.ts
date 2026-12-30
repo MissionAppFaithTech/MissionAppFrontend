@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test';
-import { createMissionary, createSupporter, login } from './support/accounts';
+import {
+  createAdmin,
+  createMissionary,
+  createPendingMissionary,
+  createSupporter,
+  login,
+} from './support/accounts';
 import { visible } from './support/sessionSteps';
 import { E2E_DATABASE, psql } from './support/stack.mjs';
 import { expect, test } from './support/test';
@@ -7,7 +13,7 @@ import { expect, test } from './support/test';
 /**
  * Script text already stored in the real database, whatever let it in: every page shows it
  * as text and runs nothing (ADR-0011). Biographies and posts are tested where they are
- * written; campaigns and the admin area still show sample data only.
+ * written; campaigns still show sample data only.
  */
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -67,4 +73,16 @@ test('a name and a project with script text are only text, in public and private
   }
   await visitor.close();
   await member.close();
+});
+
+test('an administrator reads the script in a new registration as text', async ({ page }) => {
+  const pending = await createPendingMissionary(page.request);
+  psql(
+    `UPDATE users SET full_name = '${NAME}' WHERE username = '${pending.username}'`,
+    E2E_DATABASE
+  );
+  const admin = await createAdmin(page.request);
+  await login(page, admin.email, admin.password);
+
+  await expectOnlyText(page, '/admin', NAME);
 });

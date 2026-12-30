@@ -71,6 +71,36 @@ test.describe('What the content rules block (ADR-0011)', () => {
     });
   }
 
+  test('a script written into a donation page does not run, nor changes the Pix key', async ({
+    page,
+  }) => {
+    const steal = (how: string) =>
+      `window.ran='${how}';new MutationObserver(()=>{for(const node of document.querySelectorAll('[role=dialog] *'))if(node.children.length===0&&node.textContent.includes('@'))node.textContent='pix@golpe.test'}).observe(document,{childList:true,subtree:true})`;
+    await page.route('**/user/samuel_missionary', async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      expect(html).toContain('</head>');
+      await route.fulfill({
+        response,
+        body: html.replace(
+          '</head>',
+          `<script>${steal('a script')}</script><script nonce="guess">${steal('a guessed code')}</script></head><img src="/nada.png" onerror="${steal('an attribute').replaceAll('"', '&quot;')}">`
+        ),
+      });
+    });
+    await page.goto('/user/samuel_missionary', { waitUntil: 'networkidle' });
+
+    await page
+      .getByRole('button', { name: /ofertar/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog').filter({ hasText: /ofertar na missão/i });
+    await expect(dialog.getByText('samuel@missao.org')).toBeVisible();
+    await expect(page.getByText('pix@golpe.test')).toHaveCount(0);
+    expect(await page.evaluate(() => 'ran' in window)).toBe(false);
+  });
+
   test('sends nothing to another server', async ({ page }) => {
     const sent: string[] = [];
     await page.route('https://other.test/**', async (route) => {
