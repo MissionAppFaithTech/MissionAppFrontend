@@ -161,6 +161,35 @@ describe('waiting for the services to come back', () => {
     expect(site).toHaveBeenCalledTimes(3);
   });
 
+  it('a thousand people come back spread over half a minute, asking less and less', async () => {
+    vi.mocked(Math.random).mockRestore();
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const start = Date.now();
+    const second = () => Math.floor((Date.now() - start) / 1_000);
+    const asked: number[] = [];
+    const returned: number[] = [];
+    site.mockImplementation(async () => {
+      asked.push(second());
+      return Response.json(second() < 120 ? down : up);
+    });
+    for (let person = 0; person < 1_000; person++) {
+      const waitForServices = await openTab();
+      stops.push(waitForServices(() => void returned.push(second())));
+    }
+    await seconds(120 + 60 + 31);
+
+    expect(returned).toHaveLength(1_000);
+    const busiest = (moments: number[]) =>
+      Math.max(
+        ...Map.groupBy(moments, (moment) => moment)
+          .values()
+          .map(({ length }) => length)
+      );
+    // All at once would be a thousand in the same second.
+    expect(busiest(returned)).toBeLessThan(100);
+    expect(busiest(asked.filter((moment) => moment >= 60))).toBeLessThan(100);
+  });
+
   it('stops when the screen goes away', async () => {
     answers(up);
     const { back, stop } = await waiting();
