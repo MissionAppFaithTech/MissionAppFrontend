@@ -63,6 +63,7 @@ export default function LoginForm() {
   const endReason = searchParams.get('reason');
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [otherTab, setOtherTab] = useState(false);
   const wait = useRetryWait(() => setSubmitError(null));
   const keyProblem = useBrowserPreparation('login', { signs: true });
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,7 +87,8 @@ export default function LoginForm() {
   const onSubmit = async (data: LoginFormData) => {
     setSubmitError(null);
     try {
-      const { user } = await login({ login: data.email, password: data.password });
+      const credentials = { login: data.email, password: data.password };
+      const { user } = await login(credentials, () => setOtherTab(true));
       // Drop anything cached for a previous user before entering the new session.
       clearUserStores();
       router.push(postLoginPath(user.role, searchParams.get('next')));
@@ -95,6 +97,8 @@ export default function LoginForm() {
       const message = err instanceof Error ? err.message : 'Falha ao autenticar';
       setSubmitError(parseLoginError(message));
       wait.start(err);
+    } finally {
+      setOtherTab(false);
     }
   };
 
@@ -150,6 +154,12 @@ export default function LoginForm() {
           sx={{ alignItems: 'center', py: 0.75 }}
         >
           {submitError}
+        </Alert>
+      ) : null}
+
+      {otherTab ? (
+        <Alert severity="info" role="status">
+          Finalizando login em outra aba…
         </Alert>
       ) : null}
 

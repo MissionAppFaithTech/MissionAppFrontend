@@ -29,6 +29,7 @@ import { GET as localState } from './local-state/route';
 import { POST as check } from './refresh/check/route';
 import { POST as resume } from './refresh/resume/route';
 import { POST as refresh } from './refresh/route';
+import { GET as confirmSession } from './session/route';
 import { testBrowserKey } from '@/test/sealedSession';
 
 vi.mock('next/headers', async () => (await import('@/test/actionHarness')).headersMock);
@@ -86,6 +87,28 @@ describe('GET /api/auth/local-state', () => {
   ])('is %s without one readable session', async (state, prepare) => {
     prepare();
     await expect((await localState()).json()).resolves.toEqual({ state });
+  });
+});
+
+describe('GET /api/auth/session', () => {
+  const ask = (contextId: string | null) => confirmSession(pageRequest('/', {}, contextId));
+
+  it('tells the role once the API confirms the session, and nothing else', async () => {
+    signIn();
+    mockBackend({
+      'GET /auth/session': () => ({
+        data: { session: { sub: SESSION.sub, contextId: CONTEXT, role: 'MISSIONARY' } },
+      }),
+    });
+    const response = await ask(CONTEXT);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    await expect(response.json()).resolves.toEqual({ data: { role: 'MISSIONARY' } });
+  });
+
+  it('is refused without the context of the session, before the API is asked', async () => {
+    signIn();
+    expect((await ask(null)).status).toBe(409);
+    expect(backendMock.backendFetch).not.toHaveBeenCalled();
   });
 });
 

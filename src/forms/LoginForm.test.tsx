@@ -94,7 +94,7 @@ describe('LoginForm component', () => {
   it('sends a supporter to the supporter area', async () => {
     const { login } = await import('@/services/auth.service');
     vi.mocked(login).mockResolvedValueOnce({
-      user: { id: '2', fullName: 'Apoiador', email: 'a@missionapp.com', role: 'SUPPORTER' },
+      user: { role: 'SUPPORTER' },
     });
     const user = userEvent.setup();
     render(<LoginForm />);
@@ -131,6 +131,20 @@ describe('LoginForm component', () => {
     render(<LoginForm />);
 
     expect(screen.getByRole('status')).toHaveTextContent(/sua sessão expirou/i);
+  });
+
+  it('says that another tab is finishing the sign-in', async () => {
+    const { login } = await import('@/services/auth.service');
+    vi.mocked(login).mockImplementationOnce((_data, waiting) => {
+      waiting?.();
+      return new Promise(() => {});
+    });
+    const user = userEvent.setup();
+    render(<LoginForm />);
+    await user.type(screen.getByLabelText(/^e-mail/i), 'ana@example.com');
+    await user.type(screen.getByLabelText(/^senha/i), 'uma-senha-longa');
+    await user.click(screen.getByRole('button', { name: /^entrar$/i }));
+    expect(await screen.findByText('Finalizando login em outra aba…')).toBeInTheDocument();
   });
 
   it('tells who left without a confirmation of the server', () => {
