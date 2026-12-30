@@ -10,6 +10,7 @@ import Logo from '@/components/common/Logo';
 import PillButton from '@/components/common/PillButton';
 import PageNavbar from '@/components/layout/PageNavbar';
 import { scrollToSection, scrollToTop } from '@/lib/a11y';
+import { byScheme } from '@/theme/byScheme';
 
 const MOBILE_MENU_ID = 'site-mobile-menu';
 
@@ -315,8 +316,7 @@ export default function SiteHeader() {
               fontSize: '0.95rem',
               fontWeight: 600,
               '&:hover': {
-                borderColor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'primary.main' : 'primary.dark',
+                borderColor: byScheme('primary.dark', 'primary.main'),
                 bgcolor: 'primary.main',
                 color: 'primary.contrastText',
               },

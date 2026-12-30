@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import HandymanIcon from '@mui/icons-material/Handyman';
 import VisibilityIcon from '@mui/icons-material/Visibility';
+import { byScheme } from '@/theme/byScheme';
 
 type Pillar = { title: string; text: string; icon: ReactNode };
 
@@ -63,12 +64,11 @@ const cardSx = {
   borderRadius: 3,
   height: '100%',
   bgcolor: 'background.paper',
-  border: (theme: { palette: { mode: string } }) =>
-    theme.palette.mode === 'dark'
-      ? '1px solid var(--mui-palette-action2-borderSubtle)'
-      : '1px solid var(--mui-palette-divider)',
-  boxShadow: (theme: { palette: { mode: string } }) =>
-    theme.palette.mode === 'dark' ? 'none' : '0 2px 12px rgba(13, 43, 92, 0.05)',
+  border: byScheme(
+    '1px solid var(--mui-palette-divider)',
+    '1px solid var(--mui-palette-action2-borderSubtle)'
+  ),
+  boxShadow: byScheme('0 2px 12px rgba(13, 43, 92, 0.05)', 'none'),
 } as const;
 
 /**
@@ -92,7 +92,7 @@ export default function AboutMissionAppSection() {
             fontSize: { xs: '1.5rem', sm: '1.85rem', md: '2.1rem' },
             fontWeight: 800,
             lineHeight: 1.25,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           O que é o Mission App
@@ -132,7 +132,7 @@ export default function AboutMissionAppSection() {
           mb: 2,
           fontSize: { xs: '1.25rem', md: '1.5rem' },
           fontWeight: 700,
-          color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+          color: byScheme('primary.main', 'common.white'),
         }}
       >
         Como levar o Mission App para sua igreja

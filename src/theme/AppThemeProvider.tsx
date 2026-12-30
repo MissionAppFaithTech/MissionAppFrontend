@@ -14,10 +14,9 @@ const LEGACY_THEME_STORE_KEY = 'missionapp_theme_mode_v1';
  * color scheme.
  *
  * next-themes owns the `.dark` class on <html>, which is what drives the CSS
- * variables. But a lot of components read `theme.palette.mode` at render time,
- * and under CSS variables that value comes from MUI's own state — which would
- * otherwise sit at `defaultMode` forever and freeze every one of those styles
- * in light mode. Syncing the two keeps both mechanisms telling the same story.
+ * variables and `byScheme`. MUI keeps a mode of its own, which would otherwise sit at
+ * `defaultMode` forever. Syncing the two keeps both mechanisms telling the same story,
+ * also inside MUI's components.
  */
 function ColorSchemeBridge() {
   const { resolvedTheme } = useTheme();
@@ -43,8 +42,7 @@ function ColorSchemeBridge() {
 /**
  * next-themes writes the `.dark` class in a blocking script before React hydrates,
  * so the DOM already knows the scheme on the first client render. Seeding MUI from
- * it avoids a frame of light-mode styling in every component that reads
- * `palette.mode` while the sync effect catches up.
+ * it keeps MUI from starting in the other scheme while the sync effect catches up.
  */
 function readInitialMode(): 'light' | 'dark' {
   if (typeof document === 'undefined') return 'light';

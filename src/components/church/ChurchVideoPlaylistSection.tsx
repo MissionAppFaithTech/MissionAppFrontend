@@ -12,6 +12,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import PillButton from '@/components/common/PillButton';
 import { COUNCIL_PLAYLIST } from './churchGuideData';
+import { byScheme } from '@/theme/byScheme';
 
 export default function ChurchVideoPlaylistSection() {
   return (
@@ -23,7 +24,7 @@ export default function ChurchVideoPlaylistSection() {
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           {COUNCIL_PLAYLIST.title}
@@ -39,12 +40,11 @@ export default function ChurchVideoPlaylistSection() {
           p: { xs: 2.5, sm: 3.5, md: 4 },
           borderRadius: 3.5,
           bgcolor: 'background.paper',
-          border: (theme) =>
-            theme.palette.mode === 'dark'
-              ? '1px solid var(--mui-palette-action2-borderSubtle)'
-              : '1px solid var(--mui-palette-divider)',
-          boxShadow: (theme) =>
-            theme.palette.mode === 'dark' ? 'none' : '0 4px 20px rgba(13, 43, 92, 0.06)',
+          border: byScheme(
+            '1px solid var(--mui-palette-divider)',
+            '1px solid var(--mui-palette-action2-borderSubtle)'
+          ),
+          boxShadow: byScheme('0 4px 20px rgba(13, 43, 92, 0.06)', 'none'),
           overflow: 'hidden',
         }}
       >
@@ -92,10 +92,7 @@ export default function ChurchVideoPlaylistSection() {
                   sx={{
                     mb: 1.5,
                     fontWeight: 700,
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(194, 65, 12, 0.2)'
-                        : 'rgba(194, 65, 12, 0.06)',
+                    bgcolor: byScheme('rgba(194, 65, 12, 0.06)', 'rgba(194, 65, 12, 0.2)'),
                     color: 'accent.main',
                   }}
                 />
@@ -140,8 +137,7 @@ export default function ChurchVideoPlaylistSection() {
                         variant="body2"
                         sx={{
                           fontSize: '0.875rem',
-                          color: (t) =>
-                            t.palette.mode === 'dark' ? 'common.white' : 'text.primary',
+                          color: byScheme('text.primary', 'common.white'),
                           lineHeight: 1.4,
                         }}
                       >

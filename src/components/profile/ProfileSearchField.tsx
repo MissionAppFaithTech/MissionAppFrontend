@@ -5,6 +5,7 @@ import NextLink from 'next/link';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import SearchIcon from '@mui/icons-material/Search';
+import { byScheme } from '@/theme/byScheme';
 
 type ProfileSearchFieldProps = {
   placeholder?: string;
@@ -52,10 +53,8 @@ export default function ProfileSearchField({
         borderRadius: 2,
         border: '1px solid',
         // No modo claro, a navbar é azul escura: sem borda, o foco usa o outline laranja.
-        borderColor: (t) =>
-          t.palette.mode === 'dark' ? 'var(--mui-palette-action2-borderSubtle)' : 'transparent',
-        bgcolor: (t) =>
-          t.palette.mode === 'dark' ? 'var(--mui-palette-action2-fieldBg)' : 'background.paper',
+        borderColor: byScheme('transparent', 'var(--mui-palette-action2-borderSubtle)'),
+        bgcolor: byScheme('background.paper', 'var(--mui-palette-action2-fieldBg)'),
         color: 'text.secondary',
         textDecoration: 'none',
         cursor: 'pointer',
@@ -65,9 +64,9 @@ export default function ProfileSearchField({
         '&:hover': {
           transform: isNavigating ? 'scale(0.98)' : 'scale(1.02)',
           boxShadow: 'var(--app-shadow-md)',
-          borderColor: (t) => (t.palette.mode === 'dark' ? 'text.secondary' : 'rgba(0, 0, 0, 0.2)'),
+          borderColor: byScheme('rgba(0, 0, 0, 0.2)', 'text.secondary'),
           '& .MuiSvgIcon-root': {
-            color: (t) => (t.palette.mode === 'dark' ? 'accent.light' : 'accent.main'),
+            color: byScheme('accent.main', 'accent.light'),
           },
         },
         '&:active': { transform: 'scale(0.98)' },
@@ -88,7 +87,7 @@ export default function ProfileSearchField({
           aria-hidden
           sx={{
             flexShrink: 0,
-            color: (t) => (t.palette.mode === 'dark' ? 'accent.main' : 'primary.main'),
+            color: byScheme('primary.main', 'accent.main'),
             ml: 0.5,
           }}
         />
@@ -98,7 +97,7 @@ export default function ProfileSearchField({
           sx={{
             flexShrink: 0,
             fontSize: 18,
-            color: (t) => (t.palette.mode === 'dark' ? 'text.primary' : 'primary.main'),
+            color: byScheme('primary.main', 'text.primary'),
             transition: 'color 0.2s ease',
           }}
         />

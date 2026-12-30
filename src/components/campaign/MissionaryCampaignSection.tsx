@@ -17,6 +17,7 @@ import CampaignMediaCarousel from '@/components/campaign/CampaignMediaCarousel';
 import CampaignVideoPlayer from '@/components/campaign/CampaignVideoPlayer';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { CampaignData } from '@/types/campaign';
+import { byScheme } from '@/theme/byScheme';
 
 type MissionaryCampaignSectionProps = {
   campaign?: CampaignData | null;
@@ -47,9 +48,8 @@ export default function MissionaryCampaignSection({ campaign }: MissionaryCampai
                 width: 64,
                 height: 64,
                 borderRadius: '50%',
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'var(--app-badge-bg)' : 'rgba(230, 81, 0, 0.08)',
-                color: (theme) => (theme.palette.mode === 'dark' ? 'accent.light' : 'mission.main'),
+                bgcolor: byScheme('rgba(230, 81, 0, 0.08)', 'var(--app-badge-bg)'),
+                color: byScheme('mission.main', 'accent.light'),
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -93,10 +93,8 @@ export default function MissionaryCampaignSection({ campaign }: MissionaryCampai
         sx={{
           borderRadius: { xs: 2, sm: 3 },
           border: '1px solid',
-          borderColor: (theme) =>
-            theme.palette.mode === 'dark' ? 'var(--app-chip-info-bg)' : 'divider',
-          boxShadow: (theme) =>
-            theme.palette.mode === 'dark' ? 'var(--app-shadow-md)' : 'var(--app-shadow-sm)',
+          borderColor: byScheme('divider', 'var(--app-chip-info-bg)'),
+          boxShadow: byScheme('var(--app-shadow-sm)', 'var(--app-shadow-md)'),
           overflow: 'hidden',
           bgcolor: 'background.paper',
         }}
@@ -172,13 +170,9 @@ export default function MissionaryCampaignSection({ campaign }: MissionaryCampai
                   sx={{
                     alignItems: 'center',
                     justifyContent: 'center',
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(251, 146, 60, 0.15)'
-                        : 'rgba(230, 81, 0, 0.1)',
+                    bgcolor: byScheme('rgba(230, 81, 0, 0.1)', 'rgba(251, 146, 60, 0.15)'),
                     border: '1px solid',
-                    borderColor: (theme) =>
-                      theme.palette.mode === 'dark' ? 'accent.main' : 'mission.main',
+                    borderColor: byScheme('mission.main', 'accent.main'),
                     borderRadius: 3,
                     px: { xs: 2, sm: 3 },
                     py: { xs: 1.25, sm: 1.5 },
@@ -231,17 +225,16 @@ export default function MissionaryCampaignSection({ campaign }: MissionaryCampai
                     width: { xs: '100%', sm: 'auto' },
                     fontSize: '0.95rem',
                     fontWeight: 700,
-                    color: (theme) =>
-                      theme.palette.mode === 'dark' ? 'text.primary' : 'primary.main',
-                    borderColor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'var(--mui-palette-action2-borderStrong)'
-                        : 'primary.main',
+                    color: byScheme('primary.main', 'text.primary'),
+                    borderColor: byScheme(
+                      'primary.main',
+                      'var(--mui-palette-action2-borderStrong)'
+                    ),
                     '&:hover': {
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'var(--mui-palette-action2-secondaryHoverWash)'
-                          : 'rgba(13, 43, 92, 0.05)',
+                      bgcolor: byScheme(
+                        'rgba(13, 43, 92, 0.05)',
+                        'var(--mui-palette-action2-secondaryHoverWash)'
+                      ),
                     },
                   }}
                 >

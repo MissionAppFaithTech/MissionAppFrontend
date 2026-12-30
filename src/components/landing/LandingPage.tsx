@@ -12,8 +12,6 @@ import {
   AccordionSummary,
   Avatar,
   Card,
-  useTheme,
-  type Theme,
 } from '@mui/material';
 import AddCircleIcon from '@mui/icons-material/AddCircle';
 import CampaignIcon from '@mui/icons-material/Campaign';
@@ -33,6 +31,7 @@ import BringMissionAppButton from '@/components/church/BringMissionAppButton';
 import CampaignAdoptionGuide from '@/components/church/CampaignAdoptionGuide';
 import { BRING_MISSION_APP_PATH, CHURCH_COUNCIL_PATH } from '@/lib/church/paths';
 import { campaignPath, featuredCampaign } from '@/lib/campaigns/featured';
+import { byScheme } from '@/theme/byScheme';
 
 const LANDING_ICONS = {
   profile: '/icons/about-you.PNG',
@@ -309,9 +308,6 @@ function HeroHeadline() {
 }
 
 function LandingHero() {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
-
   return (
     <Box
       id="inicio"
@@ -336,6 +332,7 @@ function LandingHero() {
           display: { xs: 'block', md: 'none' },
           position: 'absolute',
           inset: 0,
+          '& img': { opacity: byScheme('0.3', '0.6') },
         }}
       >
         <Image
@@ -344,18 +341,16 @@ function LandingHero() {
           fill
           preload
           sizes="100vw"
-          className={isDark ? 'object-cover opacity-60' : 'object-cover opacity-30'}
+          className="object-cover"
         />
-        {isDark && (
-          <Box
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              background: 'rgba(8, 28, 58, 0.7)',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            background: byScheme('none', 'rgba(8, 28, 58, 0.7)'),
+            pointerEvents: 'none',
+          }}
+        />
       </Box>
 
       <Box
@@ -363,6 +358,10 @@ function LandingHero() {
           display: { xs: 'none', md: 'block' },
           position: 'absolute',
           inset: 0,
+          '& img': {
+            opacity: byScheme('1', '0.85'),
+            filter: byScheme('none', 'brightness(0.95) contrast(1.05)'),
+          },
         }}
       >
         <Image
@@ -371,19 +370,19 @@ function LandingHero() {
           fill
           preload
           sizes="100vw"
-          className={isDark ? 'object-cover opacity-85 brightness-95 contrast-105' : 'object-cover'}
+          className="object-cover"
         />
-        {isDark && (
-          <Box
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              background:
-                'linear-gradient(90deg, rgba(8, 28, 58, 0.94) 0%, rgba(8, 28, 58, 0.8) 42%, rgba(8, 28, 58, 0.35) 68%, rgba(8, 28, 58, 0.08) 100%)',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            background: byScheme(
+              'none',
+              'linear-gradient(90deg, rgba(8, 28, 58, 0.94) 0%, rgba(8, 28, 58, 0.8) 42%, rgba(8, 28, 58, 0.35) 68%, rgba(8, 28, 58, 0.08) 100%)'
+            ),
+            pointerEvents: 'none',
+          }}
+        />
       </Box>
 
       <Box
@@ -416,19 +415,18 @@ const landingCardSx = {
   height: '100%',
   borderRadius: 3,
   bgcolor: 'background.paper',
-  border: (theme: Theme) =>
-    theme.palette.mode === 'dark'
-      ? '1px solid var(--mui-palette-action2-borderSubtle)'
-      : '1px solid var(--mui-palette-divider)',
-  boxShadow: (theme: Theme) =>
-    theme.palette.mode === 'dark' ? 'none' : '0 14px 28px rgba(13, 43, 92, 0.08)',
+  border: byScheme(
+    '1px solid var(--mui-palette-divider)',
+    '1px solid var(--mui-palette-action2-borderSubtle)'
+  ),
+  boxShadow: byScheme('0 14px 28px rgba(13, 43, 92, 0.08)', 'none'),
 } as const;
 
 const landingCardTitleSx = {
   fontWeight: 700,
   lineHeight: 1.3,
   fontSize: { xs: '1.125rem', md: '1.25rem' },
-  color: (t: Theme) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+  color: byScheme('primary.main', 'common.white'),
 } as const;
 
 /** The campaign in effect: banner, official day, projects, and how to take part. */
@@ -633,10 +631,10 @@ export default function LandingPage() {
                 ...landingCardSx,
                 p: { xs: 3.5, sm: 5, md: 6 },
                 borderRadius: 4,
-                background: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, 0.03)'
-                    : 'linear-gradient(135deg, rgba(13, 43, 92, 0.04) 0%, rgba(194, 65, 12, 0.06) 100%)',
+                background: byScheme(
+                  'linear-gradient(135deg, rgba(13, 43, 92, 0.04) 0%, rgba(194, 65, 12, 0.06) 100%)',
+                  'rgba(255, 255, 255, 0.03)'
+                ),
                 display: 'flex',
                 flexDirection: { xs: 'column', md: 'row' },
                 alignItems: { xs: 'stretch', md: 'center' },
@@ -665,7 +663,7 @@ export default function LandingPage() {
                     fontWeight: 800,
                     lineHeight: 1.25,
                     mb: 1.5,
-                    color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                    color: byScheme('primary.main', 'common.white'),
                   }}
                 >
                   Explore missionários e projetos para orar e apoiar
@@ -768,21 +766,21 @@ export default function LandingPage() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         textAlign: 'center',
-                        border: (t) =>
-                          t.palette.mode === 'dark'
-                            ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                            : 'none',
-                        boxShadow: (t) =>
-                          t.palette.mode === 'dark'
-                            ? 'var(--app-shadow-overlay)'
-                            : `0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 14px 28px rgba(13, 43, 92, 0.1)`,
+                        border: byScheme(
+                          'none',
+                          '1px solid var(--mui-palette-action2-borderSubtle)'
+                        ),
+                        boxShadow: byScheme(
+                          `0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 14px 28px rgba(13, 43, 92, 0.1)`,
+                          'var(--app-shadow-overlay)'
+                        ),
                         transition: 'transform 0.2s ease, box-shadow 0.2s ease',
                         '&:hover': {
                           transform: 'translateY(-3px)',
-                          boxShadow: (t) =>
-                            t.palette.mode === 'dark'
-                              ? 'var(--app-shadow-overlay)'
-                              : `0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 18px 32px rgba(13, 43, 92, 0.12)`,
+                          boxShadow: byScheme(
+                            `0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 18px 32px rgba(13, 43, 92, 0.12)`,
+                            'var(--app-shadow-overlay)'
+                          ),
                         },
                       }}
                     >
@@ -839,8 +837,7 @@ export default function LandingPage() {
                                 fontWeight: 700,
                                 lineHeight: 1.2,
                                 fontSize: { xs: '1.125rem', md: '1.25rem' },
-                                color: (t) =>
-                                  t.palette.mode === 'dark' ? 'common.white' : 'primary.main',
+                                color: byScheme('primary.main', 'common.white'),
                               }}
                             >
                               {line}

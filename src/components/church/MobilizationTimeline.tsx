@@ -10,6 +10,7 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import { CADENCE_ITEMS, type CadenceItem } from './churchGuideData';
+import { byScheme } from '@/theme/byScheme';
 
 export default function MobilizationTimeline() {
   return (
@@ -21,7 +22,7 @@ export default function MobilizationTimeline() {
           sx={{
             fontSize: { xs: '1.25rem', md: '1.5rem' },
             fontWeight: 700,
-            color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+            color: byScheme('primary.main', 'common.white'),
           }}
         >
           Plano Prático de Mobilização Anual da Igreja
@@ -42,12 +43,11 @@ export default function MobilizationTimeline() {
                 p: { xs: 2.5, sm: 3.5 },
                 borderRadius: 3,
                 bgcolor: 'background.paper',
-                border: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? '1px solid var(--mui-palette-action2-borderSubtle)'
-                    : '1px solid var(--mui-palette-divider)',
-                boxShadow: (theme) =>
-                  theme.palette.mode === 'dark' ? 'none' : '0 2px 12px rgba(13, 43, 92, 0.05)',
+                border: byScheme(
+                  '1px solid var(--mui-palette-divider)',
+                  '1px solid var(--mui-palette-action2-borderSubtle)'
+                ),
+                boxShadow: byScheme('0 2px 12px rgba(13, 43, 92, 0.05)', 'none'),
                 position: 'relative',
                 overflow: 'hidden',
                 '&::before': {
@@ -79,10 +79,7 @@ export default function MobilizationTimeline() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'rgba(255, 255, 255, 0.08)'
-                          : 'rgba(13, 43, 92, 0.06)',
+                      bgcolor: byScheme('rgba(13, 43, 92, 0.06)', 'rgba(255, 255, 255, 0.08)'),
                       color: 'primary.main',
                     }}
                   >
@@ -113,7 +110,7 @@ export default function MobilizationTimeline() {
                       sx={{
                         fontSize: { xs: '1.1rem', sm: '1.25rem' },
                         fontWeight: 700,
-                        color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                        color: byScheme('primary.main', 'common.white'),
                       }}
                     >
                       {item.title}
@@ -126,11 +123,8 @@ export default function MobilizationTimeline() {
                   size="small"
                   sx={{
                     fontWeight: 700,
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.12)'
-                        : 'rgba(13, 43, 92, 0.08)',
-                    color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'primary.main'),
+                    bgcolor: byScheme('rgba(13, 43, 92, 0.08)', 'rgba(255, 255, 255, 0.12)'),
+                    color: byScheme('primary.main', 'common.white'),
                   }}
                 />
               </Stack>
@@ -147,14 +141,11 @@ export default function MobilizationTimeline() {
                 sx={{
                   p: 2,
                   borderRadius: 2.5,
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(255, 255, 255, 0.03)'
-                      : 'rgba(13, 43, 92, 0.03)',
-                  border: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? '1px dashed var(--mui-palette-action2-borderSubtle)'
-                      : '1px dashed var(--mui-palette-divider)',
+                  bgcolor: byScheme('rgba(13, 43, 92, 0.03)', 'rgba(255, 255, 255, 0.03)'),
+                  border: byScheme(
+                    '1px dashed var(--mui-palette-divider)',
+                    '1px dashed var(--mui-palette-action2-borderSubtle)'
+                  ),
                 }}
               >
                 <Typography
@@ -162,7 +153,7 @@ export default function MobilizationTimeline() {
                   sx={{
                     display: 'block',
                     fontWeight: 700,
-                    color: (t) => (t.palette.mode === 'dark' ? 'accent.light' : 'accent.main'),
+                    color: byScheme('accent.main', 'accent.light'),
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
                     mb: 0.5,
@@ -174,7 +165,7 @@ export default function MobilizationTimeline() {
                   variant="body2"
                   sx={{
                     fontWeight: 600,
-                    color: (t) => (t.palette.mode === 'dark' ? 'common.white' : 'text.primary'),
+                    color: byScheme('text.primary', 'common.white'),
                     lineHeight: 1.6,
                   }}
                 >

@@ -23,6 +23,7 @@ import CampaignVideoPlayer from '@/components/campaign/CampaignVideoPlayer';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import type { CampaignData } from '@/types/campaign';
 import { scrollToSection } from '@/lib/a11y';
+import { byScheme } from '@/theme/byScheme';
 
 type CampaignDetailViewProps = {
   campaign: CampaignData;
@@ -271,10 +272,7 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                                 p: 2,
                                 transition: 'all 0.2s ease',
                                 '&:hover': {
-                                  borderColor: (theme) =>
-                                    theme.palette.mode === 'dark'
-                                      ? 'connection.main'
-                                      : 'primary.main',
+                                  borderColor: byScheme('primary.main', 'connection.main'),
                                   boxShadow: 'var(--app-shadow-lg)',
                                 },
                               }}
@@ -519,17 +517,16 @@ export default function CampaignDetailView({ campaign }: CampaignDetailViewProps
                           minHeight: 44,
                           fontSize: '0.875rem',
                           fontWeight: 700,
-                          borderColor: (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? 'var(--mui-palette-action2-borderStrong)'
-                              : 'primary.main',
-                          color: (theme) =>
-                            theme.palette.mode === 'dark' ? 'text.primary' : 'primary.main',
+                          borderColor: byScheme(
+                            'primary.main',
+                            'var(--mui-palette-action2-borderStrong)'
+                          ),
+                          color: byScheme('primary.main', 'text.primary'),
                           '&:hover': {
-                            bgcolor: (theme) =>
-                              theme.palette.mode === 'dark'
-                                ? 'var(--mui-palette-action2-secondaryHoverWash)'
-                                : 'rgba(13, 43, 92, 0.05)',
+                            bgcolor: byScheme(
+                              'rgba(13, 43, 92, 0.05)',
+                              'var(--mui-palette-action2-secondaryHoverWash)'
+                            ),
                           },
                         }}
                       >

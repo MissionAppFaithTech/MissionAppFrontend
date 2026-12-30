@@ -3,9 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ProfileSummaryCard from './ProfileSummaryCard';
 import { mockProfile, mockSupporterProfile } from '@/mocks/profile';
-import { ThemeProvider } from '@mui/material/styles';
 import { useFeedbackStore } from '@/stores/feedbackStore';
-import { createAppTheme } from '@/theme/theme';
+import { createColorSchemeWrapper } from '@/test/colorScheme';
 
 import { renderWithQuery } from '@/test/query';
 import { setFollowing } from '@/services/follow.service';
@@ -323,18 +322,13 @@ describe('ProfileSummaryCard component', () => {
     ['light', 'var(--mui-palette-primary-main)', 'var(--mui-palette-primary-main)'],
     ['dark', 'var(--mui-palette-connection-main)', 'var(--mui-palette-text-primary)'],
   ] as const)('colors the role and location for the %s scheme', (mode, role, place) => {
+    const ColorScheme = createColorSchemeWrapper(mode);
     render(
-      <ThemeProvider
-        theme={createAppTheme()}
-        defaultMode={mode}
-        storageManager={null}
-        colorSchemeNode={null}
-        forceThemeRerender
-      >
+      <ColorScheme>
         <ProfileSummaryCard
           profile={{ ...mockProfile, roleDescription: 'Missionário', location: 'Curitiba/PR' }}
         />
-      </ThemeProvider>
+      </ColorScheme>
     );
 
     const roleText = screen.getByText('Missionário');
