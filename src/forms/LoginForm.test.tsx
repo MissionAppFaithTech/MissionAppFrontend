@@ -137,7 +137,7 @@ describe('LoginForm component', () => {
     mockSearchParams = new URLSearchParams('reason=unconfirmed');
     render(<LoginForm />);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor.'
+      'Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor. Se suspeitar de acesso indevido, entre em um aparelho confiável e use Encerrar todas as sessões.'
     );
   });
 

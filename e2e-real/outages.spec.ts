@@ -180,6 +180,30 @@ test('without the API, nobody is signed out by a page or a form', async ({ page,
   expect(donationMessageOf(account)).toBe('Escrito durante a queda');
 });
 
+test('without connection, "Sair" waits for it and never leaves by itself', async ({
+  page,
+  context,
+}) => {
+  const account = await signedInMissionary(page);
+  await openSettings(page);
+  await context.setOffline(true);
+
+  await visible(page.getByRole('button', { name: 'Abrir menu do perfil' })).click();
+  const signOut = page.getByRole('button', { name: 'Sair da conta' });
+  await expect(signOut).toBeDisabled();
+  await expect(page.getByText('Conecte-se para sair.')).toBeVisible();
+  await expectAccessible(page);
+
+  await context.setOffline(false);
+  await expect(signOut).toBeEnabled();
+  await expect(page.getByText('Conecte-se para sair.')).toHaveCount(0);
+  expect(openSessions(account)).toBe(1);
+
+  await signOut.click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(openSessions(account)).toBe(0);
+});
+
 test('without the API, signing out still cleans this browser', async ({ page, context }) => {
   await signedInMissionary(page);
   await openSettings(page);

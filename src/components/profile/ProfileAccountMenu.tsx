@@ -15,6 +15,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 import ThemeModeSwitch from '@/components/common/ThemeModeSwitch';
+import { useSiteReachable } from '@/hooks/useSiteReachable';
 import { logout } from '@/services/session.service';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { focusVisibleSx } from '@/theme/theme';
@@ -49,6 +50,7 @@ export default function ProfileAccountMenu({
   const [anchorElement, setAnchorElement] = useState<HTMLElement | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const isOpen = Boolean(anchorElement);
+  const reachable = useSiteReachable(isOpen);
   const isSupporter = role === 'supporter';
 
   const handleOpen = (event: MouseEvent<HTMLElement>) => {
@@ -206,12 +208,26 @@ export default function ProfileAccountMenu({
             <Divider />
           </>
         )}
-        <ButtonBase onClick={handleLogout} disabled={loggingOut} sx={menuItemSx}>
+        <ButtonBase
+          onClick={handleLogout}
+          disabled={loggingOut || !reachable}
+          aria-describedby={reachable ? undefined : 'account-menu-offline'}
+          sx={menuItemSx}
+        >
           <LogoutIcon aria-hidden sx={{ fontSize: 20, mr: 1.5, color: 'error.main' }} />
           <Typography sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
             {loggingOut ? 'Saindo…' : 'Sair da conta'}
           </Typography>
         </ButtonBase>
+        <Typography
+          id="account-menu-offline"
+          role="status"
+          variant="body2"
+          color="text.secondary"
+          sx={reachable ? undefined : { px: 2.5, pb: 1.5 }}
+        >
+          {reachable ? null : 'Conecte-se para sair.'}
+        </Typography>
       </Popover>
     </>
   );

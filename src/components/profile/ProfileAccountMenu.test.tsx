@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProfileAccountMenu from './ProfileAccountMenu';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { useSiteReachable } from '@/hooks/useSiteReachable';
 import { logout } from '@/services/session.service';
 
 const replace = vi.fn();
@@ -10,6 +11,7 @@ const refresh = vi.fn();
 const router = { replace, push: vi.fn(), refresh, prefetch: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/services/session.service', () => ({ logout: vi.fn() }));
+vi.mock('@/hooks/useSiteReachable', () => ({ useSiteReachable: vi.fn(() => true) }));
 
 const profile = { username: 'samuel', displayName: 'Samuel' };
 
@@ -129,6 +131,16 @@ describe('ProfileAccountMenu', () => {
 
     await waitFor(() => expect(useFeedbackStore.getState().current?.severity).toBe('error'));
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('without connection, cannot sign out and says why', async () => {
+    vi.mocked(useSiteReachable).mockReturnValue(false);
+    await openMenu();
+    const signOut = screen.getByRole('button', { name: /sair da conta/i });
+    expect(signOut).toBeDisabled();
+    expect(signOut).toHaveAccessibleDescription('Conecte-se para sair.');
+    expect(screen.getByRole('status')).toHaveTextContent('Conecte-se para sair.');
+    vi.mocked(useSiteReachable).mockReturnValue(true);
   });
 
   it('shows the profile photo in the navbar avatar and in the menu', async () => {

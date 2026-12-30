@@ -494,8 +494,12 @@ test.describe('Saída', () => {
     expect(donationMessageOf(account)).toBe('');
   });
 
-  test('two tabs signing in at the same moment end with one session', async ({ page, context }) => {
+  test('two tabs signing in at the same moment share one sign-in', async ({ page, context }) => {
     test.slow();
+    let entries = 0;
+    context.on('request', (request) => {
+      if (request.url().endsWith('/api/auth/login')) entries += 1;
+    });
     const account = await createMissionary(page.request);
     const tabs = [page, await context.newPage()];
     for (const tab of tabs) {
@@ -510,9 +514,10 @@ test.describe('Saída', () => {
     );
     for (const tab of tabs) await expect(tab).toHaveURL(/\/profile\//);
 
+    expect(entries).toBe(1);
     expect(await sessionCookies(context)).toHaveLength(2);
     expect(openSessions(account)).toBe(1);
-    await openSettings(page);
+    for (const tab of tabs) await openSettings(tab);
   });
 
   test('signing out works after the access ended and ends the session on the API', async ({

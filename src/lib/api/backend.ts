@@ -36,13 +36,15 @@ type BackendFetchOptions = {
   /** Request of the page, once its signature was verified: the API then knows which key signed. */
   signed?: VerifiedBrowserRequest;
   headers?: HeadersInit;
+  /** Gives up waiting. The API may still finish what was asked. */
+  signal?: AbortSignal;
 };
 
 /**
  * Chamada server-to-server para a API Adonis (BFF → backend).
  */
 export async function backendFetch<T>(path: string, options: BackendFetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, session, signed, headers } = options;
+  const { method = 'GET', body, session, signed, headers, signal } = options;
   const url = `${getBackendApiBase()}${path.startsWith('/') ? path : `/${path}`}`;
 
   const response = await fetch(url, {
@@ -58,6 +60,7 @@ export async function backendFetch<T>(path: string, options: BackendFetchOptions
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
+    signal,
   });
 
   const contentType = response.headers.get('content-type') ?? '';

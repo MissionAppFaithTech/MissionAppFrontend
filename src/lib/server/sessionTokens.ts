@@ -50,6 +50,8 @@ export function sessionContents(
 }
 
 const SIGN_OUT_PATH = '/api/auth/logout';
+/** The person leaves this browser anyway, so the API's confirmation is not worth more. */
+const SIGN_OUT_TIMEOUT_MS = 1_500;
 
 /**
  * Signs in or signs up: creates this browser's proof, asks the API for a session bound
@@ -131,6 +133,7 @@ export async function endRemotely(
   try {
     await backendFetch('/auth/logout', {
       method: 'DELETE',
+      signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
       body: { fid: session.fid },
       signed,
       headers: {

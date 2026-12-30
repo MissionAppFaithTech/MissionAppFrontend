@@ -132,7 +132,9 @@ export default function LoginForm() {
       ) : null}
       {endReason === 'unconfirmed' && !submitError ? (
         <Alert severity="warning" role="status">
-          Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor.
+          Você saiu deste navegador. Não conseguimos confirmar o encerramento no servidor. Se
+          suspeitar de acesso indevido, entre em um aparelho confiável e use Encerrar todas as
+          sessões.
         </Alert>
       ) : null}
       {endReason === 'security' && !submitError ? (
