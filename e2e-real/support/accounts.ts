@@ -173,39 +173,50 @@ export async function createAdmin(request: APIRequestContext): Promise<TestAccou
   return admin;
 }
 
-let workerAdmin: Promise<Record<string, string>> | null = null;
+type SignedInAdmin = { headers: Record<string, string>; contextId: string; password: string };
+
+async function signInAdmin(request: APIRequestContext): Promise<SignedInAdmin> {
+  const browser = signedBrowser();
+  const admin = await createAdmin(request);
+  const encryptedEnvelope = await sealPiiEnvelope(
+    await getBackendEnvelopeKey(request),
+    'auth.login',
+    { login: admin.email, password: admin.password },
+    [],
+    { requirePins: false, boundTo: browser.key }
+  );
+  const response = await request.post(`${API}/auth/login`, {
+    headers: { ...signupHeaders(), ...browser.headers },
+    data: { encryptedEnvelope },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const { data } = (await response.json()) as {
+    data: { accessToken: string; session: { contextId: string } };
+  };
+  const { contextId } = data.session;
+  const headers = {
+    ...signupHeaders(),
+    authorization: `Bearer ${data.accessToken}`,
+    ...browser.headers,
+    'x-missionapp-context': contextId,
+  };
+  return { headers, contextId, password: admin.password };
+}
+
+/** The API takes 20 passwords per session in 15 minutes; another administrator comes before. */
+const APPROVALS_PER_ADMIN = 15;
+let workerAdmin: { signedIn: Promise<SignedInAdmin>; left: number } | null = null;
 
 /**
- * Signs in an administrator of this worker's own: with a shared one, the workers
- * together would run into the sign-in limit per e-mail.
+ * An administrator of this worker's own: with a shared one, the workers together would run
+ * into the limits per account.
  */
-function adminHeaders(request: APIRequestContext): Promise<Record<string, string>> {
-  workerAdmin ??= (async () => {
-    const browser = signedBrowser();
-    const admin = await createAdmin(request);
-    const encryptedEnvelope = await sealPiiEnvelope(
-      await getBackendEnvelopeKey(request),
-      'auth.login',
-      { login: admin.email, password: admin.password },
-      [],
-      { requirePins: false, boundTo: browser.key }
-    );
-    const response = await request.post(`${API}/auth/login`, {
-      headers: { ...signupHeaders(), ...browser.headers },
-      data: { encryptedEnvelope },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    const { data } = (await response.json()) as {
-      data: { accessToken: string; session: { contextId: string } };
-    };
-    return {
-      ...signupHeaders(),
-      authorization: `Bearer ${data.accessToken}`,
-      ...browser.headers,
-      'x-missionapp-context': data.session.contextId,
-    };
-  })();
-  return workerAdmin;
+function administrator(request: APIRequestContext): Promise<SignedInAdmin> {
+  if (!workerAdmin?.left) {
+    workerAdmin = { signedIn: signInAdmin(request), left: APPROVALS_PER_ADMIN };
+  }
+  workerAdmin.left -= 1;
+  return workerAdmin.signedIn;
 }
 
 /** What anyone may read of a supporter, straight from the API: the site has no page for it. */
@@ -218,10 +229,19 @@ export async function publicSupporter(request: APIRequestContext, username: stri
     .supporter;
 }
 
-/** Approves through the real endpoint, as an administrator would. */
+/** Approves through the real endpoint, with the administrator's password, as the site does. */
 export async function approveMissionary(request: APIRequestContext, missionaryId: string) {
+  const { headers, contextId, password } = await administrator(request);
+  const encryptedEnvelope = await sealPiiEnvelope(
+    await getBackendEnvelopeKey(request),
+    'admin.missionary_approval',
+    { missionaryId, currentPassword: password },
+    [],
+    { requirePins: false, boundTo: contextId }
+  );
   const response = await request.post(`${API}/admin/missionaries/${missionaryId}/approve`, {
-    headers: await adminHeaders(request),
+    headers,
+    data: { encryptedEnvelope },
   });
   expect(response.status(), await response.text()).toBe(204);
 }

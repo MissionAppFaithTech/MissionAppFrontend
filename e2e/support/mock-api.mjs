@@ -1297,6 +1297,78 @@ function userFollow(request, response, id) {
   });
 }
 
+/** Who waits for approval: enough for a second page. */
+const PENDING_MISSIONARIES = Array.from({ length: 22 }, (_, index) => ({
+  id: `019a0000-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`,
+  fullName: index === 0 ? 'Ana Carolina Silva' : `Missionário Pendente ${index + 1}`,
+  username: index === 0 ? 'ana.silva' : `pendente.${index + 1}`,
+  agency: { id: '019a0000-0000-7000-8000-0000000000a1', name: 'Agência Esperança' },
+  createdAt: new Date(Date.UTC(2026, 11, 30, 1, 30) - index * 3_600_000).toISOString(),
+}));
+/** administrator → ids that person approved, so tests that run together stay apart. */
+const approvals = new Map();
+const APPROVAL = /^\/api\/v1\/admin\/missionaries\/([^/]+)\/approve$/;
+
+/** Answers the administrator's list and approvals; false when the request is not one of them. */
+function adminMissionaries(request, response, path) {
+  const approval = request.method === 'POST' && APPROVAL.exec(path);
+  if (!approval && !(request.method === 'GET' && path === '/api/v1/admin/missionaries'))
+    return false;
+  const sub = userOf(request);
+  if (!sub) unauthorized(response);
+  else if (claimsOf(request)?.role !== 'ADMIN')
+    send(response, 403, { message: 'Acesso negado', code: 'E_AUTHORIZATION_FAILURE' });
+  else {
+    const approved = approvals.get(sub) ?? new Set();
+    approvals.set(sub, approved);
+    if (!approval) listPendingMissionaries(request, response, { sub, approved });
+    else
+      approveMissionary(request, response, { id: approval[1], approved }).catch((error) => {
+        console.error(error);
+        send(response, 500, { message: 'Approval mock failure' });
+      });
+  }
+  return true;
+}
+
+function listPendingMissionaries(request, response, { sub, approved }) {
+  // An account with this name has nobody waiting.
+  const waiting = sub.startsWith('e2e-admin-empty')
+    ? []
+    : PENDING_MISSIONARIES.filter(({ id }) => !approved.has(id));
+  const query = new URL(request.url ?? '/', 'http://localhost').searchParams;
+  const start = Number(query.get('cursor') ?? 0);
+  const end = start + Number(query.get('limit') ?? 20);
+  const hasMore = end < waiting.length;
+  send(response, 200, {
+    data: { missionaries: waiting.slice(start, end) },
+    meta: { nextCursor: hasMore ? String(end) : null, hasMore },
+  });
+}
+
+async function approveMissionary(request, response, { id, approved }) {
+  const body = unsealEnvelopeBody(await readBody(request));
+  if (body.missionaryId !== id)
+    return send(response, 422, {
+      message: 'A confirmação é de outro cadastro.',
+      code: 'E_INVALID_ENCRYPTED_ENVELOPE',
+    });
+  if (body.currentPassword !== LOGIN.password)
+    return send(response, 422, {
+      message: 'Validation failure',
+      code: 'E_VALIDATION_ERROR',
+      errors: [
+        {
+          field: 'currentPassword',
+          rule: 'current_password',
+          message: 'The current password is incorrect',
+        },
+      ],
+    });
+  approved.add(id);
+  return send(response, 204);
+}
+
 const STORAGE = /^\/storage\/([^/]+)$/;
 const MEDIA_ASSET = /^\/api\/v1\/media-assets\/([^/]+)$/;
 const MEDIA_COMPLETION = /^\/api\/v1\/media-assets\/([^/]+)\/completion$/;
@@ -1322,6 +1394,7 @@ const server = createServer((request, response) => {
   const followMatch = USER_FOLLOW.exec(path);
   if (followMatch) return userFollow(request, response, decodeURIComponent(followMatch[1]));
   if (publicPostsRead(request, response, path)) return;
+  if (adminMissionaries(request, response, path)) return;
   if (/^\/api\/v1\/posts(?:\/[^/]+)?$/.test(path))
     return handlePosts(request, response, path).catch((error) => {
       console.error(error);

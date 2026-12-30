@@ -8,7 +8,6 @@ import RoleGate from '@/components/common/RoleGate';
 import PageNavbar, { PageNavbarActions } from '@/components/layout/PageNavbar';
 import ProfileSearchField from '@/components/profile/ProfileSearchField';
 import ProfileAccountMenu from '@/components/profile/ProfileAccountMenu';
-import AdminRegistrationsProvider from './AdminRegistrationsProvider';
 
 export default function AdminShell({ children }: { children: ReactNode }) {
   return (
@@ -42,9 +41,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         maxWidth="lg"
         sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 }, minHeight: 'calc(100vh - 72px)' }}
       >
-        <RoleGate>
-          <AdminRegistrationsProvider>{children}</AdminRegistrationsProvider>
-        </RoleGate>
+        <RoleGate>{children}</RoleGate>
       </Container>
     </>
   );
