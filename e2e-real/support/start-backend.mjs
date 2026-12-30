@@ -6,6 +6,7 @@
  * global teardown.
  */
 import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { STORAGE_HTTPS_PORT, startFaultProxies } from './faults.mjs';
 import { startHttpsProxy } from './https-proxy.mjs';
 import {
@@ -14,6 +15,7 @@ import {
   backendEnv,
   createReplayUser,
   resetDatabase,
+  secondsUntilSignedRequests,
   mainStoreAddress,
   storageAddress,
   writerAddress,
@@ -21,6 +23,7 @@ import {
 
 resetDatabase();
 createReplayUser(process.env.E2E_REPLAY_PASSWORD);
+await sleep(secondsUntilSignedRequests() * 1_000);
 await startFaultProxies({
   api: { host: '127.0.0.1', port: Number(BACKEND_PORT) },
   writer: writerAddress(),

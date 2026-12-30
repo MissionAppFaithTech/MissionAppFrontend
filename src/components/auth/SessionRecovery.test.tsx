@@ -5,6 +5,7 @@ import { SESSION_EXPIRED_EVENT, SESSION_TEXT } from '@/lib/session/pageSession';
 import { clearConflict } from '@/lib/session/clearConflict';
 import { keepLatestSession } from '@/lib/session/keepLatest';
 import { renewSession, type RenewalResult } from '@/lib/session/renewSession';
+import { waitForServices } from '@/lib/session/serviceReturn';
 import { clearUserStores } from '@/stores/sessionStore';
 import {
   SessionConflict,
@@ -14,9 +15,14 @@ import {
   SessionUnavailable,
 } from './SessionRecovery';
 
+const stopWaiting = vi.hoisted(() => vi.fn());
+/** The services answer again, for the screen that waits now. */
+const servicesReturn = () => act(async () => vi.mocked(waitForServices).mock.lastCall![0]());
+
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/session/renewSession', () => ({ renewSession: vi.fn() }));
+vi.mock('@/lib/session/serviceReturn', () => ({ waitForServices: vi.fn(() => stopWaiting) }));
 vi.mock('@/lib/session/keepLatest', () => ({ keepLatestSession: vi.fn() }));
 vi.mock('@/stores/sessionStore', () => ({ clearUserStores: vi.fn() }));
 vi.mock('@/lib/session/clearConflict', () => ({ clearConflict: vi.fn() }));
@@ -90,7 +96,9 @@ describe('SessionResume', () => {
       { kind: 'unavailable', retryAfterSeconds: 7 },
       { kind: 'fresh', accessExpiresAt: 1 }
     );
-    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(SESSION_TEXT.unavailable);
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(
+      'Estamos restabelecendo o acesso. Você pode continuar vendo campanhas e ofertas.'
+    );
     expect(screen.getByRole('button')).toBeDisabled();
 
     await act(async () => vi.advanceTimersByTime(8_000));
@@ -100,6 +108,44 @@ describe('SessionResume', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(ended).not.toHaveBeenCalled();
+  });
+});
+
+describe('when the services return', () => {
+  const out: RenewalResult = { kind: 'unavailable', retryAfterSeconds: 40 };
+
+  it('the renewal continues by itself, as the only operation that does', async () => {
+    await resume(out, { ...out }, { kind: 'fresh', accessExpiresAt: 1 });
+    expect(waitForServices).toHaveBeenLastCalledWith(expect.any(Function), 40);
+    await servicesReturn();
+    expect(renewSession).toHaveBeenLastCalledWith('context-1');
+    expect(router.refresh).not.toHaveBeenCalled();
+    // Still refused: it waits again.
+    await servicesReturn();
+    expect(renewSession).toHaveBeenCalledTimes(3);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a renewal without an answer only asks what happened, without counting as the person', async () => {
+    await resume({ kind: 'waiting' }, { kind: 'fresh', accessExpiresAt: 1 });
+    await servicesReturn();
+    expect(renewSession).toHaveBeenLastCalledWith('context-1', { byPerson: false });
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page that only could not be read is read again, as often as it takes', async () => {
+    render(<SessionUnavailable />);
+    await servicesReturn();
+    expect(waitForServices).toHaveBeenCalledTimes(2);
+    await servicesReturn();
+    expect(router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('nobody waits for a screen that is gone', async () => {
+    const { unmount } = render(<SessionUnavailable />);
+    expect(stopWaiting).not.toHaveBeenCalled();
+    unmount();
+    expect(stopWaiting).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -257,7 +303,7 @@ describe('SessionReconcile', () => {
   it('while the server is out, waits for the person to try again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await settle('unavailable', 'done');
-    expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.unavailable);
+    expect(screen.getByRole('alert')).toHaveTextContent(SESSION_TEXT.paused);
     await act(async () => vi.advanceTimersByTime(6_000));
     await userEvent
       .setup({ advanceTimers: vi.advanceTimersByTime })

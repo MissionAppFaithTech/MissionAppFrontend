@@ -9,6 +9,8 @@ export const SESSION_TEXT = {
   resuming: 'Retomando sua sessão…',
   waiting: 'Aguardando conexão',
   unavailable: 'Estamos restabelecendo o acesso. Tente novamente em instantes.',
+  /** Takes the place of the page: public pages do not need the session. */
+  paused: 'Estamos restabelecendo o acesso. Você pode continuar vendo campanhas e ofertas.',
   changed: 'A conta mudou em outra aba. Reabra a página.',
   conflict:
     'Encontramos sessões que não conseguimos identificar com segurança neste navegador. Para continuar, limpe a sessão local e entre novamente.',

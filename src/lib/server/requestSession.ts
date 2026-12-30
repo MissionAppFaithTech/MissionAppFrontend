@@ -38,8 +38,8 @@ export const readRequestSession = cache(async (): Promise<SessionReading> => {
 export const accessExpired = (session: SealedSession) => session.accessExpiresAt <= nowInSeconds();
 
 /** Refusals of this server, in the API's envelope so that every caller maps them the same way. */
-export const refusal = (status: number, code: string) =>
-  new BackendApiError(code, status, { code });
+export const refusal = (status: number, code: string, retryAfterSeconds?: number) =>
+  new BackendApiError(code, status, { code, meta: { retryAfterSeconds } });
 
 /**
  * The session the page was opened with, whether or not its access ended.

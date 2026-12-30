@@ -1,6 +1,7 @@
 /**
  * Stand-in for the main Dragonfly of the simulated suite: answers only what the site asks
- * of it, `SET <name> 1 EX 60 NX`, in the Redis protocol. The real one is in `e2e-real`.
+ * of it, `SET <name> 1 EX 60 NX` and `INFO server`, in the Redis protocol. The real one is
+ * in `e2e-real`.
  */
 import { createServer } from 'node:net';
 
@@ -18,9 +19,13 @@ function commandsIn(text) {
   }
 }
 
+/** On for long enough: the site refuses a store that has just started (ADR-0014). */
+const INFO = '# Server\r\nuptime_in_seconds:3600\r\n';
+
 export function startReplayStore(port) {
   const seen = new Set();
   const answer = ([command, name]) => {
+    if (command.toUpperCase() === 'INFO') return `$${INFO.length}\r\n${INFO}\r\n`;
     if (command.toUpperCase() !== 'SET') return '+OK\r\n';
     if (seen.has(name)) return '$-1\r\n';
     seen.add(name);

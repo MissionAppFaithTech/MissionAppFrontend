@@ -25,7 +25,11 @@ test.afterEach(async () => {
 
 const retry = (page: Page) => visible(page.getByRole('button', { name: 'Tentar novamente' }));
 const restoring = (page: Page) =>
-  visible(page.getByText('Estamos restabelecendo o acesso. Tente novamente em instantes.'));
+  visible(
+    page.getByText(
+      'Estamos restabelecendo o acesso. Você pode continuar vendo campanhas e ofertas.'
+    )
+  );
 
 async function saveMessage(page: Page, message: string) {
   await page.goto('/profile/financial-settings');
@@ -153,6 +157,45 @@ for (const service of ['writer', 'api', 'replay'] as const) {
     expect(openSessions(account)).toBe(1);
   });
 }
+
+test('when the services return, a waiting page continues by itself, once', async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const account = await signedInMissionary(page);
+  const before = await endAccess(context);
+  const renewals = countRenewals(context);
+  await fault('writer', 'refuse');
+  await page.goto('/profile/settings');
+  await expect(restoring(page)).toBeVisible();
+
+  await fault('writer', 'restore');
+
+  // Up to one long wait between two questions, and 30 seconds so that people do not come together.
+  await expect(settingsHeading(page).first()).toBeVisible({ timeout: 75_000 });
+  expect(renewals.filter((step) => step === 'refresh').length).toBeLessThanOrEqual(2);
+  expect(await currentSession(context)).toMatchObject({
+    contextId: before.contextId,
+    generation: before.generation + 1,
+  });
+  expect(openSessions(account)).toBe(1);
+});
+
+test('the public status says what works, without cookies', async ({ request }) => {
+  const status = async () => (await request.get('/api/status')).json();
+  const says = (expected: object) =>
+    expect.poll(status, { timeout: 15_000 }).toEqual(expect.objectContaining(expected));
+  await says({ signedOperations: 'up', signIn: 'up' });
+  await fault('writer', 'refuse');
+  await says({ signedOperations: 'up', signIn: 'down' });
+  await fault('replay', 'refuse');
+  await says({ signedOperations: 'down', signIn: 'down' });
+  await fault('writer', 'restore');
+  await fault('replay', 'restore');
+  await says({ signedOperations: 'up', signIn: 'up' });
+  expect((await request.get('/api/status')).headers()['set-cookie']).toBeUndefined();
+});
 
 test('without the API, nobody is signed out by a page or a form', async ({ page, context }) => {
   test.slow();
