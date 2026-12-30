@@ -279,6 +279,8 @@ test.describe('Renovação da sessão', () => {
     const lost = (route: Route) => route.abort('connectionreset');
     await page.route('**/api/auth/refresh', lost);
     await page.route('**/api/auth/refresh/resume', lost);
+    // Without it too, or the page would learn that the services are up and look once by itself.
+    await page.route('**/api/status', lost);
 
     await page.goto('/profile/settings');
 
