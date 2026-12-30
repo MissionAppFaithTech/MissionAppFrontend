@@ -32,10 +32,13 @@ function ownKeys(receipts: SessionKeys): SessionKeys {
   return receipts;
 }
 
+/** The same order on every server: by code unit, never by the language of the machine. */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 /** Names and values of the session cookies, whatever order they arrive in. */
 function digestOf(header: string): string {
   const cookies = sessionCookiesIn(header).map(({ name, value }) => `${name}=${value}`);
-  return createHash('sha256').update(cookies.sort().join('; ')).digest('base64url');
+  return createHash('sha256').update(cookies.sort(byCodeUnit).join('; ')).digest('base64url');
 }
 
 /**
