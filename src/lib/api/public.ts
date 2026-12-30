@@ -1,6 +1,7 @@
 import { BackendApiError } from '@/lib/api/backend';
 import { BFF_SECRET_HEADER, SHARED_READ_HEADER } from '@/lib/api/clientIp';
 import { getBackendApiBase } from '@/lib/api/config';
+import { apiFetch } from '@/lib/server/apiChannel';
 
 /**
  * Anonymous read of a public backend endpoint, for `'use cache'` functions
@@ -11,7 +12,7 @@ import { getBackendApiBase } from '@/lib/api/config';
  */
 export async function publicBackendFetch<T>(path: string): Promise<T> {
   const secret = process.env.BFF_SHARED_SECRET;
-  const response = await fetch(`${getBackendApiBase()}${path}`, {
+  const response = await apiFetch(`${getBackendApiBase()}${path}`, {
     headers: {
       Accept: 'application/json',
       'x-client-type': 'web',

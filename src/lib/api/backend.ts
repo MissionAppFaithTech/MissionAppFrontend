@@ -1,5 +1,6 @@
 import { forwardedClientHeaders } from '@/lib/api/clientIp';
 import { getBackendApiBase } from '@/lib/api/config';
+import { apiFetch } from '@/lib/server/apiChannel';
 import type { SealedSession } from '@/lib/session/sealedSession';
 import type { VerifiedBrowserRequest } from '@/lib/signature/verifyRequest';
 
@@ -47,7 +48,7 @@ export async function backendFetch<T>(path: string, options: BackendFetchOptions
   const { method = 'GET', body, session, signed, headers, signal } = options;
   const url = `${getBackendApiBase()}${path.startsWith('/') ? path : `/${path}`}`;
 
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method,
     headers: {
       Accept: 'application/json',
