@@ -32,12 +32,21 @@ const onEnd = (event: Event) => ended((event as CustomEvent).detail);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Answers that a test left unused must not reach the next one.
+  vi.mocked(renewSession).mockReset();
   window.addEventListener(SESSION_EXPIRED_EVENT, onEnd);
 });
 afterEach(() => {
   vi.useRealTimers();
   window.removeEventListener(SESSION_EXPIRED_EVENT, onEnd);
 });
+
+/** Lets the wait pass. The countdown starts a moment after the button shows it. */
+const whenItMayTryAgain = () =>
+  vi.waitFor(async () => {
+    await act(async () => vi.advanceTimersByTime(1_000));
+    return screen.getByRole('button', { name: 'Tentar novamente' });
+  });
 
 async function resume(...results: RenewalResult[]) {
   for (const result of results) vi.mocked(renewSession).mockResolvedValueOnce(result);
@@ -174,8 +183,7 @@ describe('a renewal without an answer', () => {
     await resume(limited, { ...limited }, { kind: 'fresh', accessExpiresAt: 1 });
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(await screen.findByRole('button', { name: 'Aguarde 6 s' })).toBeDisabled();
-      await act(async () => vi.advanceTimersByTime(7_000));
-      await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+      await user.click(await whenItMayTryAgain());
     }
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
@@ -196,8 +204,7 @@ describe('SessionUnavailable', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<SessionUnavailable />);
 
-    await act(async () => vi.advanceTimersByTime(6_000));
-    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    await user.click(await whenItMayTryAgain());
 
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });

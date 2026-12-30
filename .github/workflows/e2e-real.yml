@@ -21,7 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 40
+    # About 30 on a normal day. A slow Ubuntu mirror alone has taken 20 to install the browsers.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: site
