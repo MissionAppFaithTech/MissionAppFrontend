@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"]
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
+  "packageRules": [
+    {
+      "description": "cross-spawn 8 has no default export, and execa (used by Stryker) imports it",
+      "matchPackageNames": ["cross-spawn"],
+      "allowedVersions": "<8"
+    }
+  ]
 }
