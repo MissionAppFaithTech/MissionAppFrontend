@@ -60,3 +60,36 @@ jobs:
 
       - name: End-to-End Tests (Playwright)
         run: pnpm test:e2e
+
+  # The image a server would run (ADR-0015): built and tested, never published here.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      # The test reads the pages with cheerio.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A fingerprint of nothing: these tests do not reach the API.
+      - name: Build the image
+        run: >-
+          docker build -t missionapp-site
+          --build-arg NEXT_PUBLIC_SITE_URL=https://missionapp.localhost
+          --build-arg NEXT_PUBLIC_SECURITY_ENVELOPE_KEY_PINS=$(openssl rand -hex 32)
+          .
+
+      - name: Test the image
+        run: node --test scripts/site-image.test.mjs

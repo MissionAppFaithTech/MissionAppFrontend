@@ -43,3 +43,4 @@ Quando um ADR do frontend depende de um ADR do backend, ele cita o número e o l
 | [ADR-0012](./0012-chave-do-navegador-e-pedidos-assinados.md)                      | Chave do Navegador e Pedidos Assinados                                 | 🟢 Aceito                                         |
 | [ADR-0013](./0013-abas-que-compartilham-a-sessao.md)                              | Abas que Compartilham a Sessão                                         | 🟢 Aceito                                         |
 | [ADR-0014](./0014-espera-e-retomada-depois-de-uma-queda.md)                       | Espera e Retomada Depois de uma Queda                                  | 🟢 Aceito                                         |
+| [ADR-0015](./0015-imagem-do-site.md)                                              | Imagem do Site                                                         | 🟢 Aceito                                         |

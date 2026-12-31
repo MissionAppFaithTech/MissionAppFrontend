@@ -26,6 +26,9 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Only for the Docker image (ADR-0015): a folder with the server and just what it uses.
+  // `next start`, which the tests use, does not serve this kind of build.
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   // Server-first rendering (ADR-0005): `use cache` + `cacheLife` replace the
   // route segment configs (`revalidate`, `dynamic`).
   cacheComponents: true,
