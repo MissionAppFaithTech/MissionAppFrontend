@@ -84,4 +84,4 @@ overrides:
   # minimatch <11.0.25 (via eslint).
   'minimatch@^10': 11.0.25
   # minimatch 11.0.0–11.0.24 (via eslint).
-  'minimatch@>=11.0.0 <11.0.25': 11.0.25
+  'minimatch@>=11.0.0 <11.0.25': 11.0.33
