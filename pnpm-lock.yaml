@@ -187,7 +187,7 @@ overrides:
   vite@>=8.3.0 <8.3.7: 8.4.6
   ws@^8: 8.23.4
   css-what@^6: 8.1.0
-  js-yaml@^4: 4.3.3
+  js-yaml@^4: 5.6.2
   semver@^7: 7.8.6
   semver@^6: 6.3.2
   minimatch@^10: 11.0.25
@@ -2436,8 +2436,8 @@ packages:
     resolution: {integrity: sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==}
     engines: {node: '>=12'}
 
-  argparse@2.0.1:
-    resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
+  argparse@3.0.5:
+    resolution: {integrity: sha512-U1dXhyJkpza1NJXMyVfCTWtELao3TFxb8BW060AdsHFNCOtfRxPCCB9vQTthvAJJv7WdSX1wFBc6r4/y/zeiyw==}
 
   argue-cli@3.2.0:
     resolution: {integrity: sha512-VipTB0gXgGIFO2Rg9yEVN5wLt2AurJcZqDbgmYSwPwsykhLrQhs240/bfceev4w68lI8JshoOJIk9uW7tFzROw==}
@@ -3428,8 +3428,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@4.3.3:
-    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
+  js-yaml@5.6.2:
+    resolution: {integrity: sha512-sdRI1lX9CcF2TGbGBgpzy7A4+IBwOKVtasPmXuU/L/vrW2IJABgSUpsZu0+N1OoSSsIgarWLaFCR7VvqQv2/5w==}
     hasBin: true
 
   jsdom@31.3.0:
@@ -6607,7 +6607,7 @@ snapshots:
 
   ansi-styles@6.2.3: {}
 
-  argparse@2.0.1: {}
+  argparse@3.0.5: {}
 
   argue-cli@3.2.0: {}
 
@@ -6876,7 +6876,7 @@ snapshots:
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
-      js-yaml: 4.3.3
+      js-yaml: 5.6.2
       parse-json: 5.2.0
     optionalDependencies:
       typescript: 6.0.3
@@ -7789,9 +7789,9 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@4.3.3:
+  js-yaml@5.6.2:
     dependencies:
-      argparse: 2.0.1
+      argparse: 3.0.5
 
   jsdom@31.3.0:
     dependencies:

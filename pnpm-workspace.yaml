@@ -79,7 +79,7 @@ overrides:
   # css-what <8.1.0: ReDoS (via cheerio > cheerio-select, test only).
   'css-what@^6': 8.1.0
   # js-yaml <4.3.3: GHSA-2xrw-5p2q-h55j, high (development tools).
-  'js-yaml@^4': 4.3.3
+  'js-yaml@^4': 5.6.2
   # semver ReDoS (via next > sharp and @babel/core).
   'semver@^7': 7.8.6
   'semver@^6': 6.3.2
